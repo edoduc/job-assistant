@@ -12,10 +12,7 @@ class ConfigurationError(Exception):
     """Fichier de configuration inexistant, invalide ou mal formé."""
 
 
-def read_yaml[ModelT: BaseModel](
-    path: Path,
-    model: type[ModelT],
-) -> ModelT:
+def read_yaml[ModelT: BaseModel](path: Path, model: type[ModelT]) -> ModelT:
     if not path.is_file():
         raise ConfigurationError(f"Fichier absent : {path}")
     try:
@@ -23,8 +20,7 @@ def read_yaml[ModelT: BaseModel](
             data = yaml.safe_load(handle)
         return model.model_validate(data)
     except (OSError, yaml.YAMLError, ValueError) as exc:
-        raise ConfigurationError(
-            f"Configuration invalide ({path}) : {exc}") from exc
+        raise ConfigurationError(f"Configuration invalide ({path}) : {exc}") from exc
 
 
 def load_searches(path: Path) -> SearchConfig:

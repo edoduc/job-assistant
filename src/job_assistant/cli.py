@@ -1,12 +1,16 @@
-"""Interface en ligne de commande du socle LOT 0."""
+"""Interface en ligne de commande, compatible LOT 0 et démonstration LOT 1."""
 
 import argparse
+import asyncio
+import json
 import os
 import sys
 from pathlib import Path
 
 from job_assistant import __version__
+from job_assistant.connectors.demo import DemoConnector
 from job_assistant.core.config import ConfigurationError, load_profile, load_searches
+from job_assistant.domain.demo import normalize_demo_job
 from job_assistant.persistence.health import check_database
 
 
@@ -34,8 +38,18 @@ def _db_check() -> None:
     print("PostgreSQL OK : SELECT 1")
 
 
+async def _domain_demo() -> None:
+    """Démonstration sans réseau ni base de données (offre fictive)."""
+    connector = DemoConnector()
+    raw_jobs = await connector.fetch_jobs()
+    offers = [normalize_demo_job(raw) for raw in raw_jobs]
+    print("LOT 1 : démonstration avec offre fictive (aucune collecte réelle)")
+    records = [offer.model_dump(mode="json") for offer in offers]
+    print(json.dumps(records, ensure_ascii=False, indent=2))
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 0)")
+    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 1)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     config = sub.add_parser("config", help="Valider les fichiers de configuration")
@@ -43,12 +57,16 @@ def main(argv: list[str] | None = None) -> int:
     database = sub.add_parser("db", help="Vérifier la connexion à PostgreSQL")
     database.add_argument("action", choices=["check"])
     sub.add_parser("health", help="Valider la configuration et PostgreSQL")
+    domain = sub.add_parser("domain", help="Démonstration du modèle métier LOT 1")
+    domain.add_argument("action", choices=["demo"])
     try:
         args = parser.parse_args(argv)
         if args.command in ("config", "health"):
             _config_check()
         if args.command in ("db", "health"):
             _db_check()
+        if args.command == "domain":
+            asyncio.run(_domain_demo())
         return 0
     except Exception as exc:  # Point de sortie CLI : message court, code non nul.
         # Prévu pour une CLI locale : ne jamais imprimer DATABASE_URL ni des secrets.

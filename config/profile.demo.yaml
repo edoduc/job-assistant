@@ -1,0 +1,29 @@
+# Données entièrement fictives ; ne pas copier comme informations réelles.
+candidate:
+  headline: "Développeur IA junior — démonstration"
+  summary: "Profil fictif pour tester le modèle de domaine."
+  years_experience: 0
+  languages: [Français, Anglais]
+  experiences:
+    - job_title: "Stagiaire développement"
+      organization: "Entreprise de démonstration"
+      start_date: 2025-02-01
+      end_date: 2025-07-01
+      achievements:
+        - "Prototype d'analyse d'images (fictif)"
+      technologies: [Python]
+  education:
+    - institution: "Établissement fictif"
+      qualification: "Master IA fictif"
+      end_date: 2025-09-01
+  projects:
+    - name: "Classification d'images — projet fictif"
+      description: "Entraînement d'un classifieur sur données ouvertes."
+      technologies: [Python, PyTorch]
+  skills:
+    - name: Python
+      category: Programmation
+      level: INTERMEDIATE
+      evidence: "Projet de démonstration"
+    - name: PyTorch
+      category: Deep Learning

@@ -30,19 +30,33 @@ def test_missing_yaml_rejected(tmp_path: Path) -> None:
 
 def test_unknown_field_rejected() -> None:
     with pytest.raises(ValueError):
-        SearchConfig.model_validate({"searches": [{
-            "id": "test", "name": "Test", "target_roles": ["AI Engineer"],
-            "country_codes": ["FR"], "remote_policies": ["REMOTE"],
-            "contract_types": ["CDI"], "seniority_levels": ["JUNIOR"],
-            "undefined_key": 123,
-        }]})
+        SearchConfig.model_validate(
+            {
+                "searches": [
+                    {
+                        "id": "test",
+                        "name": "Test",
+                        "target_roles": ["AI Engineer"],
+                        "country_codes": ["FR"],
+                        "remote_policies": ["REMOTE"],
+                        "contract_types": ["CDI"],
+                        "seniority_levels": ["JUNIOR"],
+                        "undefined_key": 123,
+                    }
+                ]
+            }
+        )
 
 
 def test_duplicate_search_ids_rejected() -> None:
     one = {
-        "id": "duplicated", "name": "Test", "target_roles": ["AI Engineer"],
-        "country_codes": ["FR"], "remote_policies": ["REMOTE"],
-        "contract_types": ["CDI"], "seniority_levels": ["JUNIOR"],
+        "id": "duplicated",
+        "name": "Test",
+        "target_roles": ["AI Engineer"],
+        "country_codes": ["FR"],
+        "remote_policies": ["REMOTE"],
+        "contract_types": ["CDI"],
+        "seniority_levels": ["JUNIOR"],
     }
     with pytest.raises(ValueError, match="uniques"):
         SearchConfig.model_validate({"searches": [one, one]})
@@ -50,17 +64,37 @@ def test_duplicate_search_ids_rejected() -> None:
 
 def test_invalid_remote_policy_rejected() -> None:
     with pytest.raises(ValueError):
-        SearchConfig.model_validate({"searches": [{
-            "id": "test", "name": "Test", "target_roles": ["AI Engineer"],
-            "country_codes": ["FR"], "remote_policies": ["MAGIC"],
-            "contract_types": ["CDI"], "seniority_levels": ["JUNIOR"],
-        }]})
+        SearchConfig.model_validate(
+            {
+                "searches": [
+                    {
+                        "id": "test",
+                        "name": "Test",
+                        "target_roles": ["AI Engineer"],
+                        "country_codes": ["FR"],
+                        "remote_policies": ["MAGIC"],
+                        "contract_types": ["CDI"],
+                        "seniority_levels": ["JUNIOR"],
+                    }
+                ]
+            }
+        )
 
 
 def test_invalid_country_rejected() -> None:
     with pytest.raises(ValueError):
-        SearchConfig.model_validate({"searches": [{
-            "id": "test", "name": "Test", "target_roles": ["AI Engineer"],
-            "country_codes": ["France"], "remote_policies": ["REMOTE"],
-            "contract_types": ["CDI"], "seniority_levels": ["JUNIOR"],
-        }]})
+        SearchConfig.model_validate(
+            {
+                "searches": [
+                    {
+                        "id": "test",
+                        "name": "Test",
+                        "target_roles": ["AI Engineer"],
+                        "country_codes": ["France"],
+                        "remote_policies": ["REMOTE"],
+                        "contract_types": ["CDI"],
+                        "seniority_levels": ["JUNIOR"],
+                    }
+                ]
+            }
+        )

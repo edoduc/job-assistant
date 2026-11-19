@@ -1,29 +1,31 @@
-# Architecture — décision LOT 0
+# Architecture — LOT 1
 
 ## Objectif
 
-Valider sous Windows + Docker Desktop un socle Python modulaire et une connexion PostgreSQL, sans scraping ni traitement des candidatures.
+Conserver l'exécution validée sous Windows + Docker Desktop + PostgreSQL du LOT 0, tout en stabilisant des contrats métier Pydantic et une interface de connecteur pour le LOT 2.
 
 ## Dépendances
 
-- `domain` : schémas Pydantic ; pas de dépendance à Docker, SQLAlchemy ou aux API externes.
-- `core` : charge la configuration YAML et la valide via `domain`.
-- `persistence` : sonde SQLAlchemy vers PostgreSQL ; aucun schéma métier au LOT 0.
-- `cli` : orchestration des commandes de vérification.
+- `domain` : schémas Pydantic ; aucune dépendance à SQLAlchemy ni au réseau.
+- `connectors` : contrat `JobConnector` et `RawJob`; un faux connecteur en mémoire, sans accès réseau.
+- `core` : lecture et validation des YAML via `domain`.
+- `persistence` : sonde SQLAlchemy pour PostgreSQL LOT 0 ; aucune table métier.
+- `cli` : orchestre `health`, `config check`, `db check` et `domain demo`.
+
+## Flux de démonstration
+
+`DemoConnector.fetch_jobs()` -> `RawJob` -> `normalize_demo_job()` -> `JobOffer` -> JSON affiché par la CLI. Cette démonstration est **fictive et locale**.
+
+## Rétrocompatibilité
+
+Les commandes LOT 0 et le format `config/searches.yaml` sont conservés. Les compétences `skills: [Python, SQL]` sont converties automatiquement en objets `Skill`. Les nouvelles expériences, formations et projets sont typés ; leurs anciennes structures libres peuvent nécessiter un ajustement si elles avaient déjà été renseignées.
 
 ## Lots futurs
 
-- LOT 1 : schémas Candidate/JobOffer/JobMatch détaillés et tests.
-- LOT 2 : connecteurs d'ATS autorisés Greenhouse et Lever.
-- LOT 3 : modèles SQLAlchemy, Alembic, déduplication et pipeline.
-- LOT 4 : matching initial déterministe et export CSV.
-- LOT 5 : intégration et campagne de validation.
+- LOT 2 : connecteurs ATS HTTP et normaliseurs réels.
+- LOT 3 : tables SQLAlchemy, Alembic et historisation/déduplication.
+- LOT 4 : matching déterministe et classement.
 
-## Décisions importantes
+## Sécurité et limites
 
-- Le télétravail inconnu reste `UNKNOWN`; aucune annonce n'est déclarée hybride par défaut.
-- La séniorité inconnue reste à examiner ; junior est une préférence de recherche.
-- CDI et CDD sont les seuls contrats actuellement visés.
-- Le conteneur DB n'expose aucun port réseau sur l'hôte.
-- Les fichiers `.env` et `config/profile.yaml` sont privés et ignorés de Git.
-- Le POC ne contourne aucun contrôle d'accès des job boards.
+Le télétravail inconnu reste `UNKNOWN`, aucune annonce n'est déclarée hybride par défaut. La base de données n'expose aucun port. Les fichiers `.env` et `config/profile.yaml` sont privés. Aucune requête à LinkedIn ou Indeed, aucun envoi de candidature.
