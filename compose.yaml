@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobassistant
+      POSTGRES_USER: jobassistant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Créer un fichier .env à partir de .env.example}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobassistant -d jobassistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    # Aucun port DB exposé sur l'hôte : accès interne au réseau Compose.
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
+      SEARCH_CONFIG_PATH: /app/config/searches.yaml
+      PROFILE_CONFIG_PATH: /app/config/profile.yaml
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/data
+    restart: "no"
+
+volumes:
+  postgres_data:

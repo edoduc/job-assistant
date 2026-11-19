@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.coverage
+htmlcov/
+# Documents personnels, exports, journaux
+/data/
+/config/profile.yaml
+/config/sources.local.yaml
+.DS_Store

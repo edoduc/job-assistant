@@ -1,0 +1,15 @@
+# Configuration illustrative ; les connecteurs seront créés au LOT 2.
+# Aucun board d'entreprise n'est supposé autorisé ou disponible.
+sources:
+  - id: greenhouse_example
+    provider: greenhouse
+    organization: "À configurer"
+    board_identifier: "TO_BE_CONFIGURED"
+    enabled: false
+    poll_interval_minutes: 60
+  - id: lever_example
+    provider: lever
+    organization: "À configurer"
+    board_identifier: "TO_BE_CONFIGURED"
+    enabled: false
+    poll_interval_minutes: 60
