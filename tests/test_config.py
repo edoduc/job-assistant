@@ -5,7 +5,6 @@ import pytest
 from job_assistant.core.config import ConfigurationError, load_profile, load_searches
 from job_assistant.domain.models import RemotePolicy, SearchConfig
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
