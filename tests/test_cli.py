@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version(capsys) -> None:  # type: ignore[no-untyped-def]
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.2.0"
 
 
 def test_config_ok(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
@@ -17,9 +17,7 @@ def test_config_ok(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
     assert "Configuration OK" in capsys.readouterr().out
 
 
-def test_config_failure(
-    monkeypatch, tmp_path: Path, capsys
-) -> None:  # type: ignore[no-untyped-def]
+def test_config_failure(monkeypatch, tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("SEARCH_CONFIG_PATH", str(tmp_path / "absent.yaml"))
     assert main(["config", "check"]) == 1
     assert "ERREUR" in capsys.readouterr().err
