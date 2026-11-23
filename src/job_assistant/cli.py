@@ -16,9 +16,17 @@ from job_assistant.ingestion.benchmark import benchmark_cases
 from job_assistant.ingestion.llm import enrich_with_ollama, validate_ollama_url
 from job_assistant.ingestion.pipeline import collect
 from job_assistant.ingestion.report import as_row, export_csv, filter_and_assess
+from job_assistant.matching import rank_job
 from job_assistant.persistence.health import check_database
 from job_assistant.persistence.migrations import upgrade_database
-from job_assistant.persistence.repository import list_jobs, list_runs, new_engine, save_collection
+from job_assistant.persistence.repository import (
+    list_jobs,
+    list_runs,
+    load_open_offers,
+    new_engine,
+    save_collection,
+)
+from job_assistant.persistence.reviews import ReviewStatus, list_reviews, set_review
 
 
 def _config_check() -> None:
@@ -164,7 +172,7 @@ async def _collect_command(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 3)")
+    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 4)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     config = sub.add_parser("config", help="Valider les fichiers de configuration")
@@ -172,7 +180,14 @@ def main(argv: list[str] | None = None) -> int:
     database = sub.add_parser("db", help="Vérifier la connexion à PostgreSQL")
     database.add_argument("action", choices=["check", "upgrade"])
     jobs = sub.add_parser("jobs", help="Consulter les offres stockées")
-    jobs.add_argument("action", choices=["list"])
+    jobs.add_argument("action", choices=["list", "rank", "review", "reviews"])
+    jobs.add_argument("source_id", nargs="?")
+    jobs.add_argument("external_id", nargs="?")
+    jobs.add_argument("--search", help="Identifiant de la recherche configurée (rank)")
+    jobs.add_argument("--min-score", type=int, help="Seuil de classement 0 à 100 (rank)")
+    jobs.add_argument("--include-incompatible", action="store_true")
+    jobs.add_argument("--review-status", choices=[status.value for status in ReviewStatus])
+    jobs.add_argument("--note", help="Note personnelle de 2000 caractères maximum")
     jobs.add_argument("--status", choices=["OPEN", "POSSIBLY_CLOSED", "CLOSED"])
     jobs.add_argument("--limit", type=int, default=30)
     runs = sub.add_parser("runs", help="Consulter les collectes enregistrées")
@@ -234,7 +249,83 @@ def main(argv: list[str] | None = None) -> int:
                 raise ConfigurationError("DATABASE_URL est absent")
             engine = new_engine(database_url)
             try:
-                if args.command == "jobs":
+                if args.command == "jobs" and args.action == "rank":
+                    if not 1 <= args.limit <= 500:
+                        raise ConfigurationError("--limit doit être compris entre 1 et 500")
+                    if args.source_id or args.external_id:
+                        raise ConfigurationError("jobs rank n'accepte pas d'identifiant d'offre")
+                    search_config = load_searches(
+                        Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml"))
+                    )
+                    profile = load_profile(
+                        Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+                    )
+                    enabled = [search for search in search_config.searches if search.enabled]
+                    if args.search:
+                        enabled = [search for search in enabled if search.id == args.search]
+                    if not enabled:
+                        raise ConfigurationError("Recherche active introuvable")
+                    if len(enabled) != 1:
+                        raise ConfigurationError("Plusieurs recherches actives : préciser --search")
+                    search = enabled[0]
+                    threshold = search.minimum_score if args.min_score is None else args.min_score
+                    if not 0 <= threshold <= 100:
+                        raise ConfigurationError("--min-score doit être compris entre 0 et 100")
+                    from job_assistant.ingestion.filtering import Compatibility
+
+                    ranked = [
+                        rank_job(offer, profile.candidate, search)
+                        for _, offer in load_open_offers(engine)
+                    ]
+                    ranked = [
+                        entry
+                        for entry in ranked
+                        if entry.score >= threshold
+                        and (
+                            args.include_incompatible
+                            or entry.compatibility != Compatibility.INCOMPATIBLE
+                        )
+                    ]
+                    ranked.sort(
+                        key=lambda entry: (-entry.score, entry.job.source_id, entry.job.external_id)
+                    )
+                    print(f"CLASSEMENT {search.id}: {len(ranked)} offre(s) au seuil {threshold}")
+                    for entry in ranked[: args.limit]:
+                        job = entry.job
+                        print(
+                            f"[{entry.score}/100 {entry.compatibility.value}] "
+                            f"{job.source_id}/{job.external_id} — {job.title} — {job.company}"
+                        )
+                        print(f"  URL: {job.canonical_url or 'non précisée'}")
+                        print(
+                            "  Compétences trouvées: "
+                            + (", ".join(entry.matched_skills) or "aucune")
+                        )
+                        print("  Indices: " + "; ".join(entry.reasons))
+                elif args.command == "jobs" and args.action == "review":
+                    if not args.source_id or not args.external_id or not args.review_status:
+                        raise ConfigurationError(
+                            "Usage : jobs review SOURCE_ID EXTERNAL_ID "
+                            "--review-status SAVED|APPLIED|REJECTED"
+                        )
+                    review = set_review(
+                        engine,
+                        args.source_id,
+                        args.external_id,
+                        ReviewStatus(args.review_status),
+                        note=args.note,
+                    )
+                    print(f"SUIVI {args.source_id}/{args.external_id}: {review.status}")
+                elif args.command == "jobs" and args.action == "reviews":
+                    if args.source_id or args.external_id:
+                        raise ConfigurationError("jobs reviews n'accepte pas d'identifiant d'offre")
+                    status = ReviewStatus(args.review_status) if args.review_status else None
+                    for review, job in list_reviews(engine, status=status, limit=args.limit):
+                        print(
+                            f"[{review.status}] {job.source_id}/{job.external_id} "
+                            f"— {job.title} — {review.note or ''}"
+                        )
+                elif args.command == "jobs":
                     for job in list_jobs(engine, status=args.status, limit=args.limit):
                         print(
                             f"[{job.status}] {job.source_id}/{job.external_id} "

@@ -1,3 +1,29 @@
+# Job Assistant — LOT 4 (v0.5.0)
+
+**Nouveau : classement des offres sauvegardées par score explicable, comparaison des compétences et suivi manuel persistant.**
+
+Documentation : [LOT 4 — Classement et suivi](docs/lot4-classement.md).
+
+Après validation du LOT 3, créer une branche depuis `main` à jour. Puis :
+
+```powershell
+uv lock
+uv sync --extra dev
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run pytest -q
+
+docker compose build app
+docker compose run --rm app job-assistant db upgrade
+docker compose run --rm app job-assistant jobs rank --search ID_RECHERCHE --min-score 0
+docker compose run --rm app job-assistant jobs review mirakl_labs 6266020004 --review-status SAVED
+docker compose run --rm app job-assistant jobs reviews
+```
+
+La mise à jour ne modifie pas `.env`, `config/profile.yaml`, `config/sources.yaml` ou `config/searches.yaml`. Le classement exploite les compétences déjà déclarées dans le profil personnel. **Aucune annonce ni candidature n'est envoyée automatiquement.** Ne pas utiliser `docker compose down -v`.
+
+---
+
 # Job Assistant — LOT 3 (v0.4.0)
 
 **Nouveau : persistance PostgreSQL versionnée, déduplication, historique et consultation CLI.**
@@ -28,7 +54,7 @@ Application personnelle de veille d'offres d'emploi junior en IA en France, en C
 - LOT 1 : modèles Pydantic de candidats, recherches et offres ; démonstration fictive.
 - **LOT 2 : collecte réelle en lecture seule sur des boards Greenhouse et Lever**, normalisation Pydantic, statut de compatibilité conservateur, affichage terminal et export CSV. Chaque fournisseur est **désactivé par défaut**, et doit être configuré manuellement.
 
-**Non implémentés** : score IA personnalisé, collecte planifiée, interface web et candidature. Ils feront l'objet de lots ultérieurs.
+**Non implémentés** : matching sémantique LLM, collecte planifiée, interface web et envoi de candidature. Ils feront l'objet de lots ultérieurs.
 
 ## Mise à jour du dépôt Git existant (Windows)
 
