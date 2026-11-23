@@ -1,0 +1,10 @@
+[
+  {"title":"AI Engineer", "description":"We require 6 years of experience in ML.", "expected":"SENIOR"},
+  {"title":"AI Engineer", "description":"Minimum 5 years of experience with Python.", "expected":"SENIOR"},
+  {"title":"AI Engineer", "description":"You have 3+ years of experience in software engineering.", "expected":"MID"},
+  {"title":"Data Scientist", "description":"At least 2 years of experience with ML.", "expected":"UNKNOWN"},
+  {"title":"AI Engineer", "description":"Ideally, 6 years of experience with deep learning.", "expected":"UNKNOWN"},
+  {"title":"AI Engineer", "description":"We are a team with 10 years of experience.", "expected":"UNKNOWN"},
+  {"title":"Computer Vision Engineer", "description":"Nous exigeons au moins 5 ans d’expérience.", "expected":"SENIOR"},
+  {"title":"Machine Learning Engineer", "description":"Experience in Python is welcome.", "expected":"UNKNOWN"}
+]

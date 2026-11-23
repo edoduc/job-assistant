@@ -9,7 +9,7 @@ import pytest
 from job_assistant.connectors.greenhouse import GreenhouseConnector
 from job_assistant.connectors.http import SourceFetchError
 from job_assistant.connectors.lever import LeverConnector
-from job_assistant.connectors.source_config import SourceDefinition, SourcesConfig, load_sources
+from job_assistant.connectors.source_config import SourceDefinition, SourcesConfig
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.search import SearchConfig
 from job_assistant.ingestion.filtering import Compatibility, assess
@@ -185,18 +185,10 @@ def test_partial_failure_does_not_stop_collection() -> None:
 
 
 def test_no_enabled_sources() -> None:
-    """Une collecte sans source active doit échouer explicitement."""
-
     async def run() -> None:
-        sources = load_sources(ROOT / "config/sources.yaml")
-
-        # On force toutes les sources à être désactivées
-        # indépendamment de la configuration locale.
-        for source in sources.sources:
-            source.enabled = False
-
+        inactive = SourcesConfig(sources=[source().model_copy(update={"enabled": False})])
         with pytest.raises(ValueError, match="Aucune source"):
-            await collect(sources)
+            await collect(inactive)
 
     asyncio.run(run())
 

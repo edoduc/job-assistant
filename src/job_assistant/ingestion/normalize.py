@@ -10,10 +10,10 @@ from job_assistant.connectors.base import RawJob
 from job_assistant.connectors.source_config import SourceDefinition
 from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLevel
 from job_assistant.domain.job import JobOffer
+from job_assistant.ingestion.experience import extract_experience, seniority_from_experience
 from job_assistant.ingestion.extraction import (
     contract_from_text,
     remote_from_text,
-    seniority_from_requirements,
     seniority_from_title,
 )
 
@@ -81,14 +81,17 @@ def _extract_attributes(
     if remote_specific.value == RemotePolicy.UNKNOWN and remote_specific.evidence == "non précisé":
         remote = remote_from_text(description)
     seniority = seniority_from_title(title)
+    requirements = extract_experience(description)
     if seniority.value == SeniorityLevel.UNKNOWN:
-        seniority = seniority_from_requirements(description)
+        inferred, why = seniority_from_experience(requirements)
+        if inferred != SeniorityLevel.UNKNOWN:
+            seniority = type(seniority)(inferred, why)
     evidence = {
         "contract": contract.evidence,
         "remote": remote.evidence,
         "seniority": seniority.evidence,
     }
-    return contract.value, remote.value, seniority.value, evidence
+    return contract.value, remote.value, seniority.value, evidence, requirements
 
 
 def _greenhouse(raw: RawJob, source: SourceDefinition) -> JobOffer:
@@ -117,7 +120,7 @@ def _greenhouse(raw: RawJob, source: SourceDefinition) -> JobOffer:
                 contract_hints.append(value)
             if any(key in label for key in ("remote", "workplace", "teletravail", "travail")):
                 remote_hints.append(value)
-    contract, remote, seniority, evidence = _extract_attributes(
+    contract, remote, seniority, evidence, requirements = _extract_attributes(
         title,
         location,
         description,
@@ -134,6 +137,15 @@ def _greenhouse(raw: RawJob, source: SourceDefinition) -> JobOffer:
         contract_type=contract,
         seniority=seniority,
         extraction_evidence=evidence,
+        experience_requirements=[
+            {
+                "min_years": item.min_years,
+                "max_years": item.max_years,
+                "mandatory": item.mandatory,
+                "evidence": item.evidence,
+            }
+            for item in requirements
+        ],
         published_at=None,  # updated_at n'est pas la date de publication.
         canonical_url=payload.get("absolute_url") or None,
         source_id=raw.source_id,
@@ -156,7 +168,7 @@ def _lever(raw: RawJob, source: SourceDefinition) -> JobOffer:
         or title
     )
     commitment = clean_text(categories.get("commitment"))
-    contract, remote, seniority, evidence = _extract_attributes(
+    contract, remote, seniority, evidence, requirements = _extract_attributes(
         title,
         location,
         description,
@@ -182,6 +194,15 @@ def _lever(raw: RawJob, source: SourceDefinition) -> JobOffer:
         contract_type=contract,
         seniority=seniority,
         extraction_evidence=evidence,
+        experience_requirements=[
+            {
+                "min_years": item.min_years,
+                "max_years": item.max_years,
+                "mandatory": item.mandatory,
+                "evidence": item.evidence,
+            }
+            for item in requirements
+        ],
         published_at=_published(payload.get("createdAt")),
         canonical_url=payload.get("hostedUrl") or payload.get("applyUrl") or None,
         source_id=raw.source_id,

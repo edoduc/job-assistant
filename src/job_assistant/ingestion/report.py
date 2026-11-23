@@ -1,6 +1,7 @@
 """Rapport console et export CSV, sans écriture en base."""
 
 import csv
+import json
 from pathlib import Path
 
 from job_assistant.domain.job import JobOffer
@@ -20,6 +21,8 @@ FIELDS = [
     "remote_evidence",
     "contract_evidence",
     "seniority_evidence",
+    "experience_requirements",
+    "extraction_method",
     "source",
     "url",
 ]
@@ -60,6 +63,8 @@ def as_row(item: Assessment) -> dict[str, str]:
         "remote_evidence": offer.extraction_evidence.get("remote", ""),
         "contract_evidence": offer.extraction_evidence.get("contract", ""),
         "seniority_evidence": offer.extraction_evidence.get("seniority", ""),
+        "experience_requirements": json.dumps(offer.experience_requirements, ensure_ascii=False),
+        "extraction_method": offer.extraction_method,
         "source": offer.source_id,
         "url": offer.canonical_url or "",
     }
