@@ -12,6 +12,8 @@ from job_assistant.connectors.demo import DemoConnector
 from job_assistant.connectors.source_config import load_sources
 from job_assistant.core.config import ConfigurationError, load_profile, load_searches
 from job_assistant.domain.demo import normalize_demo_job
+from job_assistant.ingestion.benchmark import benchmark_cases
+from job_assistant.ingestion.llm import enrich_with_ollama, validate_ollama_url
 from job_assistant.ingestion.pipeline import collect
 from job_assistant.ingestion.report import as_row, export_csv, filter_and_assess
 from job_assistant.persistence.health import check_database
@@ -52,7 +54,13 @@ async def _domain_demo() -> None:
 
 
 async def _collect_command(
-    source_ids: list[str], output: str | None, show_all: bool, diagnostics: bool = False
+    source_ids: list[str],
+    output: str | None,
+    show_all: bool,
+    diagnostics: bool = False,
+    llm_model: str | None = None,
+    llm_url: str = "http://host.docker.internal:11434",
+    llm_max_jobs: int = 10,
 ) -> int:
     sources = load_sources(Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml")))
     searches = load_searches(Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml")))
@@ -65,6 +73,43 @@ async def _collect_command(
         print(f"SOURCE {source_id}: {count} annonce(s), {result.skipped[source_id]} ignorée(s)")
     for source_id, message in result.errors.items():
         print(f"ERREUR SOURCE {source_id}: {message}", file=sys.stderr)
+    if llm_model:
+        import httpx
+
+        validate_ollama_url(llm_url)
+        # Uniquement les annonces portant un intitulé ciblé, sans séniorité
+        # manifestement incompatible, et comportant des informations inconnues.
+        preliminary = filter_and_assess(result.offers, searches)
+        from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLevel
+
+        candidates = [
+            item.job
+            for item in preliminary
+            if item.job.seniority != SeniorityLevel.SENIOR
+            and (
+                item.job.remote_policy == RemotePolicy.UNKNOWN
+                or item.job.contract_type == ContractType.UNKNOWN
+                or item.job.seniority == SeniorityLevel.UNKNOWN
+            )
+        ][:llm_max_jobs]
+        replacements = {}
+        async with httpx.AsyncClient(timeout=75.0) as client:
+            for candidate in candidates:
+                try:
+                    replacements[
+                        (candidate.source_id, candidate.external_id)
+                    ] = await enrich_with_ollama(
+                        candidate, client, model=llm_model, base_url=llm_url
+                    )
+                except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                    print(
+                        f"LLM indisponible ({candidate.external_id}): {type(exc).__name__}",
+                        file=sys.stderr,
+                    )
+        result.offers = [
+            replacements.get((job.source_id, job.external_id), job) for job in result.offers
+        ]
+        print(f"LLM: {len(candidates)} annonce(s) soumise(s) au modèle local")
     assessed = filter_and_assess(result.offers, searches)
     if diagnostics:
         from collections import Counter
@@ -100,7 +145,7 @@ async def _collect_command(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 2.1)")
+    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 2.2)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     config = sub.add_parser("config", help="Valider les fichiers de configuration")
@@ -119,6 +164,27 @@ def main(argv: list[str] | None = None) -> int:
     collect_parser.add_argument(
         "--diagnostics", action="store_true", help="Afficher les causes agrégées de filtrage"
     )
+    collect_parser.add_argument(
+        "--llm-model", help="Activer explicitement Ollama avec ce modèle local"
+    )
+    collect_parser.add_argument(
+        "--llm-url",
+        default="http://host.docker.internal:11434",
+        help="URL racine du serveur Ollama local (depuis Docker)",
+    )
+    collect_parser.add_argument(
+        "--llm-max-jobs",
+        type=int,
+        default=10,
+        help="Nombre maximum d'annonces analysées par Ollama (défaut : 10)",
+    )
+    evaluation = sub.add_parser("extraction", help="Évaluer les extracteurs sans réseau")
+    evaluation.add_argument("action", choices=["benchmark"])
+    evaluation.add_argument(
+        "--input",
+        default="tests/fixtures/experience_cases.json",
+        help="Jeu de cas JSON annoté, chemin relatif au projet",
+    )
     try:
         args = parser.parse_args(argv)
         if args.command in ("config", "health"):
@@ -127,9 +193,26 @@ def main(argv: list[str] | None = None) -> int:
             _db_check()
         if args.command == "domain":
             asyncio.run(_domain_demo())
+        if args.command == "extraction":
+            metrics = benchmark_cases(Path(args.input))
+            print(
+                f"BENCHMARK: {metrics['cases']} cas, "
+                f"LOT 2.1={metrics['baseline_correct']}, "
+                f"LOT 2.2={metrics['contextual_correct']} réponses correctes"
+            )
         if args.command == "collect":
+            if not 1 <= args.llm_max_jobs <= 50:
+                raise ConfigurationError("--llm-max-jobs doit être compris entre 1 et 50")
             return asyncio.run(
-                _collect_command(args.source, args.output, args.show_incompatible, args.diagnostics)
+                _collect_command(
+                    args.source,
+                    args.output,
+                    args.show_incompatible,
+                    args.diagnostics,
+                    args.llm_model,
+                    args.llm_url,
+                    args.llm_max_jobs,
+                )
             )
         return 0
     except Exception as exc:  # Point de sortie CLI : message court, code non nul.

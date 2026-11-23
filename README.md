@@ -73,3 +73,18 @@ Pour la description complète des règles, des endpoints et des limitations, lir
 ## Prochaine phase
 
 **LOT 3 :** migrations PostgreSQL, conservation des sources, identifiants, déduplication et historique de collecte.
+
+## LOT 2.2 (v0.3.2) — Extraction contextualisée et Ollama optionnel
+
+Voir [docs/lot2-2-extraction.md](docs/lot2-2-extraction.md). Le moteur de règles reste
+le fonctionnement par défaut. Pour comparer l'ancienne et la nouvelle règle d'expérience :
+
+```powershell
+docker compose run --rm app job-assistant extraction benchmark
+```
+
+Pour analyser quelques annonces avec un modèle Ollama déjà installé (optionnel) :
+
+```powershell
+docker compose run --rm app job-assistant collect --source mirakl_labs --llm-model NOM_MODELE_LOCAL --llm-max-jobs 4 --show-incompatible
+```

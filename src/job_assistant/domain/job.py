@@ -24,6 +24,8 @@ class JobOffer(StrictModel):
     contract_type: ContractType = ContractType.UNKNOWN
     seniority: SeniorityLevel = SeniorityLevel.UNKNOWN
     extraction_evidence: dict[str, str] = Field(default_factory=dict)
+    experience_requirements: list[dict[str, object]] = Field(default_factory=list)
+    extraction_method: str = "rules"
     salary_min: float | None = Field(default=None, ge=0)
     salary_max: float | None = Field(default=None, ge=0)
     salary_currency: str | None = None
