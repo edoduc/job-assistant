@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block subtitle %}<p class="muted">Dernières 50 collectes persistées. Dates en UTC.</p>{% endblock %}
+{% block content %}<section class="panel">{% if runs %}<div class="table-wrap"><table><thead><tr><th>Collecte</th><th>Date</th><th>Nouvelles</th><th>Modifiées</th><th>Inchangées</th><th>Réapparues</th><th>Pot. fermées</th></tr></thead><tbody>{% for run in runs %}<tr><td class="mono">#{{ run.id }}</td><td>{{ run.finished_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ run.created }}</td><td>{{ run.updated }}</td><td>{{ run.unchanged }}</td><td>{{ run.reopened }}</td><td>{{ run.possibly_closed }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Aucune collecte enregistrée.</p>{% endif %}</section>{% endblock %}

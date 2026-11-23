@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block subtitle %}<p class="muted">Un aperçu de vos annonces enregistrées et de votre suivi.</p>{% endblock %}
+{% block content %}
+<section class="stats" aria-label="Indicateurs">
+  <article class="stat"><div class="stat-label">Annonces enregistrées</div><strong>{{ total }}</strong><span class="muted">Toutes sources confondues</span></article>
+  <article class="stat"><div class="stat-label">Annonces ouvertes</div><strong>{{ open_count }}</strong><span class="muted">Dernière observation</span></article>
+  <article class="stat"><div class="stat-label">À revoir</div><strong>{{ saved }}</strong><span class="muted">Marquées SAVED</span></article>
+  <article class="stat"><div class="stat-label">Candidatures déclarées</div><strong>{{ applied }}</strong><span class="muted">Statut APPLIED</span></article>
+</section>
+<div class="section-heading"><h2>Collectes récentes</h2><a href="/runs">Voir l'historique complet →</a></div>
+<section class="panel">
+{% if runs %}<div class="table-wrap"><table><thead><tr><th>Collecte</th><th>Date (UTC)</th><th>Nouvelles</th><th>Modifiées</th><th>Inchangées</th></tr></thead><tbody>
+{% for run in runs %}<tr><td class="mono">#{{ run.id }}</td><td>{{ run.finished_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ run.created }}</td><td>{{ run.updated }}</td><td>{{ run.unchanged }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">Aucune collecte enregistrée. Lancez <code>job-assistant collect --save</code> depuis le terminal.</p>{% endif %}
+</section>
+<div class="quick-actions"><a class="button" href="/ranking">Voir les offres classées</a><a class="button secondary" href="/jobs">Explorer les annonces</a></div>
+{% endblock %}

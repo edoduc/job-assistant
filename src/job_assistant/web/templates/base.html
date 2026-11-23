@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{ title }} — Job Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/app.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container bar-inner"><a class="brand" href="/" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
+      <nav aria-label="Navigation principale">
+        <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Tableau de bord</a>
+        <a href="/jobs" {% if request.url.path.startswith('/jobs') %}aria-current="page"{% endif %}>Annonces</a>
+        <a href="/ranking" {% if request.url.path == '/ranking' %}aria-current="page"{% endif %}>Classement</a>
+        <a href="/runs" {% if request.url.path == '/runs' %}aria-current="page"{% endif %}>Collectes</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="container footer">Job Assistant v0.6.0 · Application locale · Aucune candidature envoyée automatiquement</footer>
+</body>
+</html>

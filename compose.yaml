@@ -31,5 +31,21 @@ services:
       - ./data:/data
     restart: "no"
 
+  web:
+    build: .
+    command: ["job-assistant-web", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
+      SEARCH_CONFIG_PATH: /app/config/searches.yaml
+      PROFILE_CONFIG_PATH: /app/config/profile.yaml
+    volumes:
+      - ./config:/app/config:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
 volumes:
   postgres_data:

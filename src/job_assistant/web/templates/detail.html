@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block subtitle %}<p class="muted">{{ stored.company }} · {{ offer.location_text or 'Localisation non précisée' }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
+{% block content %}
+<div class="detail-grid">
+<section class="panel padded">
+  <div class="detail-head"><span class="tag">{{ stored.status }}</span>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
+  <div class="meta-grid"><div><span>Contrat</span><strong>{{ offer.contract_type.value }}</strong></div><div><span>Télétravail</span><strong>{{ offer.remote_policy.value }}</strong></div><div><span>Séniorité</span><strong>{{ offer.seniority.value }}</strong></div><div><span>Dernière observation</span><strong>{{ stored.last_seen_at.strftime('%d/%m/%Y') }}</strong></div></div>
+  <h2>Description</h2><div class="description">{{ offer.description }}</div>
+  {% if offer.experience_requirements %}<h2>Expérience détectée</h2><ul>{% for requirement in offer.experience_requirements %}<li>{{ requirement.evidence }} · {{ requirement.min_years }} an(s) minimum{% if requirement.mandatory %} · obligatoire détecté{% else %} · obligation non établie{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if offer.extraction_evidence %}<h2>Preuves d'extraction</h2><dl>{% for label, evidence in offer.extraction_evidence.items() %}<dt>{{ label }}</dt><dd>{{ evidence }}</dd>{% endfor %}</dl>{% endif %}
+</section>
+<aside class="panel padded side-panel"><h2>Mon suivi</h2><p class="muted">Cette action enregistre uniquement votre décision. Elle n'envoie aucune candidature.</p>
+<form action="/jobs/{{ stored.id }}/review" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Statut<select name="status" required>{% for option in ['SAVED','APPLIED','REJECTED'] %}<option value="{{ option }}" {% if review and review.status == option %}selected{% endif %}>{{ {'SAVED':'À revoir','APPLIED':'Candidature envoyée','REJECTED':'Écartée'}[option] }}</option>{% endfor %}</select></label>
+<label>Note personnelle<textarea name="note" maxlength="2000" rows="6" placeholder="Points à vérifier, contacts, prochaine action…">{{ review.note or '' if review else '' }}</textarea></label>
+<button type="submit">Enregistrer mon suivi</button></form>
+{% if review %}<p class="muted small">Dernière modification : {{ review.updated_at.strftime('%d/%m/%Y %H:%M') }} UTC</p>{% endif %}
+</aside></div>
+{% endblock %}
