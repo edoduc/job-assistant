@@ -1,3 +1,21 @@
+# Job Assistant — LOT 3 (v0.4.0)
+
+**Nouveau : persistance PostgreSQL versionnée, déduplication, historique et consultation CLI.**
+Documentation : [LOT 3 — Persistance](docs/lot3-persistance.md).
+
+Après `docker compose build app` et `docker compose up -d db` :
+
+```powershell
+docker compose run --rm app job-assistant db upgrade
+docker compose run --rm app job-assistant collect --save --diagnostics
+docker compose run --rm app job-assistant jobs list
+docker compose run --rm app job-assistant runs list
+```
+
+Les commandes existantes du LOT 2.2 restent disponibles.
+
+---
+
 **LOT 2.1 (v0.3.1) :** enrichissement prudent des descriptions et diagnostic de filtrage. Voir [documentation](docs/lot2-1-qualite.md).
 
 # Job Assistant — LOT 2 (v0.3.0)
@@ -10,7 +28,7 @@ Application personnelle de veille d'offres d'emploi junior en IA en France, en C
 - LOT 1 : modèles Pydantic de candidats, recherches et offres ; démonstration fictive.
 - **LOT 2 : collecte réelle en lecture seule sur des boards Greenhouse et Lever**, normalisation Pydantic, statut de compatibilité conservateur, affichage terminal et export CSV. Chaque fournisseur est **désactivé par défaut**, et doit être configuré manuellement.
 
-**Non implémentés** : enregistrement des offres en base, déduplication, score IA, collecte planifiée, interface web et candidature. Ils feront l'objet de lots ultérieurs.
+**Non implémentés** : score IA personnalisé, collecte planifiée, interface web et candidature. Ils feront l'objet de lots ultérieurs.
 
 ## Mise à jour du dépôt Git existant (Windows)
 

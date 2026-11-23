@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "0.3.2"
-description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS LOT 2.2"
+version = "0.4.0"
+description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et persistance historique LOT 3"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -13,6 +13,7 @@ dependencies = [
   "PyYAML>=6,<7",
   "httpx>=0.27,<1",
   "SQLAlchemy>=2.0,<3",
+  "alembic>=1.13,<2",
   "psycopg[binary]>=3.2,<4",
 ]
 

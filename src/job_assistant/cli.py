@@ -17,6 +17,8 @@ from job_assistant.ingestion.llm import enrich_with_ollama, validate_ollama_url
 from job_assistant.ingestion.pipeline import collect
 from job_assistant.ingestion.report import as_row, export_csv, filter_and_assess
 from job_assistant.persistence.health import check_database
+from job_assistant.persistence.migrations import upgrade_database
+from job_assistant.persistence.repository import list_jobs, list_runs, new_engine, save_collection
 
 
 def _config_check() -> None:
@@ -61,6 +63,7 @@ async def _collect_command(
     llm_model: str | None = None,
     llm_url: str = "http://host.docker.internal:11434",
     llm_max_jobs: int = 10,
+    save: bool = False,
 ) -> int:
     sources = load_sources(Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml")))
     searches = load_searches(Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml")))
@@ -110,6 +113,22 @@ async def _collect_command(
             replacements.get((job.source_id, job.external_id), job) for job in result.offers
         ]
         print(f"LLM: {len(candidates)} annonce(s) soumise(s) au modèle local")
+    if save:
+        database_url = os.getenv("DATABASE_URL")
+        if not database_url:
+            raise ConfigurationError("DATABASE_URL est absent")
+        engine = new_engine(database_url)
+        try:
+            summary = save_collection(engine, result)
+        finally:
+            engine.dispose()
+        print(
+            f"PERSISTENCE run={summary.id}: nouvelles={summary.created}, "
+            f"modifiées={summary.updated}, inchangées={summary.unchanged}, "
+            f"réapparues={summary.reopened}, "
+            f"potentiellement fermées={summary.possibly_closed}, "
+            f"sources en échec={summary.failed_sources}"
+        )
     assessed = filter_and_assess(result.offers, searches)
     if diagnostics:
         from collections import Counter
@@ -145,13 +164,20 @@ async def _collect_command(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 2.2)")
+    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 3)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     config = sub.add_parser("config", help="Valider les fichiers de configuration")
     config.add_argument("action", choices=["check"])
     database = sub.add_parser("db", help="Vérifier la connexion à PostgreSQL")
-    database.add_argument("action", choices=["check"])
+    database.add_argument("action", choices=["check", "upgrade"])
+    jobs = sub.add_parser("jobs", help="Consulter les offres stockées")
+    jobs.add_argument("action", choices=["list"])
+    jobs.add_argument("--status", choices=["OPEN", "POSSIBLY_CLOSED", "CLOSED"])
+    jobs.add_argument("--limit", type=int, default=30)
+    runs = sub.add_parser("runs", help="Consulter les collectes enregistrées")
+    runs.add_argument("action", choices=["list"])
+    runs.add_argument("--limit", type=int, default=20)
     sub.add_parser("health", help="Valider la configuration et PostgreSQL")
     domain = sub.add_parser("domain", help="Démonstration du modèle métier LOT 1")
     domain.add_argument("action", choices=["demo"])
@@ -161,6 +187,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     collect_parser.add_argument("--output", help="Fichier CSV de sortie (ex: /data/offres.csv)")
     collect_parser.add_argument("--show-incompatible", action="store_true")
+    collect_parser.add_argument(
+        "--save",
+        action="store_true",
+        help="Enregistrer la collecte en PostgreSQL (après db upgrade)",
+    )
     collect_parser.add_argument(
         "--diagnostics", action="store_true", help="Afficher les causes agrégées de filtrage"
     )
@@ -189,8 +220,36 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
         if args.command in ("config", "health"):
             _config_check()
-        if args.command in ("db", "health"):
+        if args.command == "health" or (args.command == "db" and args.action == "check"):
             _db_check()
+        if args.command == "db" and args.action == "upgrade":
+            database_url = os.getenv("DATABASE_URL")
+            if not database_url:
+                raise ConfigurationError("DATABASE_URL est absent")
+            upgrade_database(database_url)
+            print("Migrations PostgreSQL appliquées")
+        if args.command in {"jobs", "runs"}:
+            database_url = os.getenv("DATABASE_URL")
+            if not database_url:
+                raise ConfigurationError("DATABASE_URL est absent")
+            engine = new_engine(database_url)
+            try:
+                if args.command == "jobs":
+                    for job in list_jobs(engine, status=args.status, limit=args.limit):
+                        print(
+                            f"[{job.status}] {job.source_id}/{job.external_id} "
+                            f"— {job.title} — {job.company} — {job.canonical_url or ''}"
+                        )
+                else:
+                    for run in list_runs(engine, limit=args.limit):
+                        print(
+                            f"RUN {run.id} {run.finished_at}: "
+                            f"new={run.created}, changed={run.updated}, "
+                            f"unchanged={run.unchanged}, reopened={run.reopened}, "
+                            f"possibly_closed={run.possibly_closed}"
+                        )
+            finally:
+                engine.dispose()
         if args.command == "domain":
             asyncio.run(_domain_demo())
         if args.command == "extraction":
@@ -212,6 +271,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.llm_model,
                     args.llm_url,
                     args.llm_max_jobs,
+                    args.save,
                 )
             )
         return 0
