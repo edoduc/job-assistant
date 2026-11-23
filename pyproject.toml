@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "0.5.0"
-description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et classement et suivi des offres LOT 4"
+version = "0.6.0"
+description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et interface web locale LOT 5"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -15,6 +15,10 @@ dependencies = [
   "SQLAlchemy>=2.0,<3",
   "alembic>=1.13,<2",
   "psycopg[binary]>=3.2,<4",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30,<1",
+  "jinja2>=3.1,<4",
+  "python-multipart>=0.0.9,<1",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +26,7 @@ dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2"]
 
 [project.scripts]
 job-assistant = "job_assistant.cli:main"
+job-assistant-web = "job_assistant.web.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -41,3 +46,6 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.12"
 packages = ["job_assistant"]
 strict = true
+
+[tool.setuptools.package-data]
+"job_assistant.web" = ["templates/*.html", "static/*.css"]

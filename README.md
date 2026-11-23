@@ -1,3 +1,46 @@
+# Job Assistant — LOT 5 (v0.6.0)
+
+Interface web locale FastAPI/Jinja2 au-dessus du LOT 4. Commandes CLI antérieures conservées.
+
+## Démarrage (Windows PowerShell)
+
+```powershell
+uv lock
+uv sync --extra dev
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run pytest -q
+docker compose build app web
+docker compose up -d db
+docker compose run --rm app job-assistant db upgrade
+docker compose up -d web
+```
+
+Ouvrir **http://127.0.0.1:8000** depuis le navigateur Windows.
+
+> Le service `web` n'expose son port que sur la boucle locale de l'hôte. Ne publiez pas
+> le port sur un réseau public : cette première interface personnelle ne propose pas
+> d'authentification utilisateur. Les formulaires de suivi utilisent un jeton CSRF.
+
+L'interface utilise les offres **déjà présentes** dans PostgreSQL. Elle ne lance
+pas de collecte automatiquement. Pour actualiser les offres :
+
+```powershell
+docker compose run --rm app job-assistant collect --save --diagnostics
+```
+
+**Pages** : accueil `/`, annonces `/jobs`, classement `/ranking`, détail et suivi
+`/jobs/{id}`, historique `/runs`. Le suivi manuel ne transmet aucune candidature.
+
+**Données existantes** : migrations `0001` et `0002` inchangées, aucune migration
+supplémentaire au LOT 5. Conservez votre volume PostgreSQL.
+
+Pour suivre les journaux : `docker compose logs -f web`.
+
+Détails : [docs/lot5-interface.md](docs/lot5-interface.md).
+
+---
+
 # Job Assistant — LOT 4 (v0.5.0)
 
 **Nouveau : classement des offres sauvegardées par score explicable, comparaison des compétences et suivi manuel persistant.**

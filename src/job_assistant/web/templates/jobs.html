@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block subtitle %}<p class="muted">{{ count }} résultat(s) · Filtrez les offres sauvegardées dans PostgreSQL.</p>{% endblock %}
+{% block content %}
+<form class="filters" method="get" action="/jobs">
+  <label>Rechercher<input type="search" name="q" maxlength="150" placeholder="Métier ou entreprise" value="{{ q }}"></label>
+  <label>Publication<select name="status"><option value="OPEN" {% if status=='OPEN' %}selected{% endif %}>Ouvertes</option><option value="POSSIBLY_CLOSED" {% if status=='POSSIBLY_CLOSED' %}selected{% endif %}>Potentiellement fermées</option><option value="ALL" {% if status=='ALL' %}selected{% endif %}>Toutes</option></select></label>
+  <label>Mon suivi<select name="review"><option value="">Tous les statuts</option><option value="SAVED" {% if review=='SAVED' %}selected{% endif %}>Sauvegardées</option><option value="APPLIED" {% if review=='APPLIED' %}selected{% endif %}>Candidatures</option><option value="REJECTED" {% if review=='REJECTED' %}selected{% endif %}>Rejetées</option><option value="NONE" {% if review=='NONE' %}selected{% endif %}>Sans suivi</option></select></label>
+  <button type="submit">Filtrer</button>
+</form>
+<section class="panel">
+{% if rows %}<div class="table-wrap"><table><thead><tr><th>Intitulé</th><th>Entreprise</th><th>Source</th><th>Publication</th><th>Suivi</th></tr></thead><tbody>
+{% for stored, review_item in rows %}<tr><td><a class="job-link" href="/jobs/{{ stored.id }}">{{ stored.title }}</a></td><td>{{ stored.company }}</td><td class="mono small">{{ stored.source_id }}</td><td><span class="tag">{{ stored.status }}</span></td><td>{% if review_item %}<span class="tag review">{{ review_item.status }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">Aucune annonce ne correspond aux filtres.</p>{% endif %}
+</section>
+{% if last_page > 1 %}<div class="pagination"><span>Page {{ page }} / {{ last_page }}</span><div>{% if page > 1 %}<a class="button secondary" href="{{ request.url.include_query_params(page=page-1) }}">Précédent</a>{% endif %} {% if page < last_page %}<a class="button secondary" href="{{ request.url.include_query_params(page=page+1) }}">Suivant</a>{% endif %}</div></div>{% endif %}
+{% endblock %}
