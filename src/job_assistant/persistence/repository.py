@@ -228,3 +228,12 @@ def list_runs(engine: Engine, *, limit: int = 20) -> list[CollectionRun]:
         ).all()
         session.expunge_all()
         return records
+
+
+def load_open_offers(engine: Engine) -> list[tuple[int, JobOffer]]:
+    """Recréer les offres canoniques ; seuls les postes encore publiés sont classés."""
+    with Session(engine) as session:
+        jobs = session.scalars(
+            select(StoredJob).where(StoredJob.status == "OPEN").order_by(StoredJob.id)
+        ).all()
+        return [(job.id, JobOffer.model_validate(job.payload)) for job in jobs]

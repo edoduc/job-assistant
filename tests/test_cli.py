@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version(capsys) -> None:  # type: ignore[no-untyped-def]
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.5.0"
 
 
 def test_config_ok(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]

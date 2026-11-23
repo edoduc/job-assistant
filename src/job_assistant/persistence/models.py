@@ -81,3 +81,14 @@ class JobEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     previous_fingerprint: Mapped[str | None] = mapped_column(String(64))
     new_fingerprint: Mapped[str | None] = mapped_column(String(64))
+
+
+class JobReview(Base):
+    """Décision personnelle persistante, indépendante des mises à jour ATS."""
+
+    __tablename__ = "job_reviews"
+
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_offers.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
