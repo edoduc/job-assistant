@@ -23,6 +23,7 @@ class JobOffer(StrictModel):
     remote_policy: RemotePolicy = RemotePolicy.UNKNOWN
     contract_type: ContractType = ContractType.UNKNOWN
     seniority: SeniorityLevel = SeniorityLevel.UNKNOWN
+    extraction_evidence: dict[str, str] = Field(default_factory=dict)
     salary_min: float | None = Field(default=None, ge=0)
     salary_max: float | None = Field(default=None, ge=0)
     salary_currency: str | None = None

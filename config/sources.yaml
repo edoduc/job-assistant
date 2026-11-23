@@ -1,15 +1,24 @@
-# Configuration illustrative ; les connecteurs seront créés au LOT 2.
-# Aucun board d'entreprise n'est supposé autorisé ou disponible.
+# LOT 2 : configurer les boards réellement utilisés par les entreprises ciblées.
+# Par défaut tout est désactivé ; ne pas supposer l'accord d'un fournisseur.
+# Vérifier les conditions du fournisseur et les quotas avant activation.
 sources:
-  - id: greenhouse_example
+  - id: mirakl_labs
     provider: greenhouse
-    organization: "À configurer"
-    board_identifier: "TO_BE_CONFIGURED"
-    enabled: false
+    organization: "Mirakl Labs"
+    board_identifier: mirakllabs
+    enabled: true
     poll_interval_minutes: 60
-  - id: lever_example
-    provider: lever
-    organization: "À configurer"
-    board_identifier: "TO_BE_CONFIGURED"
-    enabled: false
+
+  - id: mirakl
+    provider: greenhouse
+    organization: "Mirakl"
+    board_identifier: mirakl
+    enabled: true
+    poll_interval_minutes: 60
+
+  - id: mirakl_fr
+    provider: greenhouse
+    organization: "Mirakl French"
+    board_identifier: miraklfr
+    enabled: true
     poll_interval_minutes: 60

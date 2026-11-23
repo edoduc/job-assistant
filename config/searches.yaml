@@ -15,6 +15,16 @@ searches:
       - "Computer Vision Engineer"
       - "ML Engineer"
       - "LLM Engineer"
+      - "AI Software Engineer"
+      - "Applied AI Engineer"
+      - "Generative AI Engineer"
+      - "AI/ML Engineer"
+      - "Applied Machine Learning Engineer"
+      - "MLOps Engineer"
+      - "NLP Engineer"
+      - "Vision Engineer"
+      - "Image Processing Engineer"
+      - "Applied Scientist"
     country_codes: [FR]
     remote_policies: [REMOTE, HYBRID]
     include_unknown_remote: true

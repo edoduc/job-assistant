@@ -25,6 +25,7 @@ services:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
       SEARCH_CONFIG_PATH: /app/config/searches.yaml
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
+      SOURCES_CONFIG_PATH: /app/config/sources.yaml
     volumes:
       - ./config:/app/config:ro
       - ./data:/data

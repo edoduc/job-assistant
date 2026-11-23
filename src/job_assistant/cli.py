@@ -1,4 +1,4 @@
-"""Interface en ligne de commande, compatible LOT 0 et démonstration LOT 1."""
+"""Interface CLI : lots 0/1 rétrocompatibles et collecte réelle LOT 2."""
 
 import argparse
 import asyncio
@@ -9,8 +9,11 @@ from pathlib import Path
 
 from job_assistant import __version__
 from job_assistant.connectors.demo import DemoConnector
+from job_assistant.connectors.source_config import load_sources
 from job_assistant.core.config import ConfigurationError, load_profile, load_searches
 from job_assistant.domain.demo import normalize_demo_job
+from job_assistant.ingestion.pipeline import collect
+from job_assistant.ingestion.report import as_row, export_csv, filter_and_assess
 from job_assistant.persistence.health import check_database
 
 
@@ -48,8 +51,56 @@ async def _domain_demo() -> None:
     print(json.dumps(records, ensure_ascii=False, indent=2))
 
 
+async def _collect_command(
+    source_ids: list[str], output: str | None, show_all: bool, diagnostics: bool = False
+) -> int:
+    sources = load_sources(Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml")))
+    searches = load_searches(Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml")))
+    known = {source.id for source in sources.sources}
+    unknown = set(source_ids) - known
+    if unknown:
+        raise ConfigurationError(f"Sources inconnues : {', '.join(sorted(unknown))}")
+    result = await collect(sources, selected=set(source_ids) if source_ids else None)
+    for source_id, count in result.counts.items():
+        print(f"SOURCE {source_id}: {count} annonce(s), {result.skipped[source_id]} ignorée(s)")
+    for source_id, message in result.errors.items():
+        print(f"ERREUR SOURCE {source_id}: {message}", file=sys.stderr)
+    assessed = filter_and_assess(result.offers, searches)
+    if diagnostics:
+        from collections import Counter
+
+        from job_assistant.ingestion.filtering import Compatibility
+
+        statuses = Counter(item.compatibility.value for item in assessed)
+        reasons = Counter(reason for item in assessed for reason in item.reasons)
+        print(f"DIAGNOSTIC: {len(result.offers) - len(assessed)} hors intitulés cibles")
+        print(
+            "DIAGNOSTIC statuts: "
+            + ", ".join(f"{status.value}={statuses[status.value]}" for status in Compatibility)
+        )
+        for reason, count in reasons.most_common():
+            print(f"  - {reason}: {count}")
+    if not show_all:
+        from job_assistant.ingestion.filtering import Compatibility
+
+        assessed = [a for a in assessed if a.compatibility != Compatibility.INCOMPATIBLE]
+    print(f"TOTAL: {len(result.offers)} offres normalisées ; {len(assessed)} titres retenus")
+    for item in assessed:
+        row = as_row(item)
+        print(
+            f"[{row['compatibility']}] {row['title']} — {row['company']} "
+            f"— {row['location']} — {row['url']}"
+        )
+        if row["reason"]:
+            print(f"  À vérifier : {row['reason']}")
+    if output:
+        export_csv(assessed, Path(output))
+        print(f"Export CSV : {output}")
+    return 1 if result.errors and not result.counts else 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 1)")
+    parser = argparse.ArgumentParser(prog="job-assistant", description="Job Assistant (LOT 2.1)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     config = sub.add_parser("config", help="Valider les fichiers de configuration")
@@ -59,6 +110,15 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("health", help="Valider la configuration et PostgreSQL")
     domain = sub.add_parser("domain", help="Démonstration du modèle métier LOT 1")
     domain.add_argument("action", choices=["demo"])
+    collect_parser = sub.add_parser("collect", help="Collecter les offres d'ATS configurés")
+    collect_parser.add_argument(
+        "--source", action="append", default=[], help="ID de source (répétable)"
+    )
+    collect_parser.add_argument("--output", help="Fichier CSV de sortie (ex: /data/offres.csv)")
+    collect_parser.add_argument("--show-incompatible", action="store_true")
+    collect_parser.add_argument(
+        "--diagnostics", action="store_true", help="Afficher les causes agrégées de filtrage"
+    )
     try:
         args = parser.parse_args(argv)
         if args.command in ("config", "health"):
@@ -67,6 +127,10 @@ def main(argv: list[str] | None = None) -> int:
             _db_check()
         if args.command == "domain":
             asyncio.run(_domain_demo())
+        if args.command == "collect":
+            return asyncio.run(
+                _collect_command(args.source, args.output, args.show_incompatible, args.diagnostics)
+            )
         return 0
     except Exception as exc:  # Point de sortie CLI : message court, code non nul.
         # Prévu pour une CLI locale : ne jamais imprimer DATABASE_URL ni des secrets.
