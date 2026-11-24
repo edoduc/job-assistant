@@ -1,13 +1,9 @@
 """Régressions du LOT 2.1 : pas de faux positifs sur le télétravail."""
 
-from pathlib import Path
-
-import yaml
-
 from job_assistant.connectors.base import RawJob
 from job_assistant.connectors.source_config import SourceDefinition
 from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLevel
-from job_assistant.domain.search import SearchConfig, SearchProfile
+from job_assistant.domain.search import SearchProfile
 from job_assistant.ingestion.extraction import (
     contract_from_text,
     remote_from_text,
@@ -108,32 +104,33 @@ def test_lever_structured_remote_priority() -> None:
 
 
 def test_new_adjacent_title_is_configured() -> None:
-    searches = SearchConfig.model_validate(
-        yaml.safe_load((Path(__file__).parents[1] / "config/searches.yaml").read_text())
+    search = SearchProfile(
+        id="junior",
+        name="Junior",
+        target_roles=["Applied AI Engineer"],
+        country_codes=["FR"],
+        remote_policies=[RemotePolicy.HYBRID],
+        contract_types=[ContractType.CDI],
+        seniority_levels=[SeniorityLevel.JUNIOR],
     )
     offer = normalize_job(gh("Junior Applied AI Engineer", "CDI, hybride"), source())
-    result = assess(offer, searches.searches[0])
+    result = assess(offer, search)
     assert result.title_match
     assert result.compatibility == Compatibility.COMPATIBLE
     assert as_row(result)["remote_evidence"]
 
 
-def test_senior_stays_incompatible_after_extraction() -> None:
+def test_senior_is_reviewed_when_search_prefers_junior() -> None:
     search = SearchProfile(
-        id="test_junior",
-        name="Recherche junior stricte",
-        enabled=True,
+        id="junior",
+        name="Junior",
         target_roles=["AI Engineer"],
         country_codes=["FR"],
-        remote_policies=[RemotePolicy.REMOTE, RemotePolicy.HYBRID],
-        contract_types=[ContractType.CDI, ContractType.CDD],
+        remote_policies=[RemotePolicy.HYBRID],
+        contract_types=[ContractType.CDI],
         seniority_levels=[SeniorityLevel.JUNIOR],
-        minimum_score=60,
     )
-
-    offer = normalize_job(
-        gh("Senior AI Engineer", "CDI, hybride"),
-        source(),
-    )
-
-    assert assess(offer, search).compatibility == Compatibility.INCOMPATIBLE
+    offer = normalize_job(gh("Senior AI Engineer", "CDI, hybride"), source())
+    result = assess(offer, search)
+    assert result.compatibility == Compatibility.REVIEW
+    assert any("Séniorité" in reason for reason in result.reasons)

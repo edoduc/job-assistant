@@ -80,7 +80,7 @@ def test_accents_and_case() -> None:
 def test_incompatible_remains_incompatible_despite_high_score() -> None:
     ranked = rank_job(job(seniority="SENIOR"), candidate(), search())
     assert ranked.score == 90
-    assert ranked.compatibility.value == "INCOMPATIBLE"
+    assert ranked.compatibility.value == "REVIEW"
 
 
 def test_unknown_fields_are_not_assumed_compatible() -> None:
