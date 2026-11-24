@@ -257,7 +257,7 @@ def test_migration_0004(tmp_path):
             session.execute(
                 __import__("sqlalchemy").text("SELECT version_num FROM alembic_version")
             ).scalar()
-            == "0004"
+            == "0005"
         )
     engine.dispose()
 

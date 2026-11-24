@@ -25,6 +25,7 @@ services:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
       SEARCH_CONFIG_PATH: /app/config/searches.yaml
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
+      CV_STORAGE_DIR: /data/profile-documents
       SOURCES_CONFIG_PATH: /app/config/sources.yaml
     volumes:
       - ./config:/app/config:ro
@@ -41,8 +42,10 @@ services:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
       SEARCH_CONFIG_PATH: /app/config/searches.yaml
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
+      CV_STORAGE_DIR: /data/profile-documents
     volumes:
       - ./config:/app/config:ro
+      - ./data:/data
     ports:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
@@ -58,6 +61,7 @@ services:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
       SEARCH_CONFIG_PATH: /app/config/searches.yaml
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
+      CV_STORAGE_DIR: /data/profile-documents
       SOURCES_CONFIG_PATH: /app/config/sources.yaml
     volumes:
       - ./config:/app/config:ro

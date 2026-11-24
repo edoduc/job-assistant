@@ -237,3 +237,7 @@ Pour nettoyer les anciennes annonces hors cible, utilisez d'abord
 `job-assistant jobs prune-off-target` (aperçu sans suppression), puis
 `job-assistant jobs prune-off-target --apply` uniquement après sauvegarde.
 Voir [docs/annonces-ciblees-import-manuel.md](docs/annonces-ciblees-import-manuel.md).
+
+## LOT 7 — Profil candidat enrichi
+
+Après `job-assistant db upgrade` (révision `0005`), ouvre `/profile` pour éditer un profil maître versionné. Les données structurées sont conservées dans PostgreSQL et sont prioritaires sur `config/profile.yaml` pour le classement et les notifications. Les PDF/DOCX sont stockés localement dans `data/profile-documents` et doivent être sauvegardés séparément de la base. Détails dans [`docs/lot7-profil-candidat.md`](docs/lot7-profil-candidat.md).

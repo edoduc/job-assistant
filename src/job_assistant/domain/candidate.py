@@ -14,6 +14,7 @@ class Experience(StrictModel):
     start_date: date | None = None
     end_date: date | None = None
     description: str | None = None
+    responsibilities: list[str] = Field(default_factory=list)
     achievements: list[str] = Field(default_factory=list)
     technologies: list[str] = Field(default_factory=list)
 
@@ -45,6 +46,8 @@ class Project(StrictModel):
     technologies: list[str] = Field(default_factory=list)
     url: str | None = None
     achievements: list[str] = Field(default_factory=list)
+    role: str | None = None
+    challenges: str | None = None
 
 
 class Candidate(StrictModel):
@@ -52,6 +55,9 @@ class Candidate(StrictModel):
     summary: str | None = None
     years_experience: float | None = Field(default=None, ge=0, le=80)
     languages: list[str] = Field(default_factory=list)
+    qualities: list[str] = Field(default_factory=list)
+    portfolio_url: str | None = None
+    location: str | None = None
     experiences: list[Experience] = Field(default_factory=list)
     education: list[Education] = Field(default_factory=list)
     projects: list[Project] = Field(default_factory=list)

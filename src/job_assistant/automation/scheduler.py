@@ -15,7 +15,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from job_assistant.connectors.source_config import SourcesConfig, load_sources
-from job_assistant.core.config import load_profile, load_searches
+from job_assistant.core.config import load_searches
+from job_assistant.domain.candidate import ProfileConfig
 from job_assistant.ingestion.pipeline import CollectionResult, collect
 from job_assistant.persistence.collection_control import (
     active_task,
@@ -29,6 +30,7 @@ from job_assistant.persistence.collection_control import (
 )
 from job_assistant.persistence.models import CollectionRun, CollectionTask, SourceRun
 from job_assistant.persistence.notifications import notify_new_jobs
+from job_assistant.persistence.profile_store import current_profile
 from job_assistant.persistence.repository import new_engine, save_collection
 
 LOG = logging.getLogger(__name__)
@@ -119,7 +121,7 @@ async def collect_due_once(
             return None
         # Validation des configurations avant de solliciter les API externes.
         searches = load_searches(search_path)
-        profile = load_profile(profile_path)
+        profile = ProfileConfig(candidate=current_profile(engine, profile_path))
         result = await collect(sources, selected=selected)
         summary = save_collection(engine, result, selected_sources=selected, searches=searches)
         alerts = notify_new_jobs(engine, summary.id, profile, searches)
@@ -164,7 +166,7 @@ async def process_manual_request(
                     return task_id
                 raise ValueError("Aucune source activée")
             searches = load_searches(search_path)
-            profile = load_profile(profile_path)
+            profile = ProfileConfig(candidate=current_profile(engine, profile_path))
             update_task(engine, task_id, source_total=len(selected))
             merged = CollectionResult()
             for index, source_id in enumerate(selected):

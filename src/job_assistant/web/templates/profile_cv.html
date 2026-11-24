@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block subtitle %}<p class="muted">{{ document.filename }} · Proposition à valider avant intégration</p>{% endblock %}
+{% block content %}
+<div class="panel padded profile-section"><h2>Compétences détectées</h2><p class="muted">Coche uniquement les compétences que tu maîtrises réellement. Aucune expérience ni durée n'est inférée automatiquement.</p><form method="post" action="/profile/cv/{{ document.id }}/accept" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% for skill in document.proposed_data.skills %}<label class="profile-choice"><input type="checkbox" name="selected_skills" value="{{ skill }}"> {{ skill }}</label>{% else %}<p>Aucune compétence détectée automatiquement.</p>{% endfor %}<button>Valider les compétences sélectionnées</button></form></div>
+{% for key, label in [('experiences','Expériences'),('projects','Projets'),('education','Formation')] %}
+<div class="panel padded profile-section"><h2>{{ label }} — texte extrait</h2><p class="muted">Ce texte est conservé comme référence. Complète ensuite les fiches structurées dans le profil maître.</p><pre class="cv-excerpt">{{ document.proposed_data.sections[key] or 'Section non identifiée automatiquement' }}</pre></div>
+{% endfor %}
+<div class="panel padded profile-section"><h2>Extrait du CV</h2><pre class="cv-excerpt">{{ document.proposed_data.text_excerpt }}</pre><p><a href="/profile">Retour au profil</a></p></div>
+{% endblock %}

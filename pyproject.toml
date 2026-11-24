@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "0.7.3"
-description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et séniorité et expérience LOT 6.3"
+version = "0.8.0"
+description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et séniorité et expérience LOT 7"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -19,6 +19,8 @@ dependencies = [
   "uvicorn>=0.30,<1",
   "jinja2>=3.1,<4",
   "python-multipart>=0.0.9,<1",
+  "pypdf>=5.0,<7",
+  "python-docx>=1.1,<2",
 ]
 
 [project.optional-dependencies]
