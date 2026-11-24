@@ -10,6 +10,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from job_assistant.domain.job import JobOffer
+from job_assistant.domain.search import SearchConfig
+from job_assistant.ingestion.filtering import assess
 from job_assistant.ingestion.pipeline import CollectionResult
 from job_assistant.persistence.models import CollectionRun, JobEvent, SourceRun, StoredJob
 
@@ -45,6 +47,7 @@ def save_collection(
     *,
     selected_sources: set[str] | None = None,
     missing_threshold: int = 2,
+    searches: SearchConfig | None = None,
     at: datetime | None = None,
 ) -> RunSummary:
     """Enregistrer une collecte ; une source en échec ne fait jamais expirer ses offres.
@@ -54,6 +57,8 @@ def save_collection(
     """
     if missing_threshold < 1:
         raise ValueError("missing_threshold doit être >= 1")
+    if searches is not None and not any(search.enabled for search in searches.searches):
+        raise ValueError("Aucune recherche active : stockage ciblé impossible")
     timestamp = at or datetime.now(UTC)
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         raise ValueError("at doit porter un fuseau horaire")
@@ -104,6 +109,14 @@ def save_collection(
                 if offer.external_id in seen:
                     continue
                 seen.add(offer.external_id)
+                # Préserver l'historique des collectes tout en excluant du stockage
+                # les métiers hors cible. Un import manuel ne passe pas ici.
+                if searches is not None and not any(
+                    assess(offer, search).title_match
+                    for search in searches.searches
+                    if search.enabled
+                ):
+                    continue
                 digest = fingerprint(offer)
                 stored = session.scalar(
                     select(StoredJob).where(
@@ -169,7 +182,7 @@ def save_collection(
                         )
                     )
             # Une annonce mal normalisée peut être absente à tort : ne pas conclure.
-            if skipped:
+            if skipped or source_id in result.partial_sources:
                 continue
             existing = session.scalars(
                 select(StoredJob).where(StoredJob.source_id == source_id)
@@ -237,3 +250,76 @@ def load_open_offers(engine: Engine) -> list[tuple[int, JobOffer]]:
             select(StoredJob).where(StoredJob.status == "OPEN").order_by(StoredJob.id)
         ).all()
         return [(job.id, JobOffer.model_validate(job.payload)) for job in jobs]
+
+
+def save_manual_job(engine: Engine, offer: JobOffer) -> tuple[int, bool]:
+    """Enregistrer une offre volontaire, sans exiger un run de collecte ATS.
+
+    L'identité est l'URL normalisée (hachée dans external_id). Les imports manuels
+    ne sont jamais considérés fermés par l'absence dans un flux automatique.
+    """
+    if offer.source_id != "manual" or not offer.canonical_url:
+        raise ValueError("Une offre manuelle doit porter une URL d'origine")
+    timestamp = datetime.now(UTC)
+    with Session(engine) as session, session.begin():
+        stored = session.scalar(
+            select(StoredJob).where(
+                StoredJob.source_id == "manual",
+                StoredJob.external_id == offer.external_id,
+            )
+        )
+        if stored is not None:
+            # Ne pas écraser les modifications/suivis utilisateur à l'import répété.
+            return stored.id, False
+        stored = StoredJob(
+            source_id="manual",
+            external_id=offer.external_id,
+            title=offer.title,
+            company=offer.company,
+            canonical_url=offer.canonical_url,
+            status="OPEN",
+            fingerprint=fingerprint(offer),
+            payload=offer.model_dump(mode="json"),
+            first_seen_at=timestamp,
+            last_seen_at=timestamp,
+            missing_successful_runs=0,
+        )
+        session.add(stored)
+        session.flush()
+        return stored.id, True
+
+
+def prune_out_of_scope(
+    engine: Engine,
+    searches: SearchConfig,
+    *,
+    apply: bool = False,
+) -> list[tuple[int, str, str]]:
+    """Lister ou supprimer explicitement les anciennes offres automatiques hors cible.
+
+    Les offres ajoutées manuellement sont toujours protégées. La suppression
+    retire les dépendances FK ; l'historique agrégé des collectes est conservé.
+    """
+    from sqlalchemy import delete
+
+    from job_assistant.persistence.models import JobEvent, JobNotification, JobReview
+
+    with Session(engine) as session, session.begin():
+        candidates = session.scalars(select(StoredJob).where(StoredJob.source_id != "manual")).all()
+        unwanted = [
+            job
+            for job in candidates
+            if not any(
+                assess(JobOffer.model_validate(job.payload), search).title_match
+                for search in searches.searches
+                if search.enabled
+            )
+        ]
+        result = [(job.id, job.source_id, job.title) for job in unwanted]
+        if apply and unwanted:
+            ids = [job.id for job in unwanted]
+            session.execute(delete(JobNotification).where(JobNotification.job_id.in_(ids)))
+            session.execute(delete(JobReview).where(JobReview.job_id.in_(ids)))
+            session.execute(delete(JobEvent).where(JobEvent.job_id.in_(ids)))
+            session.execute(delete(StoredJob).where(StoredJob.id.in_(ids)))
+        return result

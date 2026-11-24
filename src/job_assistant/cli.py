@@ -24,6 +24,7 @@ from job_assistant.persistence.repository import (
     list_runs,
     load_open_offers,
     new_engine,
+    prune_out_of_scope,
     save_collection,
 )
 from job_assistant.persistence.reviews import ReviewStatus, list_reviews, set_review
@@ -127,7 +128,7 @@ async def _collect_command_inner(
             raise ConfigurationError("DATABASE_URL est absent")
         engine = new_engine(database_url)
         try:
-            summary = save_collection(engine, result)
+            summary = save_collection(engine, result, searches=searches)
         finally:
             engine.dispose()
         print(
@@ -209,7 +210,10 @@ def main(argv: list[str] | None = None) -> int:
     database = sub.add_parser("db", help="Vérifier la connexion à PostgreSQL")
     database.add_argument("action", choices=["check", "upgrade"])
     jobs = sub.add_parser("jobs", help="Consulter les offres stockées")
-    jobs.add_argument("action", choices=["list", "rank", "review", "reviews"])
+    jobs.add_argument("action", choices=["list", "rank", "review", "reviews", "prune-off-target"])
+    jobs.add_argument(
+        "--apply", action="store_true", help="Supprimer après sauvegarde (prune-off-target)"
+    )
     jobs.add_argument("source_id", nargs="?")
     jobs.add_argument("external_id", nargs="?")
     jobs.add_argument("--search", help="Identifiant de la recherche configurée (rank)")
@@ -278,7 +282,20 @@ def main(argv: list[str] | None = None) -> int:
                 raise ConfigurationError("DATABASE_URL est absent")
             engine = new_engine(database_url)
             try:
-                if args.command == "jobs" and args.action == "rank":
+                if args.command == "jobs" and args.action == "prune-off-target":
+                    config = load_searches(
+                        Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml"))
+                    )
+                    if not any(search.enabled for search in config.searches):
+                        raise ConfigurationError("Aucune recherche active : nettoyage impossible")
+                    unwanted = prune_out_of_scope(engine, config, apply=args.apply)
+                    print(
+                        f"ANCIENNES OFFRES HORS CIBLE : {len(unwanted)} "
+                        f"({'SUPPRIMÉES' if args.apply else 'aperçu, aucune suppression'})"
+                    )
+                    for _id, source_id, title in unwanted[:30]:
+                        print(f"  #{_id} [{source_id}] {title}")
+                elif args.command == "jobs" and args.action == "rank":
                     if not 1 <= args.limit <= 500:
                         raise ConfigurationError("--limit doit être compris entre 1 et 500")
                     if args.source_id or args.external_id:

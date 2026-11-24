@@ -121,7 +121,7 @@ async def collect_due_once(
         searches = load_searches(search_path)
         profile = load_profile(profile_path)
         result = await collect(sources, selected=selected)
-        summary = save_collection(engine, result, selected_sources=selected)
+        summary = save_collection(engine, result, selected_sources=selected, searches=searches)
         alerts = notify_new_jobs(engine, summary.id, profile, searches)
         LOG.info(
             "RUN %s : %s source(s), %s nouvelle(s), %s échec(s), %s notification(s)",
@@ -174,9 +174,12 @@ async def process_manual_request(
                 merged.errors.update(partial.errors)
                 merged.counts.update(partial.counts)
                 merged.skipped.update(partial.skipped)
+                merged.partial_sources.update(partial.partial_sources)
                 update_task(engine, task_id, source_done=index + 1)
                 heartbeat(engine)
-            summary = save_collection(engine, merged, selected_sources=set(selected))
+            summary = save_collection(
+                engine, merged, selected_sources=set(selected), searches=searches
+            )
             alerts = notify_new_jobs(engine, summary.id, profile, searches)
             failures = len(merged.errors)
             finish_task(

@@ -11,7 +11,9 @@ from job_assistant.domain.base import StrictModel
 
 class SourceDefinition(StrictModel):
     id: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_-]+$")
-    provider: Literal["greenhouse", "lever", "smartrecruiters"]
+    provider: Literal[
+        "greenhouse", "lever", "smartrecruiters", "talentsoft_rss", "safran_public", "public_portal"
+    ]
     organization: str = Field(min_length=1)
     board_identifier: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_-]+$")
     enabled: bool = False

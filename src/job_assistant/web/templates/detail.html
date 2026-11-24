@@ -5,9 +5,23 @@
 <section class="panel padded">
   <div class="detail-head"><span class="tag">{{ stored.status }}</span>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
   <div class="meta-grid"><div><span>Contrat</span><strong>{{ offer.contract_type.value }}</strong></div><div><span>Télétravail</span><strong>{{ offer.remote_policy.value }}</strong></div><div><span>Séniorité</span><strong>{{ offer.seniority.value }}</strong></div><div><span>Dernière observation</span><strong>{{ stored.last_seen_at.strftime('%d/%m/%Y') }}</strong></div></div>
-  <h2>Description</h2><div class="description">{{ offer.description }}</div>
-  {% if offer.experience_requirements %}<h2>Expérience détectée</h2><ul>{% for requirement in offer.experience_requirements %}<li>{{ requirement.evidence }} · {{ requirement.min_years }} an(s) minimum{% if requirement.mandatory %} · obligatoire détecté{% else %} · obligation non établie{% endif %}</li>{% endfor %}</ul>{% endif %}
-  {% if offer.extraction_evidence %}<h2>Preuves d'extraction</h2><dl>{% for label, evidence in offer.extraction_evidence.items() %}<dt>{{ label }}</dt><dd>{{ evidence }}</dd>{% endfor %}</dl>{% endif %}
+  <h2>Synthèse de l'annonce</h2>
+  {% if analysis.missions %}
+  <h3>Missions principales</h3>
+  <ul>{% for mission in analysis.missions %}<li>{{ mission }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Missions non identifiées de façon fiable. Consulter l'annonce originale.</p>{% endif %}
+  <h3>Compatibilité avec mon profil</h3>
+  <p><strong>{{ analysis.compatibility }}</strong> · Score indicatif : <strong>{{ analysis.score }}/100</strong> · Recherche : {{ analysis.search_id }}</p>
+  <h3>Compétences de mon profil citées dans l'annonce</h3>
+  {% if analysis.matched %}<ul>{% for skill in analysis.matched %}<li>{{ skill }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Aucune correspondance textuelle certaine détectée.</p>{% endif %}
+  <h3>Technologies de l'offre non renseignées dans le profil</h3>
+  {% if analysis.not_declared %}<ul>{% for skill in analysis.not_declared %}<li>{{ skill }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Aucune technologie non renseignée détectée dans le vocabulaire analysé.</p>{% endif %}
+  <h3>Écarts et points à vérifier</h3>
+  {% if analysis.reasons %}<ul>{% for reason in analysis.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Aucun écart explicite détecté par les règles actuelles.</p>{% endif %}
+  <p class="muted small">{{ analysis.caution }}</p>
 </section>
 <aside class="panel padded side-panel"><h2>Mon suivi</h2><p class="muted">Cette action enregistre uniquement votre décision. Elle n'envoie aucune candidature.</p>
 <form action="/jobs/{{ stored.id }}/review" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">

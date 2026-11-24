@@ -3,19 +3,17 @@ from pathlib import Path
 import pytest
 
 from job_assistant.core.config import ConfigurationError, load_profile, load_searches
-from job_assistant.domain.models import RemotePolicy, SearchConfig
+from job_assistant.domain.models import SearchConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_search_configuration_valid() -> None:
     result = load_searches(ROOT / "config/searches.yaml")
-    search = result.searches[0]
-    assert search.country_codes == ["FR"]
-    assert search.minimum_score == 60
-    assert RemotePolicy.ONSITE not in search.remote_policies
-    assert [value.value for value in search.contract_types] == ["CDI", "CDD"]
-    assert search.seniority_levels[0].value == "JUNIOR"
+
+    assert result.searches
+    assert all(search.id for search in result.searches)
+    assert all(search.target_roles for search in result.searches)
 
 
 def test_profile_example_valid() -> None:

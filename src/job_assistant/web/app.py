@@ -1,5 +1,6 @@
 """Tableau de bord local : lecture PostgreSQL et suivi manuel des annonces."""
 
+import asyncio
 import os
 import secrets
 from pathlib import Path
@@ -20,6 +21,14 @@ from job_assistant.core.config import load_profile, load_searches
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.duplicates import possible_cross_source_duplicates
 from job_assistant.ingestion.filtering import Compatibility
+from job_assistant.ingestion.manual_url import (
+    ImportError as ManualImportError,
+)
+from job_assistant.ingestion.manual_url import (
+    build_pasted_offer,
+    read_offer_url,
+)
+from job_assistant.ingestion.summary import profile_analysis
 from job_assistant.matching import rank_job
 from job_assistant.persistence.collection_control import (
     active_task,
@@ -36,7 +45,7 @@ from job_assistant.persistence.models import (
     StoredJob,
 )
 from job_assistant.persistence.notifications import mark_notification_read
-from job_assistant.persistence.repository import new_engine
+from job_assistant.persistence.repository import new_engine, save_manual_job
 from job_assistant.persistence.reviews import ReviewStatus, set_review
 
 _ASSETS = Path(__file__).resolve().parent
@@ -185,7 +194,64 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 page=page,
                 count=total,
                 last_page=max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE),
+                import_error=request.query_params.get("import_error", ""),
             )
+
+    @app.post("/jobs/import")
+    def import_job(
+        request: Request,
+        csrf_token: str = Form(...),
+        url: str = Form(...),
+    ):
+        """Importer une fiche volontaire, même si son titre n'est pas ciblé."""
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+        if len(url) > 2048:
+            raise HTTPException(status_code=422, detail="URL trop longue")
+        try:
+            offer = asyncio.run(read_offer_url(url.strip()))
+        except ManualImportError as exc:
+            # Montrer un message lisible sans journaliser de texte personnel.
+            from urllib.parse import quote
+
+            return RedirectResponse(
+                url="/jobs?import_error=" + quote(str(exc), safe=""),
+                status_code=303,
+            )
+        job_id, _created = save_manual_job(engine, offer)
+        return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
+
+    @app.post("/jobs/import/paste")
+    def import_pasted_job(
+        csrf_token: str = Form(...),
+        url: str = Form(...),
+        title: str = Form(...),
+        company: str = Form(...),
+        description: str = Form(...),
+        location: str = Form(default=""),
+    ):
+        """Solution de secours explicite lorsque l'extraction HTTP échoue."""
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+        if len(url) > 2048 or len(description) > 30000 or len(title) > 500 or len(company) > 300:
+            raise HTTPException(status_code=422, detail="Champ trop long")
+        try:
+            offer = build_pasted_offer(
+                url.strip(),
+                title=title,
+                company=company,
+                description=description,
+                location=location,
+            )
+        except ManualImportError as exc:
+            from urllib.parse import quote
+
+            return RedirectResponse(
+                url="/jobs?import_error=" + quote(str(exc), safe=""),
+                status_code=303,
+            )
+        job_id, _created = save_manual_job(engine, offer)
+        return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
 
     @app.get("/jobs/{job_id}", response_class=HTMLResponse)
     def job_detail(request: Request, job_id: int):
@@ -199,6 +265,13 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Offre introuvable")
             stored, review = row
             offer = JobOffer.model_validate(stored.payload)
+            # La recherche par défaut est utilisée pour une synthèse locale.
+            # Pour un import manuel hors cible, le score reste consultable.
+            current, _available = selected_search(None)
+            profile = load_profile(Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml")))
+            analysis = profile_analysis(
+                offer, rank_job(offer, profile.candidate, current), profile.candidate
+            )
             return render(
                 request,
                 "detail.html",
@@ -206,6 +279,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 stored=stored,
                 review=review,
                 offer=offer,
+                analysis=analysis,
             )
 
     @app.post("/jobs/{job_id}/review")
