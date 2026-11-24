@@ -275,11 +275,47 @@ def _smartrecruiters(raw: RawJob, source: SourceDefinition) -> JobOffer:
     )
 
 
+def _talentsoft_rss(raw: RawJob, source: SourceDefinition) -> JobOffer:
+    payload = raw.payload
+    title = clean_text(payload.get("title"))
+    description = clean_text(payload.get("description")) or title
+    contract, remote, seniority, evidence, requirements = _extract_attributes(
+        title,
+        "",
+        description,
+    )
+    return JobOffer(
+        title=title,
+        company=source.organization,
+        description=description,
+        country_code=None if source.provider == "public_portal" else source.country,
+        remote_policy=remote,
+        contract_type=contract,
+        seniority=seniority,
+        extraction_evidence=evidence,
+        experience_requirements=[
+            {
+                "min_years": item.min_years,
+                "max_years": item.max_years,
+                "mandatory": item.mandatory,
+                "evidence": item.evidence,
+            }
+            for item in requirements
+        ],
+        published_at=_published(payload.get("published")),
+        canonical_url=payload.get("url") or None,
+        source_id=raw.source_id,
+        external_id=raw.external_id,
+    )
+
+
 def normalize_job(raw: RawJob, source: SourceDefinition) -> JobOffer:
     if raw.source_id != source.id:
         raise ValueError("Identifiant source incohérent")
     if source.provider == "greenhouse":
         return _greenhouse(raw, source)
+    if source.provider in {"talentsoft_rss", "safran_public", "public_portal"}:
+        return _talentsoft_rss(raw, source)
     if source.provider == "smartrecruiters":
         return _smartrecruiters(raw, source)
     return _lever(raw, source)

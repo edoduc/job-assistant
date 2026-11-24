@@ -88,7 +88,8 @@ def test_details_and_missing(client) -> None:
     http, _, _ = client
     page = http.get("/jobs/1")
     assert page.status_code == 200
-    assert "Python et PyTorch" in page.text
+    assert "Synthèse de l'annonce" in page.text
+    assert "Score indicatif" in page.text
     assert "https://example.org/42" in page.text
     assert http.get("/jobs/999").status_code == 404
 

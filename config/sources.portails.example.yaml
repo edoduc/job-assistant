@@ -1,0 +1,26 @@
+# À ajouter UNIQUEMENT dans la liste sources: de config/sources.yaml.
+# Laisser Safran enabled: false (403 confirmé).
+# Prévisualisations non exhaustives : ne jamais déduire les fermetures des absences.
+sources:
+  - id: groupe_sii
+    provider: public_portal
+    organization: Groupe SII
+    board_identifier: groupe_sii
+    country: FR
+    enabled: false
+    poll_interval_minutes: 180
+
+  - id: ge_vernova
+    provider: public_portal
+    organization: GE Vernova
+    board_identifier: ge_vernova
+    country: FR
+    enabled: false
+    poll_interval_minutes: 180
+
+  - id: naval_group
+    provider: talentsoft_rss
+    organization: Naval Group
+    board_identifier: naval_group
+    enabled: false
+    poll_interval_minutes: 180

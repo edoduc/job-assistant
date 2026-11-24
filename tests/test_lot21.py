@@ -7,7 +7,7 @@ import yaml
 from job_assistant.connectors.base import RawJob
 from job_assistant.connectors.source_config import SourceDefinition
 from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLevel
-from job_assistant.domain.search import SearchConfig
+from job_assistant.domain.search import SearchConfig, SearchProfile
 from job_assistant.ingestion.extraction import (
     contract_from_text,
     remote_from_text,
@@ -119,8 +119,21 @@ def test_new_adjacent_title_is_configured() -> None:
 
 
 def test_senior_stays_incompatible_after_extraction() -> None:
-    searches = SearchConfig.model_validate(
-        yaml.safe_load((Path(__file__).parents[1] / "config/searches.yaml").read_text())
+    search = SearchProfile(
+        id="test_junior",
+        name="Recherche junior stricte",
+        enabled=True,
+        target_roles=["AI Engineer"],
+        country_codes=["FR"],
+        remote_policies=[RemotePolicy.REMOTE, RemotePolicy.HYBRID],
+        contract_types=[ContractType.CDI, ContractType.CDD],
+        seniority_levels=[SeniorityLevel.JUNIOR],
+        minimum_score=60,
     )
-    offer = normalize_job(gh("Senior AI Engineer", "CDI, hybride"), source())
-    assert assess(offer, searches.searches[0]).compatibility == Compatibility.INCOMPATIBLE
+
+    offer = normalize_job(
+        gh("Senior AI Engineer", "CDI, hybride"),
+        source(),
+    )
+
+    assert assess(offer, search).compatibility == Compatibility.INCOMPATIBLE

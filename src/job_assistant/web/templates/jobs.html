@@ -1,6 +1,29 @@
 {% extends "base.html" %}
 {% block subtitle %}<p class="muted">{{ count }} résultat(s) · Filtrez les offres sauvegardées dans PostgreSQL.</p>{% endblock %}
 {% block content %}
+<section class="panel padded import-panel">
+  <h2>Ajouter une annonce trouvée par vous-même</h2>
+  <p class="muted small">Collez l'URL HTTPS publique de la fiche. Le titre, l'entreprise et la description seront lus automatiquement. L'annonce sera conservée même si elle est hors des métiers ciblés par la collecte automatique.</p>
+  <form action="/jobs/import" method="post" class="import-job-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="manual-url">Adresse de l'annonce<input id="manual-url" name="url" type="url" required maxlength="2048" pattern="https://.*" placeholder="https://entreprise.example/carrieres/offre-123"></label>
+    <button type="submit">Lire et ajouter</button>
+  </form>
+  <details class="manual-paste">
+    <summary>La lecture automatique échoue ? Saisir une offre à partir de son texte</summary>
+    <p class="muted small">Copiez la description depuis le site de recrutement. Aucune lecture du site n'est effectuée avec ce formulaire. La fiche originale reste accessible par son lien.</p>
+    <form action="/jobs/import/paste" method="post" class="import-job-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>URL HTTPS officielle<input name="url" type="url" required maxlength="2048" pattern="https://.*" placeholder="https://entreprise.example/offre"></label>
+      <label>Intitulé du poste<input name="title" required minlength="5" maxlength="500"></label>
+      <label>Entreprise<input name="company" required minlength="2" maxlength="300"></label>
+      <label>Localisation (facultatif)<input name="location" maxlength="300"></label>
+      <label>Description copiée depuis l'annonce<textarea name="description" required minlength="80" maxlength="30000" rows="9" placeholder="Missions, compétences requises, conditions..."></textarea></label>
+      <button type="submit">Enregistrer la description copiée</button>
+    </form>
+  </details>
+  {% if import_error %}<p role="alert" class="import-error">Import impossible : {{ import_error }}</p>{% endif %}
+</section>
 <form class="filters" method="get" action="/jobs">
   <label>Rechercher<input type="search" name="q" maxlength="150" placeholder="Métier ou entreprise" value="{{ q }}"></label>
   <label>Publication<select name="status"><option value="OPEN" {% if status=='OPEN' %}selected{% endif %}>Ouvertes</option><option value="POSSIBLY_CLOSED" {% if status=='POSSIBLY_CLOSED' %}selected{% endif %}>Potentiellement fermées</option><option value="ALL" {% if status=='ALL' %}selected{% endif %}>Toutes</option></select></label>

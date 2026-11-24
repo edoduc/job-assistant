@@ -226,3 +226,14 @@ avec `docker compose --profile automation up -d scheduler`.
 La page `/notifications` présente les nouvelles offres pertinentes et les
 notifications non lues. Le service est désactivé par défaut.
 Voir [docs/lot6-automatisation.md](docs/lot6-automatisation.md).
+
+### Catalogue ciblé et ajout volontaire d'annonces (complément avant LOT 6.3)
+
+Depuis l'onglet **Annonces**, collez une URL HTTPS publique pour importer
+volontairement une fiche et consulter sa synthèse : missions, score actuel,
+compétences et points à vérifier. Les collectes automatiques ou manuelles
+n'enregistrent désormais que les titres correspondant aux recherches actives.
+Pour nettoyer les anciennes annonces hors cible, utilisez d'abord
+`job-assistant jobs prune-off-target` (aperçu sans suppression), puis
+`job-assistant jobs prune-off-target --apply` uniquement après sauvegarde.
+Voir [docs/annonces-ciblees-import-manuel.md](docs/annonces-ciblees-import-manuel.md).

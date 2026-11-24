@@ -26,9 +26,9 @@ searches:
       - "Image Processing Engineer"
       - "Applied Scientist"
     country_codes: [FR]
-    remote_policies: [REMOTE, HYBRID]
+    remote_policies: [REMOTE, HYBRID, ONSITE, UNKNOWN]
     include_unknown_remote: true
-    contract_types: [CDI, CDD]
-    seniority_levels: [JUNIOR]
+    contract_types: [CDI, CDD, FREELANCE, INTERNSHIP, UNKNOWN]
+    seniority_levels: [JUNIOR, MID, SENIOR, UNKNOWN]
     include_unknown_seniority: true
     minimum_score: 60

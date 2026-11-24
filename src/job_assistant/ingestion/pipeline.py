@@ -7,8 +7,11 @@ import httpx
 
 from job_assistant.connectors.greenhouse import GreenhouseConnector
 from job_assistant.connectors.lever import LeverConnector
+from job_assistant.connectors.public_portals import PublicPortalConnector
+from job_assistant.connectors.safran import SafranConnector
 from job_assistant.connectors.smartrecruiters import SmartRecruitersConnector
 from job_assistant.connectors.source_config import SourceDefinition, SourcesConfig
+from job_assistant.connectors.talentsoft_rss import TalentsoftRSSConnector
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.normalize import normalize_job
 
@@ -21,6 +24,7 @@ class CollectionResult:
     errors: dict[str, str] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
     skipped: dict[str, int] = field(default_factory=dict)
+    partial_sources: set[str] = field(default_factory=set)
 
 
 async def collect(sources: SourcesConfig, *, selected: set[str] | None = None) -> CollectionResult:
@@ -49,10 +53,15 @@ async def _collect_source(
             "greenhouse": GreenhouseConnector,
             "lever": LeverConnector,
             "smartrecruiters": SmartRecruitersConnector,
+            "talentsoft_rss": TalentsoftRSSConnector,
+            "safran_public": SafranConnector,
+            "public_portal": PublicPortalConnector,
         }
         connector = connectors[source.provider](source, client)
         raw_jobs = await connector.fetch_jobs()
         result.counts[source.id] = len(raw_jobs)
+        if source.provider in {"talentsoft_rss", "safran_public", "public_portal"}:
+            result.partial_sources.add(source.id)
         result.skipped[source.id] = 0
         for raw in raw_jobs:
             try:
