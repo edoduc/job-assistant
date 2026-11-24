@@ -11,7 +11,10 @@ from job_assistant.domain.enums import SeniorityLevel
 
 # Ne pas interpréter un chiffre isolé comme une durée d'expérience.
 _YEAR = r"(?P<min>\d{1,2})(?:\s*[-–]\s*(?P<max>\d{1,2}))?\s*\+?\s*(?:years?|ans?)"
-_EXPERIENCE = r"(?:of\s+)?(?:(?:professional|relevant|work|industry)\s+)?experience"
+_EXPERIENCE = (
+    r"(?:(?:of|de)\s+|d[’']\s*)?"
+    r"(?:(?:professional|relevant|work|industry)\s+)?exp[ée]rience"
+)
 _EXPLICIT = re.compile(
     rf"(?P<before>(?:at least|minimum(?: of| de)?|min\.?|"
     rf"au moins|require[ds]?|required|you (?:have|bring|need)|"
@@ -22,7 +25,7 @@ _EXPLICIT = re.compile(
 )
 _REVERSED = re.compile(
     rf"(?P<before>(?:experience|expérience)\s+(?:of|d[e’']|de)\s*"
-    rf"(?:at least|minimum|au moins)\s*)(?P<years>{_YEAR})",
+    rf"(?:(?:at least|minimum|au moins)\s*)?)(?P<years>{_YEAR})",
     re.IGNORECASE,
 )
 _BARE = re.compile(rf"(?P<years>{_YEAR})\s+{_EXPERIENCE}", re.IGNORECASE)
@@ -33,7 +36,8 @@ _PREFERENCE = re.compile(
 )
 _MANDATORY = re.compile(
     r"\b(?:minimum|at least|requires?|required|must|need|"
-    r"exig[ée]s?|obligatoire|au moins)\b",
+    r"exig[ée]s?|exigeons|requis(?:e|es)?|requise|"
+    r"obligatoire|au moins|demand[ée]s?|you have|you bring|you need|must have)\b",
     re.IGNORECASE,
 )
 
@@ -58,11 +62,10 @@ def extract_experience(text: str) -> list[ExperienceRequirement]:
                 if span in seen:
                     continue
                 prefix = clause[max(0, match.start() - 75) : match.start()]
-                context = prefix + clause[match.start() : match.end()]
+                suffix = clause[match.end() : match.end() + 70]
+                context = prefix + clause[match.start() : match.end()] + suffix
                 preferred = bool(_PREFERENCE.search(context))
-                mandatory = not preferred and (
-                    bool(_MANDATORY.search(context)) or pattern is _EXPLICIT
-                )
+                mandatory = not preferred and bool(_MANDATORY.search(context))
                 # Pour une assertion « 3 years of experience » sans qualificatif,
                 # conserver l'indice mais ne pas inférer une exigence bloquante.
                 minimum = int(match.group("min"))
@@ -94,5 +97,5 @@ def seniority_from_experience(
         return SeniorityLevel.SENIOR, f"exigence : {threshold} ans minimum"
     if threshold >= 3:
         return SeniorityLevel.MID, f"exigence : {threshold} ans minimum"
-    # 0 à 2 ans restent indicatifs : ne pas conclure que le poste est junior.
-    return SeniorityLevel.UNKNOWN, f"exigence : {threshold} ans (niveau à confirmer)"
+    # Une exigence explicite de 0 à 2 ans correspond à un poste JUNIOR.
+    return SeniorityLevel.JUNIOR, f"exigence : {threshold} ans minimum (junior)"

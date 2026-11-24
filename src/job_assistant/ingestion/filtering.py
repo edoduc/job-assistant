@@ -65,12 +65,35 @@ def assess(job: JobOffer, search: SearchProfile) -> Assessment:
             reasons.append("Type de contrat incompatible")
             incompatible = True
     if job.seniority not in search.seniority_levels:
-        if job.seniority == SeniorityLevel.UNKNOWN and search.include_unknown_seniority:
-            reasons.append("Séniorité à vérifier")
-            review = True
+        if job.seniority == SeniorityLevel.UNKNOWN:
+            reasons.append("Séniorité non précisée : à vérifier")
         else:
-            reasons.append("Séniorité incompatible")
-            incompatible = True
+            reasons.append(f"Séniorité {job.seniority.value} hors préférence : écart à examiner")
+        # Le niveau indiqué par le titre ne suffit pas à exclure une offre :
+        # la pertinence des missions et l'expérience restent à examiner.
+        review = True
+    required = [
+        item
+        for item in job.experience_requirements
+        if item.get("mandatory") is True
+        and isinstance(item.get("min_years"), (int, float))
+        and not isinstance(item.get("min_years"), bool)
+    ]
+    preferred = [
+        item
+        for item in job.experience_requirements
+        if item.get("mandatory") is False
+        and isinstance(item.get("min_years"), (int, float))
+        and not isinstance(item.get("min_years"), bool)
+    ]
+    if required:
+        required_years = max(float(item["min_years"]) for item in required)
+        reasons.append(f"Expérience minimale exigée : {required_years:g} an(s)")
+        # Le profil candidat n'est pas accessible ici : le contrôle de l'écart
+        # est réalisé par rank_job(), qui dispose du profil.
+    if preferred:
+        preferred_years = max(float(item["min_years"]) for item in preferred)
+        reasons.append(f"Expérience souhaitée : {preferred_years:g} an(s) (non bloquante)")
     if job.remote_policy == RemotePolicy.REMOTE and job.country_code is None:
         reasons.append("Vérifier que le travail à distance est autorisé depuis la France")
     status = (

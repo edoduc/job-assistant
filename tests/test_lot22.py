@@ -76,9 +76,9 @@ def test_title_senior_beats_experience() -> None:
     assert item.seniority == SeniorityLevel.SENIOR
 
 
-def test_years_not_automatically_junior() -> None:
+def test_required_two_years_are_junior() -> None:
     requirements = extract_experience("At least 2 years of experience.")
-    assert seniority_from_experience(requirements)[0] == SeniorityLevel.UNKNOWN
+    assert seniority_from_experience(requirements)[0] == SeniorityLevel.JUNIOR
 
 
 def test_llm_exact_evidence_required() -> None:

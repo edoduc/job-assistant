@@ -97,17 +97,11 @@ def test_smartrecruiters_api_preferred_over_html(monkeypatch):
             "location": {"fullLocation": "Paris, France"},
             "jobAd": {"sections": {"jobDescription": {"text": DESCRIPTION}}},
         }
-        return httpx.Response(
-            200,
-            json=data,
-            request=httpx.Request("GET", url),
-        )
+        return httpx.Response(200, json=data, request=httpx.Request("GET", url))
 
     async def run_test():
         monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
-
         offer = await read_offer_url("https://jobs.smartrecruiters.com/ALTEN/744000151638748-x")
-
         assert offer.extraction_method == "manual_api_smartrecruiters"
         assert offer.source_id == "manual"
         assert offer.company == "ALTEN"

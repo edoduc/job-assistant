@@ -90,10 +90,52 @@ def rank_job(job: JobOffer, candidate: Candidate, search: SearchProfile) -> Rank
     elif job.seniority == SeniorityLevel.UNKNOWN:
         reasons.append("Séniorité inconnue (+0)")
 
+    # Les préférences d'expérience ne pénalisent jamais le score.
+    # Une exigence explicite non satisfaite entraîne une pénalité limitée,
+    # mais ne constitue pas une exclusion automatique.
+    required_years = [
+        float(item["min_years"])
+        for item in job.experience_requirements
+        if item.get("mandatory") is True
+        and isinstance(item.get("min_years"), (int, float))
+        and not isinstance(item.get("min_years"), bool)
+    ]
+    if required_years:
+        minimum = max(required_years)
+        if candidate.years_experience is None:
+            reasons.append(
+                f"Expérience exigée : {minimum:g} an(s) ; expérience du profil non renseignée"
+            )
+            if assessment.compatibility != Compatibility.INCOMPATIBLE:
+                compatibility = Compatibility.REVIEW
+            else:
+                compatibility = assessment.compatibility
+        elif candidate.years_experience < minimum:
+            difference = minimum - candidate.years_experience
+            penalty = min(15, round(5 * difference))
+            score = max(0, score - penalty)
+            reasons.append(
+                f"Écart d'expérience : {candidate.years_experience:g}/{minimum:g} "
+                f"an(s) exigé(s) (-{penalty})"
+            )
+            compatibility = (
+                Compatibility.INCOMPATIBLE
+                if assessment.compatibility == Compatibility.INCOMPATIBLE
+                else Compatibility.REVIEW
+            )
+        else:
+            reasons.append(
+                f"Expérience exigée satisfaite : {candidate.years_experience:g} "
+                f"an(s) pour {minimum:g} demandé(s)"
+            )
+            compatibility = assessment.compatibility
+    else:
+        compatibility = assessment.compatibility
+
     return RankedJob(
         job=job,
         score=score,
-        compatibility=assessment.compatibility,
+        compatibility=compatibility,
         matched_skills=detected,
         missing_skills=absent,
         reasons=tuple(reasons),
