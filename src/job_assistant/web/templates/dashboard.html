@@ -13,5 +13,6 @@
 {% for run in runs %}<tr><td class="mono">#{{ run.id }}</td><td>{{ run.finished_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ run.created }}</td><td>{{ run.updated }}</td><td>{{ run.unchanged }}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="empty">Aucune collecte enregistrée. Lancez <code>job-assistant collect --save</code> depuis le terminal.</p>{% endif %}
 </section>
+<p class="muted"><a href="/notifications">Notifications non lues : {{ unread }}</a></p>
 <div class="quick-actions"><a class="button" href="/ranking">Voir les offres classées</a><a class="button secondary" href="/jobs">Explorer les annonces</a></div>
 {% endblock %}

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "0.6.0"
-description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et interface web locale LOT 5"
+version = "0.7.0"
+description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et automatisation locale LOT 6"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -27,6 +27,7 @@ dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2"]
 [project.scripts]
 job-assistant = "job_assistant.cli:main"
 job-assistant-web = "job_assistant.web.server:main"
+job-assistant-scheduler = "job_assistant.automation.scheduler:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

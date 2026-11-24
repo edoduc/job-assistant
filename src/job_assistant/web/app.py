@@ -18,7 +18,14 @@ from job_assistant.core.config import load_profile, load_searches
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.filtering import Compatibility
 from job_assistant.matching import rank_job
-from job_assistant.persistence.models import CollectionRun, JobReview, StoredJob
+from job_assistant.persistence.models import (
+    CollectionRun,
+    JobNotification,
+    JobReview,
+    SourceRun,
+    StoredJob,
+)
+from job_assistant.persistence.notifications import mark_notification_read
 from job_assistant.persistence.repository import new_engine
 from job_assistant.persistence.reviews import ReviewStatus, set_review
 
@@ -101,6 +108,14 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 )
                 or 0
             )
+            unread = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(JobNotification)
+                    .where(JobNotification.read_at.is_(None))
+                )
+                or 0
+            )
             runs = session.scalars(
                 select(CollectionRun).order_by(CollectionRun.id.desc()).limit(5)
             ).all()
@@ -113,6 +128,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 saved=saved,
                 applied=applied,
                 runs=runs,
+                unread=unread,
             )
 
     @app.get("/jobs", response_class=HTMLResponse)
@@ -245,12 +261,53 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 limit=limit,
             )
 
+    @app.get("/notifications", response_class=HTMLResponse)
+    def notifications(request: Request, unread_only: bool = False):
+        with Session(engine) as session:
+            stmt = select(JobNotification, StoredJob).join(
+                StoredJob, StoredJob.id == JobNotification.job_id
+            )
+            if unread_only:
+                stmt = stmt.where(JobNotification.read_at.is_(None))
+            rows = session.execute(stmt.order_by(JobNotification.id.desc()).limit(100)).all()
+            return render(
+                request,
+                "notifications.html",
+                title="Notifications",
+                rows=rows,
+                unread_only=unread_only,
+            )
+
+    @app.post("/notifications/{notification_id}/read")
+    def read_notification(notification_id: int, csrf_token: str = Form(...)):
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+        if not mark_notification_read(engine, notification_id):
+            raise HTTPException(status_code=404, detail="Notification introuvable")
+        return RedirectResponse(url="/notifications", status_code=303)
+
     @app.get("/runs", response_class=HTMLResponse)
     def runs(request: Request):
         with Session(engine) as session:
             records = session.scalars(
                 select(CollectionRun).order_by(CollectionRun.id.desc()).limit(50)
             ).all()
-            return render(request, "runs.html", title="Historique", runs=records)
+            failures = (
+                session.execute(
+                    select(SourceRun)
+                    .where(SourceRun.success.is_(False))
+                    .order_by(SourceRun.id.desc())
+                    .limit(20)
+                )
+                .scalars()
+                .all()
+            )
+            return render(
+                request,
+                "runs.html",
+                title="Historique",
+                runs=records,
+                failures=failures,
+            )
 
     return app

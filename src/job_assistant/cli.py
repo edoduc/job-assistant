@@ -63,7 +63,7 @@ async def _domain_demo() -> None:
     print(json.dumps(records, ensure_ascii=False, indent=2))
 
 
-async def _collect_command(
+async def _collect_command_inner(
     source_ids: list[str],
     output: str | None,
     show_all: bool,
@@ -169,6 +169,35 @@ async def _collect_command(
         export_csv(assessed, Path(output))
         print(f"Export CSV : {output}")
     return 1 if result.errors and not result.counts else 0
+
+
+async def _collect_command(
+    source_ids: list[str],
+    output: str | None,
+    show_all: bool,
+    diagnostics: bool = False,
+    llm_model: str | None = None,
+    llm_url: str = "http://host.docker.internal:11434",
+    llm_max_jobs: int = 10,
+    save: bool = False,
+) -> int:
+    """Empêcher les collectes manuelles persistées de concurrencer le scheduler."""
+    from job_assistant.automation.scheduler import collection_lock
+
+    args = (source_ids, output, show_all, diagnostics, llm_model, llm_url, llm_max_jobs, save)
+    if not save:
+        return await _collect_command_inner(*args)
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise ConfigurationError("DATABASE_URL est absent")
+    engine = new_engine(database_url)
+    try:
+        with collection_lock(engine) as acquired:
+            if not acquired:
+                raise ConfigurationError("Une collecte persistée est déjà en cours")
+            return await _collect_command_inner(*args)
+    finally:
+        engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:
