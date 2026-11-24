@@ -1,3 +1,11 @@
+## LOT 6.2 — Sources complémentaires (v0.7.2)
+
+- Connecteur SmartRecruiters, compatible avec les connecteurs Greenhouse et Lever existants.
+- Catalogue de suivi des **16 employeurs/plateformes** dans l'onglet **Collectes** ; seule ALTEN dispose à ce stade d'un identifiant SmartRecruiters vérifié et prêt à configurer (désactivé par défaut).
+- Page **Doublons** : rapprochements non destructifs entre sources.
+- Aucun changement de schéma PostgreSQL (migration `0004` conservée).
+- Voir [documentation du LOT 6.2](docs/lot6-2-sources.md) et [exemple de configuration ALTEN](config/sources.lot62.example.yaml).
+
 # Job Assistant — LOT 6.1 (v0.7.1)
 
 Le **centre de pilotage des collectes** se trouve dans l'onglet

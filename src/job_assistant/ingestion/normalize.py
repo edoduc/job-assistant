@@ -210,9 +210,76 @@ def _lever(raw: RawJob, source: SourceDefinition) -> JobOffer:
     )
 
 
+def _smartrecruiters(raw: RawJob, source: SourceDefinition) -> JobOffer:
+    payload = raw.payload
+    title = clean_text(payload.get("name"))
+    location_data = payload.get("location")
+    loc = location_data if isinstance(location_data, dict) else {}
+    parts = [clean_text(loc.get(key)) for key in ("city", "region", "country")]
+    location = clean_text(loc.get("fullLocation")) or ", ".join(p for p in parts if p)
+    sections = payload.get("jobAd") or {}
+    sections = sections.get("sections", {}) if isinstance(sections, dict) else {}
+    description_parts: list[str] = []
+    if isinstance(sections, dict):
+        for value in sections.values():
+            if isinstance(value, dict):
+                text = clean_text(value.get("text"))
+                if text:
+                    description_parts.append(text)
+    description = " ".join(description_parts) or title
+    employment = payload.get("typeOfEmployment")
+    contract_hint = clean_text(employment.get("label")) if isinstance(employment, dict) else ""
+    location_type = str(loc.get("locationType") or "").upper()
+    if loc.get("remote") is True or location_type == "REMOTE":
+        remote_hint = "fully remote"
+    elif loc.get("hybrid") is True or location_type == "HYBRID":
+        remote_hint = "hybrid"
+    else:
+        remote_hint = ""
+    contract, remote, seniority, evidence, requirements = _extract_attributes(
+        title,
+        location,
+        description,
+        contract_hint=contract_hint,
+        remote_hint=remote_hint,
+    )
+    if remote_hint:
+        evidence["remote"] = "SmartRecruiters location"
+    country = str(loc.get("country") or "").upper()
+    country_code = (
+        country if len(country) == 2 and country.isalpha() else _country_from_explicit(location)
+    )
+    return JobOffer(
+        title=title,
+        company=source.organization,
+        description=description,
+        location_text=location or None,
+        country_code=country_code,
+        remote_policy=remote,
+        contract_type=contract,
+        seniority=seniority,
+        extraction_evidence=evidence,
+        experience_requirements=[
+            {
+                "min_years": item.min_years,
+                "max_years": item.max_years,
+                "mandatory": item.mandatory,
+                "evidence": item.evidence,
+            }
+            for item in requirements
+        ],
+        published_at=_published(payload.get("releasedDate")),
+        canonical_url=payload.get("postingUrl") or payload.get("ref") or None,
+        source_id=raw.source_id,
+        external_id=raw.external_id,
+    )
+
+
 def normalize_job(raw: RawJob, source: SourceDefinition) -> JobOffer:
     if raw.source_id != source.id:
         raise ValueError("Identifiant source incohérent")
     if source.provider == "greenhouse":
         return _greenhouse(raw, source)
+    if source.provider == "smartrecruiters":
+        return _smartrecruiters(raw, source)
     return _lever(raw, source)

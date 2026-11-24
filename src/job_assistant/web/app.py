@@ -14,8 +14,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from job_assistant.connectors.source_config import load_sources
+from job_assistant.connectors.source_inventory import inventory
 from job_assistant.core.config import load_profile, load_searches
 from job_assistant.domain.job import JobOffer
+from job_assistant.ingestion.duplicates import possible_cross_source_duplicates
 from job_assistant.ingestion.filtering import Compatibility
 from job_assistant.matching import rank_job
 from job_assistant.persistence.collection_control import (
@@ -229,6 +232,35 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         set_review(engine, source_id, external_id, state, note=note)
         return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
 
+    @app.get("/duplicates", response_class=HTMLResponse)
+    def duplicates(request: Request):
+        """Rapprochements conservateurs ; aucune ligne n'est effacée ou fusionnée."""
+        with Session(engine) as session:
+            records = session.scalars(
+                select(StoredJob)
+                .where(StoredJob.status == "OPEN")
+                .order_by(StoredJob.id.desc())
+                .limit(5000)
+            ).all()
+            offers = []
+            by_identity = {}
+            for stored in records:
+                offer = JobOffer.model_validate(stored.payload)
+                offers.append(offer)
+                by_identity[(offer.source_id, offer.external_id)] = stored.id
+            groups = possible_cross_source_duplicates(offers)
+            matched = [
+                [(by_identity[(offer.source_id, offer.external_id)], offer) for offer in group]
+                for group in groups[:50]
+            ]
+            return render(
+                request,
+                "duplicates.html",
+                title="Doublons possibles",
+                groups=matched,
+                scanned=len(records),
+            )
+
     @app.get("/ranking", response_class=HTMLResponse)
     def ranking(
         request: Request,
@@ -359,6 +391,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 failures=failures,
                 automation=automation_state(engine),
                 task=active_task(engine) or latest_task(engine),
+                sources_inventory=inventory(
+                    engine,
+                    load_sources(Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml"))),
+                ),
             )
 
     return app

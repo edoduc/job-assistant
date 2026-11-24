@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">Piloter les collectes Greenhouse/Lever et consulter leur historique. Dates en UTC.</p>{% endblock %}
+{% block subtitle %}<p class="muted">Piloter les collectes Greenhouse, Lever et SmartRecruiters et consulter leur historique. Dates en UTC.</p>{% endblock %}
 {% block content %}
 <section class="panel padded collection-controls" aria-label="Pilotage des collectes">
   <div class="detail-head"><h2>Centre de collecte</h2><span id="worker-state" class="tag">{{ 'Worker actif' if automation.worker_online() else 'Worker non détecté' }}</span></div>
@@ -27,6 +27,18 @@
   <p id="task-result" class="muted small" {% if not task or task.status in ('PENDING','RUNNING') %}hidden{% endif %}>
     {% if task %}Dernière collecte {{ "automatique" if task.kind == "AUTO" else "manuelle" }} #{{ task.id }} : {{ task.status }}{% if task.run_id %} — collecte #{{ task.run_id }}{% endif %}{% if task.error %} — {{ task.error }}{% endif %}{% endif %}
   </p>
+</section>
+<div class="section-heading"><h2>Sources suivies</h2></div>
+<section class="panel">
+<p class="muted small">ACTIVE : source configurée et activée ; READY : connecteur identifié mais non activé ; PENDING : accès à qualifier. Les sources en erreur apparaissent ERROR.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Entreprise / plateforme</th><th>Source</th><th>Connecteur</th><th>Statut</th><th>Dernière collecte</th><th>Diagnostic</th></tr></thead>
+<tbody>{% for item in sources_inventory %}<tr>
+<td>{{ item.name }}</td><td class="mono">{{ item.source_id }}</td><td>{{ item.provider }}</td>
+<td><span class="tag">{{ item.status }}</span></td>
+<td>{{ item.last_received if item.last_received is not none else '—' }}{% if item.last_received is not none %} offre(s){% endif %}</td>
+<td>{{ item.last_error or item.note }}</td>
+</tr>{% endfor %}</tbody></table></div>
 </section>
 <div class="section-heading"><h2>Historique des collectes</h2></div>
 <section class="panel">
