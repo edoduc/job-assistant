@@ -1,3 +1,16 @@
 {% extends "base.html" %}
 {% block subtitle %}<p class="muted">Dernières 50 collectes persistées. Dates en UTC.</p>{% endblock %}
-{% block content %}<section class="panel">{% if runs %}<div class="table-wrap"><table><thead><tr><th>Collecte</th><th>Date</th><th>Nouvelles</th><th>Modifiées</th><th>Inchangées</th><th>Réapparues</th><th>Pot. fermées</th></tr></thead><tbody>{% for run in runs %}<tr><td class="mono">#{{ run.id }}</td><td>{{ run.finished_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ run.created }}</td><td>{{ run.updated }}</td><td>{{ run.unchanged }}</td><td>{{ run.reopened }}</td><td>{{ run.possibly_closed }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Aucune collecte enregistrée.</p>{% endif %}</section>{% endblock %}
+{% block content %}
+<section class="panel">
+{% if runs %}<div class="table-wrap"><table>
+<thead><tr><th>Collecte</th><th>Date UTC</th><th>Nouvelles</th><th>Modifiées</th><th>Inchangées</th><th>Réapparues</th><th>Pot. fermées</th></tr></thead>
+<tbody>{% for run in runs %}<tr><td class="mono">#{{ run.id }}</td><td>{{ run.finished_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ run.created }}</td><td>{{ run.updated }}</td><td>{{ run.unchanged }}</td><td>{{ run.reopened }}</td><td>{{ run.possibly_closed }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<p class="empty">Aucune collecte enregistrée.</p>{% endif %}
+</section>
+<div class="section-heading"><h2>Dernières erreurs par source</h2></div>
+<section class="panel">
+{% if failures %}<div class="table-wrap"><table><thead><tr><th>Collecte</th><th>Source</th><th>Erreur</th></tr></thead><tbody>
+{% for failure in failures %}<tr><td>#{{ failure.run_id }}</td><td>{{ failure.source_id }}</td><td>{{ failure.error }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="empty">Aucune erreur de source enregistrée.</p>{% endif %}
+</section>
+{% endblock %}

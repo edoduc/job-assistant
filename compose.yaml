@@ -47,5 +47,21 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
 
+  scheduler:
+    build: .
+    command: ["job-assistant-scheduler", "--poll-seconds", "60"]
+    profiles: ["automation"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
+      SEARCH_CONFIG_PATH: /app/config/searches.yaml
+      PROFILE_CONFIG_PATH: /app/config/profile.yaml
+      SOURCES_CONFIG_PATH: /app/config/sources.yaml
+    volumes:
+      - ./config:/app/config:ro
+    restart: unless-stopped
+
 volumes:
   postgres_data:

@@ -1,4 +1,4 @@
-# Job Assistant — LOT 5 (v0.6.0)
+# Job Assistant — LOT 6 (v0.7.0)
 
 Interface web locale FastAPI/Jinja2 au-dessus du LOT 4. Commandes CLI antérieures conservées.
 
@@ -10,7 +10,7 @@ uv sync --extra dev
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run pytest -q
-docker compose build app web
+docker compose build app web scheduler
 docker compose up -d db
 docker compose run --rm app job-assistant db upgrade
 docker compose up -d web
@@ -22,8 +22,8 @@ Ouvrir **http://127.0.0.1:8000** depuis le navigateur Windows.
 > le port sur un réseau public : cette première interface personnelle ne propose pas
 > d'authentification utilisateur. Les formulaires de suivi utilisent un jeton CSRF.
 
-L'interface utilise les offres **déjà présentes** dans PostgreSQL. Elle ne lance
-pas de collecte automatiquement. Pour actualiser les offres :
+L'interface utilise les offres **déjà présentes** dans PostgreSQL. Le service
+`web` ne collecte pas directement. Pour actualiser manuellement les offres :
 
 ```powershell
 docker compose run --rm app job-assistant collect --save --diagnostics
@@ -32,8 +32,9 @@ docker compose run --rm app job-assistant collect --save --diagnostics
 **Pages** : accueil `/`, annonces `/jobs`, classement `/ranking`, détail et suivi
 `/jobs/{id}`, historique `/runs`. Le suivi manuel ne transmet aucune candidature.
 
-**Données existantes** : migrations `0001` et `0002` inchangées, aucune migration
-supplémentaire au LOT 5. Conservez votre volume PostgreSQL.
+**Données existantes** : les migrations `0001` et `0002` sont conservées ;
+la migration `0003` ajoute les notifications sans supprimer les annonces.
+Conservez votre volume PostgreSQL.
 
 Pour suivre les journaux : `docker compose logs -f web`.
 
@@ -175,3 +176,13 @@ Pour analyser quelques annonces avec un modèle Ollama déjà installé (optionn
 ```powershell
 docker compose run --rm app job-assistant collect --source mirakl_labs --llm-model NOM_MODELE_LOCAL --llm-max-jobs 4 --show-incompatible
 ```
+
+
+## LOT 6 — Collectes automatiques et notifications
+
+Après `docker compose build app web scheduler` et
+`docker compose run --rm app job-assistant db upgrade`, activer les collectes
+avec `docker compose --profile automation up -d scheduler`.
+La page `/notifications` présente les nouvelles offres pertinentes et les
+notifications non lues. Le service est désactivé par défaut.
+Voir [docs/lot6-automatisation.md](docs/lot6-automatisation.md).

@@ -92,3 +92,24 @@ class JobReview(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     note: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class JobNotification(Base):
+    """Alerte locale pour une offre nouvellement collectée et pertinente."""
+
+    __tablename__ = "job_notifications"
+    __table_args__ = (
+        UniqueConstraint("job_id", "search_id", name="uq_notification_job_search"),
+        Index("ix_notifications_read", "read_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_offers.id"), nullable=False)
+    run_id: Mapped[int] = mapped_column(ForeignKey("collection_runs.id"), nullable=False)
+    search_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    compatibility: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=now_utc
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
