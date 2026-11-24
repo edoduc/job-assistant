@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from job_assistant.connectors.source_config import load_sources
 from job_assistant.connectors.source_inventory import inventory
-from job_assistant.core.config import load_profile, load_searches
+from job_assistant.core.config import load_searches
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.duplicates import possible_cross_source_duplicates
 from job_assistant.ingestion.filtering import Compatibility
@@ -45,8 +45,10 @@ from job_assistant.persistence.models import (
     StoredJob,
 )
 from job_assistant.persistence.notifications import mark_notification_read
+from job_assistant.persistence.profile_store import current_profile
 from job_assistant.persistence.repository import new_engine, save_manual_job
 from job_assistant.persistence.reviews import ReviewStatus, set_review
+from job_assistant.web.profile_routes import install_profile_routes
 
 _ASSETS = Path(__file__).resolve().parent
 _TEMPLATES = Jinja2Templates(directory=str(_ASSETS / "templates"))
@@ -268,9 +270,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             # La recherche par défaut est utilisée pour une synthèse locale.
             # Pour un import manuel hors cible, le score reste consultable.
             current, _available = selected_search(None)
-            profile = load_profile(Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml")))
+            profile_candidate = current_profile(
+                engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+            )
             analysis = profile_analysis(
-                offer, rank_job(offer, profile.candidate, current), profile.candidate
+                offer, rank_job(offer, profile_candidate, current), profile_candidate
             )
             return render(
                 request,
@@ -344,7 +348,9 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         limit: int = Query(default=50, ge=1, le=200),
     ):
         current, available = selected_search(search or None)
-        profile = load_profile(Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml")))
+        profile_candidate = current_profile(
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+        )
         threshold = current.minimum_score if min_score is None else min_score
         with Session(engine) as session:
             records = session.scalars(
@@ -353,7 +359,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             ranked = []
             for stored in records:
                 entry = rank_job(
-                    JobOffer.model_validate(stored.payload), profile.candidate, current
+                    JobOffer.model_validate(stored.payload), profile_candidate, current
                 )
                 if entry.score < threshold:
                     continue
@@ -471,4 +477,5 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 ),
             )
 
+    install_profile_routes(app, engine, render)
     return app

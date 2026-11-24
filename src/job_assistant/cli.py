@@ -19,6 +19,7 @@ from job_assistant.ingestion.report import as_row, export_csv, filter_and_assess
 from job_assistant.matching import rank_job
 from job_assistant.persistence.health import check_database
 from job_assistant.persistence.migrations import upgrade_database
+from job_assistant.persistence.profile_store import current_profile
 from job_assistant.persistence.repository import (
     list_jobs,
     list_runs,
@@ -303,8 +304,8 @@ def main(argv: list[str] | None = None) -> int:
                     search_config = load_searches(
                         Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml"))
                     )
-                    profile = load_profile(
-                        Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+                    profile = current_profile(
+                        engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
                     )
                     enabled = [search for search in search_config.searches if search.enabled]
                     if args.search:
@@ -320,8 +321,7 @@ def main(argv: list[str] | None = None) -> int:
                     from job_assistant.ingestion.filtering import Compatibility
 
                     ranked = [
-                        rank_job(offer, profile.candidate, search)
-                        for _, offer in load_open_offers(engine)
+                        rank_job(offer, profile, search) for _, offer in load_open_offers(engine)
                     ]
                     ranked = [
                         entry

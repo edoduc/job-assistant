@@ -12,6 +12,7 @@
     <div class="container bar-inner"><a class="brand" href="/" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
       <nav aria-label="Navigation principale">
         <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Tableau de bord</a>
+        <a href="/profile" {% if request.url.path.startswith("/profile") %}aria-current="page"{% endif %}>Profil</a>
         <a href="/jobs" {% if request.url.path.startswith('/jobs') %}aria-current="page"{% endif %}>Annonces</a>
         <a href="/duplicates" {% if request.url.path == '/duplicates' %}aria-current="page"{% endif %}>Doublons</a>
         <a href="/ranking" {% if request.url.path == '/ranking' %}aria-current="page"{% endif %}>Classement</a>
@@ -24,6 +25,6 @@
     <div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>
     {% block content %}{% endblock %}
   </main>
-  <footer class="container footer">Job Assistant v0.7.2 · Application locale · Aucune candidature envoyée automatiquement</footer>
+  <footer class="container footer">Job Assistant v0.8.0 · Application locale · Aucune candidature envoyée automatiquement</footer>
 </body>
 </html>
