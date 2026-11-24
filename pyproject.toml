@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "0.7.0"
-description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et automatisation locale LOT 6"
+version = "0.7.1"
+description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et pilotage des collectes LOT 6.1"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -49,4 +49,4 @@ packages = ["job_assistant"]
 strict = true
 
 [tool.setuptools.package-data]
-"job_assistant.web" = ["templates/*.html", "static/*.css"]
+"job_assistant.web" = ["templates/*.html", "static/*.css", "static/*.js"]

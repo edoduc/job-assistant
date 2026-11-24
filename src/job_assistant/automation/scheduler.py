@@ -16,8 +16,18 @@ from sqlalchemy.orm import Session
 
 from job_assistant.connectors.source_config import SourcesConfig, load_sources
 from job_assistant.core.config import load_profile, load_searches
-from job_assistant.ingestion.pipeline import collect
-from job_assistant.persistence.models import CollectionRun, SourceRun
+from job_assistant.ingestion.pipeline import CollectionResult, collect
+from job_assistant.persistence.collection_control import (
+    active_task,
+    automation_state,
+    claim_pending,
+    enqueue_task,
+    finish_task,
+    heartbeat,
+    recover_abandoned_tasks,
+    update_task,
+)
+from job_assistant.persistence.models import CollectionRun, CollectionTask, SourceRun
 from job_assistant.persistence.notifications import notify_new_jobs
 from job_assistant.persistence.repository import new_engine, save_collection
 
@@ -124,6 +134,66 @@ async def collect_due_once(
         return summary.id, alerts.created
 
 
+async def process_manual_request(
+    engine: Engine,
+    sources: SourcesConfig,
+    *,
+    search_path: Path,
+    profile_path: Path,
+) -> int | None:
+    """Consommer la demande web, sous le même verrou que les collectes CLI."""
+    with collection_lock(engine) as acquired:
+        if not acquired:
+            return None
+        task_id = claim_pending(engine)
+        if task_id is None:
+            return None
+        try:
+            with Session(engine) as session:
+                task = session.get(CollectionTask, task_id)
+                is_automatic = task is not None and task.kind == "AUTO"
+            selected_ids = (
+                due_source_ids(engine, sources)
+                if is_automatic
+                else {source.id for source in sources.sources if source.enabled}
+            )
+            selected = sorted(selected_ids)
+            if not selected:
+                if is_automatic:
+                    finish_task(engine, task_id, status="SUCCESS")
+                    return task_id
+                raise ValueError("Aucune source activée")
+            searches = load_searches(search_path)
+            profile = load_profile(profile_path)
+            update_task(engine, task_id, source_total=len(selected))
+            merged = CollectionResult()
+            for index, source_id in enumerate(selected):
+                update_task(engine, task_id, current_source=source_id)
+                partial = await collect(sources, selected={source_id})
+                merged.offers.extend(partial.offers)
+                merged.errors.update(partial.errors)
+                merged.counts.update(partial.counts)
+                merged.skipped.update(partial.skipped)
+                update_task(engine, task_id, source_done=index + 1)
+                heartbeat(engine)
+            summary = save_collection(engine, merged, selected_sources=set(selected))
+            alerts = notify_new_jobs(engine, summary.id, profile, searches)
+            failures = len(merged.errors)
+            finish_task(
+                engine,
+                task_id,
+                status="PARTIAL" if failures else "SUCCESS",
+                run_id=summary.id,
+                notification_count=alerts.created,
+                error=f"{failures} source(s) en échec" if failures else None,
+            )
+            LOG.info("Collecte web %s terminée : run=%s", task_id, summary.id)
+        except Exception as exc:
+            LOG.exception("Échec de la collecte manuelle %s", task_id)
+            finish_task(engine, task_id, status="FAILED", error=f"{type(exc).__name__}: {exc}")
+        return task_id
+
+
 async def serve(
     engine: Engine,
     *,
@@ -136,22 +206,60 @@ async def serve(
     source_path = Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml"))
     search_path = Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml"))
     profile_path = Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+    if not once:
+        # Sur un redémarrage, libérer les demandes interrompues uniquement si
+        # aucun autre processus n'exécute actuellement une collecte.
+        with collection_lock(engine) as acquired:
+            if acquired:
+                recover_abandoned_tasks(engine)
     while True:
         try:
             sources = load_sources(source_path)
-            await collect_due_once(
+            if once:
+                # La commande CLI explicite reste disponible indépendamment
+                # de l'interrupteur web (utilisation/diagnostic ponctuel).
+                await collect_due_once(
+                    engine,
+                    sources,
+                    search_path=search_path,
+                    profile_path=profile_path,
+                    force=force,
+                )
+                return
+            heartbeat(engine)
+            handled = await process_manual_request(
                 engine,
                 sources,
                 search_path=search_path,
                 profile_path=profile_path,
-                force=force,
             )
-        except Exception:
+            if handled is None and automation_state(engine).enabled:
+                if due_source_ids(engine, sources):
+                    enqueued = enqueue_task(engine, kind="AUTO")
+                    if enqueued is not None:
+                        await process_manual_request(
+                            engine,
+                            sources,
+                            search_path=search_path,
+                            profile_path=profile_path,
+                        )
+        except Exception as exc:
             LOG.exception("Échec de la passe de planification")
-            if once:
-                raise
-        if once:
-            return
+            # Une configuration illisible ne doit pas laisser une demande web
+            # bloquée indéfiniment en PENDING.
+            try:
+                with collection_lock(engine) as acquired:
+                    if acquired:
+                        task = active_task(engine)
+                        if task is not None and task.status == "PENDING":
+                            finish_task(
+                                engine,
+                                task.id,
+                                status="FAILED",
+                                error=f"{type(exc).__name__}: {exc}",
+                            )
+            except Exception:
+                LOG.exception("Échec de la clôture de la tâche en attente")
         await asyncio.sleep(poll_seconds)
 
 
