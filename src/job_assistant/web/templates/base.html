@@ -13,6 +13,7 @@
       <nav aria-label="Navigation principale">
         <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Tableau de bord</a>
         <a href="/jobs" {% if request.url.path.startswith('/jobs') %}aria-current="page"{% endif %}>Annonces</a>
+        <a href="/duplicates" {% if request.url.path == '/duplicates' %}aria-current="page"{% endif %}>Doublons</a>
         <a href="/ranking" {% if request.url.path == '/ranking' %}aria-current="page"{% endif %}>Classement</a>
         <a href="/notifications" {% if request.url.path == "/notifications" %}aria-current="page"{% endif %}>Notifications</a>
         <a href="/runs" {% if request.url.path == '/runs' %}aria-current="page"{% endif %}>Collectes</a>
@@ -23,6 +24,6 @@
     <div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>
     {% block content %}{% endblock %}
   </main>
-  <footer class="container footer">Job Assistant v0.7.1 · Application locale · Aucune candidature envoyée automatiquement</footer>
+  <footer class="container footer">Job Assistant v0.7.2 · Application locale · Aucune candidature envoyée automatiquement</footer>
 </body>
 </html>

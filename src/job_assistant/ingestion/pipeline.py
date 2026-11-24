@@ -7,6 +7,7 @@ import httpx
 
 from job_assistant.connectors.greenhouse import GreenhouseConnector
 from job_assistant.connectors.lever import LeverConnector
+from job_assistant.connectors.smartrecruiters import SmartRecruitersConnector
 from job_assistant.connectors.source_config import SourceDefinition, SourcesConfig
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.normalize import normalize_job
@@ -44,11 +45,12 @@ async def _collect_source(
     result: CollectionResult,
 ) -> None:
     try:
-        connector = (
-            GreenhouseConnector(source, client)
-            if source.provider == "greenhouse"
-            else LeverConnector(source, client)
-        )
+        connectors = {
+            "greenhouse": GreenhouseConnector,
+            "lever": LeverConnector,
+            "smartrecruiters": SmartRecruitersConnector,
+        }
+        connector = connectors[source.provider](source, client)
         raw_jobs = await connector.fetch_jobs()
         result.counts[source.id] = len(raw_jobs)
         result.skipped[source.id] = 0

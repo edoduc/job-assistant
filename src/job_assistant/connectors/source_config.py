@@ -11,12 +11,13 @@ from job_assistant.domain.base import StrictModel
 
 class SourceDefinition(StrictModel):
     id: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_-]+$")
-    provider: Literal["greenhouse", "lever"]
+    provider: Literal["greenhouse", "lever", "smartrecruiters"]
     organization: str = Field(min_length=1)
     board_identifier: str = Field(min_length=1, pattern=r"^[a-zA-Z0-9_-]+$")
     enabled: bool = False
     poll_interval_minutes: int = Field(default=60, ge=15)
     region: Literal["global", "eu"] = "global"
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
 
     @model_validator(mode="after")
     def validate_enabled(self) -> "SourceDefinition":

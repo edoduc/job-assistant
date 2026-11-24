@@ -1,3 +1,3 @@
 """Job Assistant : application personnelle de recherche d’emploi."""
 
-__version__ = "0.7.1"
+__version__ = "0.7.2"

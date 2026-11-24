@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block subtitle %}<p class="muted">Rapprochements indicatifs entre différentes plateformes, sans suppression ni fusion d'annonces.</p>{% endblock %}
+{% block content %}
+<section class="panel padded">
+  <p class="muted small">{{ scanned }} annonces ouvertes examinées (limite 5 000). Un rapprochement exige le même nom d'entreprise, le même intitulé et la même localisation après normalisation. Il ne prouve pas que les recrutements sont identiques.</p>
+  {% if groups %}
+    {% for group in groups %}
+      <h2>{{ group[0][1].title }} — {{ group[0][1].company }}</h2>
+      <ul>{% for job_id, offer in group %}
+        <li><a href="/jobs/{{ job_id }}">{{ offer.source_id }} / {{ offer.external_id }} — {{ offer.location_text }}</a></li>
+      {% endfor %}</ul>
+    {% endfor %}
+  {% else %}
+    <p class="empty">Aucun rapprochement intersources trouvé pour les annonces examinées.</p>
+  {% endif %}
+</section>
+{% endblock %}

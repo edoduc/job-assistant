@@ -22,3 +22,11 @@ sources:
     board_identifier: miraklfr
     enabled: true
     poll_interval_minutes: 60
+
+  - id: alten
+    provider: smartrecruiters
+    organization: "ALTEN"
+    board_identifier: ALTEN
+    country: FR
+    enabled: true
+    poll_interval_minutes: 120
