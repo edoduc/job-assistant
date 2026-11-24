@@ -15,3 +15,4 @@ htmlcov/
 /config/profile.yaml
 /config/sources.local.yaml
 .DS_Store
+/backups/

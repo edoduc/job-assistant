@@ -256,7 +256,7 @@ def test_migration_0003(tmp_path):
     config = Config()
     config.set_main_option("script_location", str(ROOT / "migrations"))
     config.set_main_option("sqlalchemy.url", f"sqlite:///{db}")
-    command.upgrade(config, "head")
+    command.upgrade(config, "0003")
     engine = create_engine(f"sqlite:///{db}")
     assert "job_notifications" in inspect(engine).get_table_names()
     with Session(engine) as session:

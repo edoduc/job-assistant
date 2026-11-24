@@ -1,3 +1,35 @@
+# Job Assistant — LOT 6.1 (v0.7.1)
+
+Le **centre de pilotage des collectes** se trouve dans l'onglet
+**Collectes** (`http://127.0.0.1:8000/runs`) : activation ou suspension de
+l'automatisation, lancement manuel, loader, progression par source et état
+du worker. Les paramètres et demandes sont persistés dans PostgreSQL
+(migration `0004`). Le service scheduler traite les demandes manuelles même
+lorsque l'automatisation est désactivée.
+
+### Démarrage (Windows PowerShell)
+
+```powershell
+uv lock
+uv sync --extra dev
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run pytest -q
+docker compose build app web scheduler
+docker compose up -d db
+docker compose run --rm app job-assistant db upgrade
+docker compose --profile automation up -d scheduler web
+```
+
+Pour arrêter tous les conteneurs sans perdre les offres :
+`docker compose down` (**sans `-v`**). Pour sauvegarder la base :
+`.\scripts\backup-db.ps1`. L'automatisation est désactivée par défaut
+après la migration ; l'activer depuis l'onglet Collectes.
+
+Documentation complète : [LOT 6.1 — Pilotage](docs/lot6-1-pilotage.md).
+
+---
+
 # Job Assistant — LOT 6 (v0.7.0)
 
 Interface web locale FastAPI/Jinja2 au-dessus du LOT 4. Commandes CLI antérieures conservées.

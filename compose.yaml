@@ -49,7 +49,7 @@ services:
 
   scheduler:
     build: .
-    command: ["job-assistant-scheduler", "--poll-seconds", "60"]
+    command: ["job-assistant-scheduler", "--poll-seconds", "10"]
     profiles: ["automation"]
     depends_on:
       db:

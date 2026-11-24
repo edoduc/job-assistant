@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
@@ -18,6 +18,13 @@ from job_assistant.core.config import load_profile, load_searches
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.filtering import Compatibility
 from job_assistant.matching import rank_job
+from job_assistant.persistence.collection_control import (
+    active_task,
+    automation_state,
+    enqueue_manual,
+    latest_task,
+    set_automation,
+)
 from job_assistant.persistence.models import (
     CollectionRun,
     JobNotification,
@@ -286,6 +293,48 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Notification introuvable")
         return RedirectResponse(url="/notifications", status_code=303)
 
+    def verify_csrf(csrf_token: str) -> None:
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+
+    @app.post("/runs/automation")
+    def toggle_automation(csrf_token: str = Form(...), enabled: str = Form(...)):
+        verify_csrf(csrf_token)
+        if enabled not in {"true", "false"}:
+            raise HTTPException(status_code=422, detail="Valeur d'activation invalide")
+        set_automation(engine, enabled == "true")
+        return RedirectResponse(url="/runs", status_code=303)
+
+    @app.post("/runs/manual")
+    def queue_manual(csrf_token: str = Form(...)):
+        verify_csrf(csrf_token)
+        # Une tâche en attente ou en cours empêche la création d'un doublon.
+        enqueue_manual(engine)
+        return RedirectResponse(url="/runs", status_code=303)
+
+    @app.get("/runs/status", response_class=JSONResponse)
+    def run_status():
+        control = automation_state(engine)
+        task = active_task(engine) or latest_task(engine)
+        payload = {
+            "automation_enabled": control.enabled,
+            "worker_online": control.worker_online(),
+            "task": None
+            if task is None
+            else {
+                "id": task.id,
+                "status": task.status,
+                "kind": task.kind,
+                "source_total": task.source_total,
+                "source_done": task.source_done,
+                "current_source": task.current_source,
+                "run_id": task.run_id,
+                "notification_count": task.notification_count,
+                "error": task.error,
+            },
+        }
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
     @app.get("/runs", response_class=HTMLResponse)
     def runs(request: Request):
         with Session(engine) as session:
@@ -305,9 +354,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             return render(
                 request,
                 "runs.html",
-                title="Historique",
+                title="Collectes",
                 runs=records,
                 failures=failures,
+                automation=automation_state(engine),
+                task=active_task(engine) or latest_task(engine),
             )
 
     return app

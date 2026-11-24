@@ -113,3 +113,38 @@ class JobNotification(Base):
         DateTime(timezone=True), nullable=False, default=now_utc
     )
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AutomationControl(Base):
+    """Interrupteur et présence du worker, persistés dans PostgreSQL."""
+
+    __tablename__ = "automation_control"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(nullable=False, default=False)
+    worker_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CollectionTask(Base):
+    """Commande de collecte web durable, indépendante du cycle HTTP."""
+
+    __tablename__ = "collection_tasks"
+    __table_args__ = (
+        UniqueConstraint("active_slot", name="uq_collection_task_active"),
+        Index("ix_collection_tasks_status", "status", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    active_slot: Mapped[int | None] = mapped_column(Integer)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source_done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    current_source: Mapped[str | None] = mapped_column(String(128))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("collection_runs.id"))
+    notification_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str | None] = mapped_column(Text)

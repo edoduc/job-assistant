@@ -1,6 +1,34 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">Dernières 50 collectes persistées. Dates en UTC.</p>{% endblock %}
+{% block subtitle %}<p class="muted">Piloter les collectes Greenhouse/Lever et consulter leur historique. Dates en UTC.</p>{% endblock %}
 {% block content %}
+<section class="panel padded collection-controls" aria-label="Pilotage des collectes">
+  <div class="detail-head"><h2>Centre de collecte</h2><span id="worker-state" class="tag">{{ 'Worker actif' if automation.worker_online() else 'Worker non détecté' }}</span></div>
+  <p class="muted small">Le service <code>scheduler</code> doit être démarré pour exécuter les collectes manuelles et automatiques. La désactivation ne l'arrête pas : elle suspend seulement l'exécution planifiée.</p>
+  <div class="collection-actions">
+    <form action="/runs/automation" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="enabled" value="{{ 'false' if automation.enabled else 'true' }}">
+      <strong>Collecte automatique : <span id="automation-state">{{ 'activée' if automation.enabled else 'désactivée' }}</span></strong>
+      <button class="secondary" type="submit">{{ 'Désactiver' if automation.enabled else 'Activer' }}</button>
+    </form>
+    <form action="/runs/manual" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <strong>Collecte manuelle</strong>
+      <button id="manual-collect" type="submit" {% if task and task.status in ('PENDING','RUNNING') %}disabled{% endif %}>Lancer une collecte</button>
+    </form>
+  </div>
+  <div id="collection-progress" class="collection-progress" role="status" aria-live="polite" {% if not task or task.status not in ('PENDING','RUNNING') %}hidden{% endif %}>
+    <span class="loader" aria-hidden="true"></span>
+    <div><strong id="task-label">{{ 'Collecte en cours' if task and task.status == 'RUNNING' else 'Collecte en attente du worker' }}</strong>
+      <p class="muted small" id="task-detail">{{ (task.source_done|string) + ' / ' + (task.source_total|string) + ' source(s)' if task and task.source_total else 'En attente de démarrage' }}</p>
+      <div class="collect-bar"><div id="task-bar" style="width:{{ ((task.source_done / task.source_total)*100)|round|int if task and task.source_total else 0 }}%"></div></div>
+    </div>
+  </div>
+  <p id="task-result" class="muted small" {% if not task or task.status in ('PENDING','RUNNING') %}hidden{% endif %}>
+    {% if task %}Dernière collecte {{ "automatique" if task.kind == "AUTO" else "manuelle" }} #{{ task.id }} : {{ task.status }}{% if task.run_id %} — collecte #{{ task.run_id }}{% endif %}{% if task.error %} — {{ task.error }}{% endif %}{% endif %}
+  </p>
+</section>
+<div class="section-heading"><h2>Historique des collectes</h2></div>
 <section class="panel">
 {% if runs %}<div class="table-wrap"><table>
 <thead><tr><th>Collecte</th><th>Date UTC</th><th>Nouvelles</th><th>Modifiées</th><th>Inchangées</th><th>Réapparues</th><th>Pot. fermées</th></tr></thead>
@@ -13,4 +41,5 @@
 {% for failure in failures %}<tr><td>#{{ failure.run_id }}</td><td>{{ failure.source_id }}</td><td>{{ failure.error }}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="empty">Aucune erreur de source enregistrée.</p>{% endif %}
 </section>
+<script defer src="{{ url_for('static', path='/runs.js') }}"></script>
 {% endblock %}
