@@ -37,6 +37,18 @@ from job_assistant.persistence.collection_control import (
     latest_task,
     set_automation,
 )
+from job_assistant.persistence.llm_analysis import (
+    cache_key as semantic_key,
+)
+from job_assistant.persistence.llm_analysis import (
+    enqueue as enqueue_semantic,
+)
+from job_assistant.persistence.llm_analysis import (
+    lookup as lookup_semantic,
+)
+from job_assistant.persistence.llm_analysis import (
+    retry_failed as retry_semantic,
+)
 from job_assistant.persistence.models import (
     CollectionRun,
     JobNotification,
@@ -276,6 +288,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             analysis = profile_analysis(
                 offer, rank_job(offer, profile_candidate, current), profile_candidate
             )
+            model_name = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+            semantic = lookup_semantic(
+                engine, job_id, semantic_key(offer, profile_candidate, current, model_name)
+            )
             return render(
                 request,
                 "detail.html",
@@ -284,7 +300,48 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 review=review,
                 offer=offer,
                 analysis=analysis,
+                semantic=semantic,
             )
+
+    @app.post("/jobs/{job_id}/analyze")
+    def request_semantic_analysis(job_id: int, csrf_token: str = Form(...)):
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+        current, _ = selected_search(None)
+        candidate = current_profile(
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+        )
+        try:
+            enqueue_semantic(
+                engine,
+                job_id,
+                candidate,
+                current,
+                os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
+
+    @app.post("/jobs/{job_id}/analyze/retry")
+    def retry_semantic_analysis(job_id: int, csrf_token: str = Form(...)):
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+        current, _ = selected_search(None)
+        candidate = current_profile(
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+        )
+        with Session(engine) as session:
+            record = session.get(StoredJob, job_id)
+            if record is None:
+                raise HTTPException(status_code=404, detail="Offre introuvable")
+            offer = JobOffer.model_validate(record.payload)
+        retry_semantic(
+            engine,
+            job_id,
+            semantic_key(offer, candidate, current, os.getenv("OLLAMA_MODEL", "qwen2.5:3b")),
+        )
+        return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
 
     @app.post("/jobs/{job_id}/review")
     def update_review(
@@ -361,6 +418,24 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 entry = rank_job(
                     JobOffer.model_validate(stored.payload), profile_candidate, current
                 )
+                semantic = lookup_semantic(
+                    engine,
+                    stored.id,
+                    semantic_key(
+                        entry.job,
+                        profile_candidate,
+                        current,
+                        os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
+                    ),
+                )
+                if semantic and semantic.status == "SUCCESS" and semantic.result:
+                    from dataclasses import replace
+
+                    entry = replace(
+                        entry,
+                        score=int(semantic.result["score"]),
+                        compatibility=Compatibility(semantic.result["compatibility"]),
+                    )
                 if entry.score < threshold:
                     continue
                 if not include_incompatible and entry.compatibility == Compatibility.INCOMPATIBLE:
@@ -379,6 +454,35 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 include_incompatible=include_incompatible,
                 limit=limit,
             )
+
+    @app.post("/ranking/analyze-batch")
+    def queue_semantic_batch(csrf_token: str = Form(...), search: str = Form(default="")):
+        """Préparer au plus dix analyses par clic, sans requête Ollama dans FastAPI."""
+        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
+        current, _ = selected_search(search or None)
+        candidate = current_profile(
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+        )
+        model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+        with Session(engine) as session:
+            records = session.scalars(
+                select(StoredJob)
+                .where(StoredJob.status == "OPEN")
+                .order_by(StoredJob.id.desc())
+                .limit(500)
+            ).all()
+            ranked = [
+                (record.id, rank_job(JobOffer.model_validate(record.payload), candidate, current))
+                for record in records
+            ]
+        ranked = sorted(
+            (pair for pair in ranked if pair[1].compatibility != Compatibility.INCOMPATIBLE),
+            key=lambda pair: -pair[1].score,
+        )
+        for job_id, _entry in ranked[:10]:
+            enqueue_semantic(engine, job_id, candidate, current, model)
+        return RedirectResponse(url=f"/ranking?search={current.id}", status_code=303)
 
     @app.get("/notifications", response_class=HTMLResponse)
     def notifications(request: Request, unread_only: bool = False):

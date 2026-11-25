@@ -302,7 +302,12 @@ def prune_out_of_scope(
     """
     from sqlalchemy import delete
 
-    from job_assistant.persistence.models import JobEvent, JobNotification, JobReview
+    from job_assistant.persistence.models import (
+        JobEvent,
+        JobNotification,
+        JobReview,
+        LlmJobAnalysis,
+    )
 
     with Session(engine) as session, session.begin():
         candidates = session.scalars(select(StoredJob).where(StoredJob.source_id != "manual")).all()
@@ -318,6 +323,7 @@ def prune_out_of_scope(
         result = [(job.id, job.source_id, job.title) for job in unwanted]
         if apply and unwanted:
             ids = [job.id for job in unwanted]
+            session.execute(delete(LlmJobAnalysis).where(LlmJobAnalysis.job_id.in_(ids)))
             session.execute(delete(JobNotification).where(JobNotification.job_id.in_(ids)))
             session.execute(delete(JobReview).where(JobReview.job_id.in_(ids)))
             session.execute(delete(JobEvent).where(JobEvent.job_id.in_(ids)))

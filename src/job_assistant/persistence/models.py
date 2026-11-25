@@ -174,3 +174,26 @@ class CvDocument(Base):
     proposed_data: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LlmJobAnalysis(Base):
+    """Analyse sémantique durable, versionnée par empreinte des entrées."""
+
+    __tablename__ = "llm_job_analyses"
+    __table_args__ = (
+        UniqueConstraint("job_id", "cache_key", name="uq_llm_job_cache"),
+        Index("ix_llm_analysis_pending", "status", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_offers.id"), nullable=False)
+    cache_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    offer_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    profile_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    search_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -241,3 +241,14 @@ Voir [docs/annonces-ciblees-import-manuel.md](docs/annonces-ciblees-import-manue
 ## LOT 7 — Profil candidat enrichi
 
 Après `job-assistant db upgrade` (révision `0005`), ouvre `/profile` pour éditer un profil maître versionné. Les données structurées sont conservées dans PostgreSQL et sont prioritaires sur `config/profile.yaml` pour le classement et les notifications. Les PDF/DOCX sont stockés localement dans `data/profile-documents` et doivent être sauvegardés séparément de la base. Détails dans [`docs/lot7-profil-candidat.md`](docs/lot7-profil-candidat.md).
+
+## LOT 8 — Matching sémantique local (v0.9.0)
+
+Les fiches d'annonces proposent **Analyser avec Ollama** ; l'onglet Classement
+permet de mettre en file dix annonces à la fois. Les résultats sont stockés en
+base et réutilisés tant que l'annonce, le profil, la recherche et le modèle
+sont inchangés. Le modèle reste facultatif : le classement à règles fonctionne
+sans Ollama. L'analyse produit des missions et des compétences appuyées sur
+le texte des sources, jamais sur des déductions non vérifiées.
+
+Installation et démarrage Windows : voir `docs/lot8-ollama.md`.

@@ -43,6 +43,7 @@ services:
       SEARCH_CONFIG_PATH: /app/config/searches.yaml
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
       CV_STORAGE_DIR: /data/profile-documents
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
     volumes:
       - ./config:/app/config:ro
       - ./data:/data
@@ -65,6 +66,20 @@ services:
       SOURCES_CONFIG_PATH: /app/config/sources.yaml
     volumes:
       - ./config:/app/config:ro
+    restart: unless-stopped
+
+
+  llm-worker:
+    build: .
+    command: ["job-assistant-llm-worker", "--poll-seconds", "5"]
+    profiles: ["llm"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
     restart: unless-stopped
 
 volumes:
