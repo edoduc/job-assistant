@@ -1,0 +1,78 @@
+# LOT 2 : configurer les boards réellement utilisés par les entreprises ciblées.
+# Par défaut tout est désactivé ; ne pas supposer l'accord d'un fournisseur.
+# Vérifier les conditions du fournisseur et les quotas avant activation.
+sources:
+  - id: mirakl_labs
+    provider: greenhouse
+    organization: "Mirakl Labs"
+    board_identifier: mirakllabs
+    enabled: true
+    poll_interval_minutes: 60
+
+  - id: mirakl
+    provider: greenhouse
+    organization: "Mirakl"
+    board_identifier: mirakl
+    enabled: true
+    poll_interval_minutes: 60
+
+  - id: mirakl_fr
+    provider: greenhouse
+    organization: "Mirakl French"
+    board_identifier: miraklfr
+    enabled: true
+    poll_interval_minutes: 60
+
+  - id: alten
+    provider: smartrecruiters
+    organization: "ALTEN"
+    board_identifier: ALTEN
+    country: FR
+    enabled: true
+    poll_interval_minutes: 120
+
+  - id: akkodis
+    provider: talentsoft_rss
+    organization: Akkodis
+    board_identifier: akkodis
+    country: FR
+    enabled: true
+    poll_interval_minutes: 180
+
+  - id: dassault_aviation
+    provider: talentsoft_rss
+    organization: Dassault Aviation
+    board_identifier: dassault_aviation
+    enabled: true
+    poll_interval_minutes: 180
+
+  - id: safran
+    provider: safran_public
+    organization: Safran
+    board_identifier: safran
+    country: FR
+    enabled: false
+    poll_interval_minutes: 180
+
+  - id: groupe_sii
+    provider: public_portal
+    organization: Groupe SII
+    board_identifier: groupe_sii
+    country: FR
+    enabled: true
+    poll_interval_minutes: 180
+
+  - id: ge_vernova
+    provider: public_portal
+    organization: GE Vernova
+    board_identifier: ge_vernova
+    country: FR
+    enabled: true
+    poll_interval_minutes: 180
+
+  - id: naval_group
+    provider: talentsoft_rss
+    organization: Naval Group
+    board_identifier: naval_group
+    enabled: true
+    poll_interval_minutes: 180

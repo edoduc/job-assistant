@@ -1,0 +1,34 @@
+searches:
+  - id: ai_junior_france
+    name: "Métiers IA junior - France"
+    enabled: true
+    target_roles:
+      - "Développeur IA"
+      - "Ingénieur IA"
+      - "Data Scientist"
+      - "Computer Vision Engineer"
+      - "Machine Learning Engineer"
+    title_aliases:
+      - "AI Developer"
+      - "AI Engineer"
+      - "Junior Data Scientist"
+      - "Computer Vision Engineer"
+      - "ML Engineer"
+      - "LLM Engineer"
+      - "AI Software Engineer"
+      - "Applied AI Engineer"
+      - "Generative AI Engineer"
+      - "AI/ML Engineer"
+      - "Applied Machine Learning Engineer"
+      - "MLOps Engineer"
+      - "NLP Engineer"
+      - "Vision Engineer"
+      - "Image Processing Engineer"
+      - "Applied Scientist"
+    country_codes: [FR]
+    remote_policies: [REMOTE, HYBRID, ONSITE, UNKNOWN]
+    include_unknown_remote: true
+    contract_types: [CDI, CDD, FREELANCE, INTERNSHIP, UNKNOWN]
+    seniority_levels: [JUNIOR, MID, SENIOR, UNKNOWN]
+    include_unknown_seniority: true
+    minimum_score: 60

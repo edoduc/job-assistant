@@ -14,8 +14,8 @@ htmlcov/
 /data/
 /config/profile.yaml
 /config/llm.yaml
-/config/searches.yaml
-/config/sources.yaml
+# /config/searches.yaml
+# /config/sources.yaml
 /config/sources.local.yaml
 .DS_Store
 /backups/
