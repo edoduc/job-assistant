@@ -185,10 +185,7 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         return RedirectResponse(f"/profile#{kind}", status_code=303)
 
     @app.post("/profile/cv/upload")
-    async def upload_cv(
-        csrf_token: Annotated[str, Form()],
-        cv: Annotated[UploadFile, File()],
-    ):
+    async def upload_cv(csrf_token: Annotated[str, Form()], cv: Annotated[UploadFile, File()]):
         csrf(csrf_token)
         filename = Path((cv.filename or "").replace("\\", "/")).name
         if len(filename) > 255 or Path(filename).suffix.lower() not in {".pdf", ".docx"}:
@@ -238,8 +235,8 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         csrf_token: Annotated[str, Form()],
         selected_skills: Annotated[list[str] | None, Form()] = None,
     ):
-        selected_skills = selected_skills or []
         csrf(csrf_token)
+        selected_skills = selected_skills or []
         with Session(engine) as session, session.begin():
             doc = session.get(CvDocument, document_id)
             if doc is None:

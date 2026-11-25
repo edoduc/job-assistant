@@ -1,0 +1,1 @@
+"""Analyse sémantique locale vérifiable."""

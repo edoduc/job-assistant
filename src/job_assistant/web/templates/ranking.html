@@ -5,6 +5,12 @@
 <label>Score minimal<input type="number" name="min_score" min="0" max="100" value="{{ min_score }}"></label>
 <label>Maximum<input type="number" name="limit" min="1" max="200" value="{{ limit }}"></label>
 <label class="check"><input type="checkbox" name="include_incompatible" value="true" {% if include_incompatible %}checked{% endif %}> Inclure les incompatibles</label><button type="submit">Classer</button></form>
+<form action="/ranking/analyze-batch" method="post" class="filters">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="search" value="{{ selected.id }}">
+  <button type="submit">Analyser les 10 premières offres avec Ollama</button>
+  <span class="muted small">Analyse asynchrone sur le PC ; ouvrir les fiches pour suivre l'état.</span>
+</form>
 <p class="muted small">{{ total }} annonce(s) au-dessus du seuil · {{ results|length }} affichée(s).</p>
 <div class="ranking-list">{% for job_id, entry in results %}<article class="rank-card"><div class="rank-score"><strong>{{ entry.score }}</strong><span>/ 100</span></div><div class="rank-body"><div class="rank-title"><a href="/jobs/{{ job_id }}">{{ entry.job.title }}</a><span class="tag {% if entry.compatibility.value == 'INCOMPATIBLE' %}negative{% elif entry.compatibility.value == 'COMPATIBLE' %}positive{% endif %}">{{ entry.compatibility.value }}</span></div><p class="muted">{{ entry.job.company }} · {{ entry.job.location_text or 'Lieu non renseigné' }}</p><div class="progress"><div style="width: {{ entry.score }}%"></div></div><p class="small"><strong>Compétences reconnues :</strong> {{ entry.matched_skills|join(', ') or 'aucune' }}</p><details><summary>Pourquoi ce score ?</summary><ul>{% for reason in entry.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></details></div></article>{% else %}<div class="panel empty">Aucune offre ne correspond à ces critères. Essayez un seuil plus faible.</div>{% endfor %}</div>
 {% endblock %}

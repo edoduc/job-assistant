@@ -275,5 +275,5 @@ def test_migration_0005(tmp_path):
     assert "candidate_profile_versions" in names
     assert "cv_documents" in names
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
     engine.dispose()
