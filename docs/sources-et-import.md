@@ -1,0 +1,42 @@
+# Sources d’offres et import
+
+## Principes
+
+Une source configurée est collectée via son connecteur ; les offres sont normalisées, filtrées par intitulé cible puis éventuellement enregistrées en base. La compatibilité (expérience, contrat, télétravail, pays) est évaluée séparément. Les annonces explicitement ajoutées par l’utilisateur sont conservées même lorsqu’elles ne correspondent pas aux intitulés de recherche.
+
+## Connecteurs
+
+| Famille | Utilisation | Limites |
+| --- | --- | --- |
+| Greenhouse | API de publication d’offres d’une entreprise | Nécessite un identifiant de board valide |
+| Lever | Flux de postes Lever | Région et identifiant à configurer |
+| SmartRecruiters | API des offres, pagination et détails | Vérifier le code entreprise et le pays ; certaines annonces requièrent des détails complémentaires |
+| Talentsoft RSS | Flux publics de certaines entreprises, notamment Akkodis, Dassault Aviation et Naval Group | RSS **partiel** ; des annonces peuvent manquer |
+| Portails publics | Extraction de pages spécifiques (ex. Groupe SII, GE Vernova) | Couverture limitée, structure HTML changeante |
+| Safran | Tentative via portail public | Peut renvoyer HTTP 403 ; garder désactivé si l’accès est refusé |
+
+Le catalogue d’entreprises est un **inventaire**, pas une garantie que chaque entreprise dispose d’un connecteur fonctionnel. Utiliser les états et historiques de l’onglet **Collectes**, puis tester chaque source dans Docker avant d’activer l’automatisation.
+
+## Tester une source sans écriture
+
+```powershell
+docker compose run --rm app job-assistant collect --source alten --diagnostics --show-incompatible
+```
+
+L’absence de `--save` garantit qu’aucune annonce n’est enregistrée par cette commande. Les sources non exhaustives ne doivent pas être utilisées pour conclure automatiquement à la fermeture d’offres absentes du flux.
+
+## Import volontaire
+
+Dans l’onglet **Annonces**, fournir l’URL HTTPS d’une fiche. Le module d’import tente, selon l’URL, les API publiques reconnues (Greenhouse, Lever, SmartRecruiters), les données `JobPosting` / JSON-LD, puis les éléments HTML accessibles. Les requêtes sont soumises à des restrictions d’URL et de destinations réseau pour prévenir les accès aux ressources internes.
+
+Si la page exige JavaScript, refuse l’accès ou ne fournit pas de description exploitable, utiliser la **saisie assistée** : URL, titre, entreprise et description copiée depuis le navigateur. Une URL déjà importée est dédupliquée. Le texte et le lien d’origine restent disponibles pour la synthèse et le classement. L’outil n’exécute pas un navigateur complet et ne contourne pas les protections des sites.
+
+## Nettoyage des annonces hors cible déjà enregistrées
+
+Les anciennes offres peuvent précéder la règle de stockage ciblé. Une commande les recense sans suppression :
+
+```powershell
+docker compose run --rm app job-assistant jobs prune-off-target
+```
+
+Après sauvegarde et examen des données (suivis/notifications), `--apply` permet la suppression effective. Les offres importées volontairement sont protégées de ce nettoyage.

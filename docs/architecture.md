@@ -1,31 +1,51 @@
-# Architecture — LOT 1
+# Architecture technique
 
-## Objectif
+Job Assistant sépare le web, les collectes, les traitements LLM et la persistance. Les services Python utilisent le même package `job_assistant` et la même base PostgreSQL.
 
-Conserver l'exécution validée sous Windows + Docker Desktop + PostgreSQL du LOT 0, tout en stabilisant des contrats métier Pydantic et une interface de connecteur pour le LOT 2.
+```text
+Navigateur (127.0.0.1:8000)
+         │
+         ▼
+FastAPI / Jinja2 ─────────► PostgreSQL (offres, profil, tâches, alertes)
+         │                        ▲
+         ├── demande collecte ────┤◄── Scheduler (collectes et notifications)
+         └── demande analyse ─────┤◄── LLM worker ──► Ollama sur Windows
+                                  ▲
+                    Commandes CLI ─┘
 
-## Dépendances
+Documents CV : data/profile-documents/ (dossier persistant sur l’hôte)
+```
 
-- `domain` : schémas Pydantic ; aucune dépendance à SQLAlchemy ni au réseau.
-- `connectors` : contrat `JobConnector` et `RawJob`; un faux connecteur en mémoire, sans accès réseau.
-- `core` : lecture et validation des YAML via `domain`.
-- `persistence` : sonde SQLAlchemy pour PostgreSQL LOT 0 ; aucune table métier.
-- `cli` : orchestre `health`, `config check`, `db check` et `domain demo`.
+## Modules source
 
-## Flux de démonstration
+| Package / fichier | Responsabilité | Technologies |
+| --- | --- | --- |
+| `domain/` et `core/config.py` | Contrats métier, validation des paramètres | Pydantic, YAML |
+| `connectors/` | Clients des plateformes et flux | httpx, XML / HTML |
+| `ingestion/` | Normalisation, extraction, filtre métier, import d’URL, détection de doublons | Python, règles et expressions régulières |
+| `matching.py` | Score déterministe et explications | Python |
+| `persistence/` | ORM, événements, profils, alertes et tâches | SQLAlchemy, PostgreSQL |
+| `migrations/` | Évolution du schéma | Alembic |
+| `automation/scheduler.py` | Collectes programmées, file des demandes et protection de concurrence | Python, PostgreSQL |
+| `web/app.py`, `web/profile_routes.py` | API et pages locales | FastAPI, Jinja2, CSS/JavaScript |
+| `profile_cv.py` | Lecture et proposition de données de CV | pypdf, python-docx |
+| `semantic/ollama.py` | Prompts, validation des preuves et analyse hybride | httpx, Pydantic, Ollama |
+| `semantic/worker.py` | Traitement asynchrone des analyses | Python, PostgreSQL |
+| `cli.py` | Administration, collecte et consultation en terminal | argparse |
 
-`DemoConnector.fetch_jobs()` -> `RawJob` -> `normalize_demo_job()` -> `JobOffer` -> JSON affiché par la CLI. Cette démonstration est **fictive et locale**.
+## Parcours d’une annonce
 
-## Rétrocompatibilité
+1. Le connecteur récupère des données externes ; le normaliseur en déduit un objet métier.
+2. Le filtre d’intitulé décide si la collecte peut enregistrer l’offre. L’import volontaire contourne **uniquement ce filtre de stockage**.
+3. Le dépôt SQL gère les identifiants externes, changements de contenu, événements et historique.
+4. Le moteur de règles calcule la compatibilité et le score en tenant compte des recherches et du profil.
+5. Le worker Ollama (facultatif) produit un résultat sémantique validé par extraits littéraux ; le score reste borné par les règles objectives.
+6. Les notifications sont créées pour les offres nouvelles qui satisfont les critères d’alerte.
 
-Les commandes LOT 0 et le format `config/searches.yaml` sont conservés. Les compétences `skills: [Python, SQL]` sont converties automatiquement en objets `Skill`. Les nouvelles expériences, formations et projets sont typés ; leurs anciennes structures libres peuvent nécessiter un ajustement si elles avaient déjà été renseignées.
+## Persistance
 
-## Lots futurs
+Les migrations `0001` à `0006` définissent le schéma courant : offres, exécutions de collecte, événements, suivis, notifications, pilotage des collectes, versions du profil, documents CV et analyses LLM. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
 
-- LOT 2 : connecteurs ATS HTTP et normaliseurs réels.
-- LOT 3 : tables SQLAlchemy, Alembic et historisation/déduplication.
-- LOT 4 : matching déterministe et classement.
+## Contraintes de sécurité et de qualité
 
-## Sécurité et limites
-
-Le télétravail inconnu reste `UNKNOWN`, aucune annonce n'est déclarée hybride par défaut. La base de données n'expose aucun port. Les fichiers `.env` et `config/profile.yaml` sont privés. Aucune requête à LinkedIn ou Indeed, aucun envoi de candidature.
+L’interface est liée à la boucle locale et n’a pas d’authentification multi-utilisateur. Les formulaires utilisent une protection CSRF et les imports sont limités aux URL publiques autorisées par les vérifications du code. Les flux partiels ne sont pas une preuve de fermeture des offres. Les textes des offres et profils sont traités comme des données non fiables pour le LLM ; les compétences sans preuve sont classées à vérifier.

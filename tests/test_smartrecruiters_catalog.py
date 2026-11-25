@@ -42,7 +42,7 @@ def test_catalog_covers_all_requested_and_no_fabricated_identifiers():
 
 
 def test_config_example_not_enabled():
-    sources = load_sources(ROOT / "config/sources.lot62.example.yaml")
+    sources = load_sources(ROOT / "config/sources.smartrecruiters.example.yaml")
     assert len(sources.sources) == 1
     assert sources.sources[0].provider == "smartrecruiters"
     assert not sources.sources[0].enabled
