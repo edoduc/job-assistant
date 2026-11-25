@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -14,7 +15,7 @@ from job_assistant.domain.job import JobOffer
 from job_assistant.domain.search import SearchProfile
 from job_assistant.persistence.models import LlmJobAnalysis, StoredJob, now_utc
 
-PROMPT_VERSION = "lot8-v1"
+PROMPT_VERSION = "v2-dual-score-1"
 
 
 def digest(data: object) -> str:
@@ -63,7 +64,14 @@ def lookup(engine: Engine, job_id: int, key: str) -> AnalysisRequest | None:
 
 
 def enqueue(
-    engine: Engine, job_id: int, candidate: Candidate, search: SearchProfile, model: str
+    engine: Engine,
+    job_id: int,
+    candidate: Candidate,
+    search: SearchProfile,
+    model: str,
+    *,
+    force: bool = False,
+    settings: dict | None = None,
 ) -> AnalysisRequest:
     if not model.strip() or len(model) > 128:
         raise ValueError("Modèle Ollama invalide")
@@ -72,7 +80,7 @@ def enqueue(
         if job is None:
             raise LookupError("Annonce introuvable")
         offer = JobOffer.model_validate(job.payload)
-        key = cache_key(offer, candidate, search, model)
+        key = uuid.uuid4().hex if force else cache_key(offer, candidate, search, model)
     with Session(engine) as session:
         existing = session.scalar(
             select(LlmJobAnalysis).where(
@@ -89,6 +97,7 @@ def enqueue(
             offer_snapshot=offer.model_dump(mode="json"),
             profile_snapshot=candidate.model_dump(mode="json"),
             search_snapshot=search.model_dump(mode="json"),
+            result={"_settings": settings} if settings else None,
             created_at=now_utc(),
             updated_at=now_utc(),
         )
@@ -171,3 +180,28 @@ def recover(engine: Engine) -> int:
             row.status = "PENDING"
             row.updated_at = now_utc()
         return len(rows)
+
+
+def latest_for_job(
+    engine: Engine, job_id: int
+) -> tuple[AnalysisRequest | None, AnalysisRequest | None]:
+    """Afficher le dernier succès même si une tentative plus récente échoue."""
+    with Session(engine) as session:
+        success = session.scalar(
+            select(LlmJobAnalysis)
+            .where(LlmJobAnalysis.job_id == job_id, LlmJobAnalysis.status == "SUCCESS")
+            .order_by(LlmJobAnalysis.id.desc())
+            .limit(1)
+        )
+        activity = session.scalar(
+            select(LlmJobAnalysis)
+            .where(
+                LlmJobAnalysis.job_id == job_id,
+                LlmJobAnalysis.status.in_(["PENDING", "RUNNING", "FAILED"]),
+            )
+            .order_by(LlmJobAnalysis.id.desc())
+            .limit(1)
+        )
+        if success and activity and activity.id < success.id:
+            activity = None
+        return (_view(success) if success else None, _view(activity) if activity else None)

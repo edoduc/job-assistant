@@ -1,67 +1,97 @@
-"""Profil maître versionné, avec repli sur la configuration YAML historique."""
+"""Stockage exclusif du profil dans un YAML, sans table de versions."""
 
+import os
+import tempfile
 from pathlib import Path
+from threading import RLock
 
-from sqlalchemy import select
+import yaml
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
 
 from job_assistant.core.config import load_profile
 from job_assistant.domain.candidate import Candidate
-from job_assistant.persistence.models import CandidateProfileVersion, CvDocument, now_utc
+
+_LOCK = RLock()
 
 
-def current_profile(engine: Engine, fallback: Path) -> Candidate:
-    with Session(engine) as session:
-        version = session.scalar(
-            select(CandidateProfileVersion).order_by(CandidateProfileVersion.id.desc()).limit(1)
-        )
-        if version is not None:
-            return Candidate.model_validate(version.data)
-    return load_profile(fallback).candidate
+def profile_path() -> Path:
+    return Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
 
 
-def latest_profile(engine: Engine) -> CandidateProfileVersion | None:
-    with Session(engine) as session:
-        return session.scalar(
-            select(CandidateProfileVersion).order_by(CandidateProfileVersion.id.desc()).limit(1)
-        )
+def current_profile(engine: Engine | None = None, fallback: Path | None = None) -> Candidate:
+    """L'argument engine est conservé pour les autres composants, sans accès SQL."""
+    return load_profile(fallback or profile_path()).candidate
 
 
-def save_profile(engine: Engine, candidate: Candidate, *, reason: str = "Modification") -> int:
-    with Session(engine) as session, session.begin():
-        current = session.scalar(
-            select(CandidateProfileVersion).order_by(CandidateProfileVersion.id.desc()).limit(1)
-        )
-        data = candidate.model_dump(mode="json")
-        if current is not None and current.data == data:
-            return current.id
-        revision = CandidateProfileVersion(data=data, reason=reason[:160], created_at=now_utc())
-        session.add(revision)
-        session.flush()
-        return revision.id
+def candidate_data(candidate: Candidate) -> dict:
+    """Schéma YAML public minimal, sans champs historiques ou métadonnées techniques."""
+    return {
+        "presentation": candidate.presentation,
+        "experiences": [
+            {
+                k: getattr(item, k)
+                for k in (
+                    "job_title",
+                    "organization",
+                    "url",
+                    "start_date",
+                    "end_date",
+                    "description",
+                )
+            }
+            for item in candidate.experiences
+        ],
+        "education": [
+            {
+                k: getattr(item, k)
+                for k in (
+                    "qualification",
+                    "institution",
+                    "url",
+                    "field_of_study",
+                    "start_date",
+                    "end_date",
+                    "description",
+                )
+            }
+            for item in candidate.education
+        ],
+        "projects": [
+            {k: getattr(item, k) for k in ("name", "url", "description")}
+            for item in candidate.projects
+        ],
+        "languages": [item.model_dump() for item in candidate.languages],
+        "skills": [item.name for item in candidate.skills],
+        "qualities": candidate.qualities,
+        "urls": [item.model_dump() for item in candidate.urls],
+    }
 
 
-def list_versions(engine: Engine, limit: int = 30) -> list[CandidateProfileVersion]:
-    with Session(engine) as session:
-        return list(
-            session.scalars(
-                select(CandidateProfileVersion)
-                .order_by(CandidateProfileVersion.id.desc())
-                .limit(limit)
-            )
-        )
-
-
-def restore_version(engine: Engine, version_id: int) -> int | None:
-    with Session(engine) as session:
-        version = session.get(CandidateProfileVersion, version_id)
-        if version is None:
-            return None
-        candidate = Candidate.model_validate(version.data)
-    return save_profile(engine, candidate, reason=f"Restauration de la version {version_id}")
-
-
-def list_documents(engine: Engine) -> list[CvDocument]:
-    with Session(engine) as session:
-        return list(session.scalars(select(CvDocument).order_by(CvDocument.id.desc()).limit(30)))
+def save_profile(engine: Engine | None, candidate: Candidate, *, reason: str = "") -> None:
+    """Validation, écriture sur disque et remplacement atomique. N'écrit jamais en BDD."""
+    path = profile_path()
+    candidate = Candidate.model_validate(candidate.model_dump())
+    content = yaml.safe_dump(
+        {"candidate": candidate_data(candidate)}, allow_unicode=True, sort_keys=False, width=100
+    )
+    with _LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_name = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=path.parent,
+                prefix=".profile-",
+                suffix=".yaml.tmp",
+                delete=False,
+            ) as temp:
+                temp_name = temp.name
+                temp.write(content)
+                temp.flush()
+                os.fsync(temp.fileno())
+            load_profile(Path(temp_name))  # ne jamais remplacer par du YAML invalide
+            os.replace(temp_name, path)
+        finally:
+            if temp_name is not None:
+                Path(temp_name).unlink(missing_ok=True)

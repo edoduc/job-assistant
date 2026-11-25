@@ -62,3 +62,33 @@ La collecte automatique est désactivée par défaut dans l’interface ; le ser
 Python, Pydantic, FastAPI, Jinja2, SQLAlchemy, Alembic, PostgreSQL, httpx, Docker Compose, pytest et Ruff. `pypdf` / `python-docx` servent à la lecture des CV ; Ollama fournit l’analyse LLM locale facultative.
 
 **Limites connues :** certaines sources sont partielles ou bloquées par les sites ; l’import d’URL ne peut pas garantir l’extraction de pages protégées ou rendues uniquement en JavaScript ; le matching Ollama ne remplace pas la lecture humaine des annonces. L’application web est conçue pour un usage local et ne dispose pas d’authentification multi-utilisateur.
+
+## Profil professionnel
+
+Le profil s'édite dans l'onglet **Profil**. Toutes les modifications sont sauvegardées
+dans `config/profile.yaml`, sans stockage du profil dans PostgreSQL. Il comprend une
+présentation libre et des objectifs, des expériences, des formations, des projets, des
+langues, des compétences, des qualités et des liens professionnels. Chaque champ de
+texte dispose d'un compteur de caractères. Le pied de page du profil affiche le modèle
+Ollama, sa fenêtre de contexte configurée et le nombre de tokens du
+texte du profil. Sans Ollama, la mesure est marquée indisponible.
+
+Un CV PDF ou DOCX est analysé ponctuellement par Ollama. Les propositions sont
+modifiables et sélectionnables avant validation ; le fichier et son texte ne sont pas
+stockés. Les analyses d'annonces produisent séparément un score de compatibilité
+avec les compétences et un score d'adéquation aux aspirations, sans inventer de preuves.
+
+**Profil v1.1 :** si ton ancien profil PostgreSQL ne contenait que des
+essais, tu peux repartir d'un fichier `config/profile.yaml` vierge sans migration.
+Pour conserver un ancien profil, consulter [Configuration](docs/configuration.md).
+
+## Paramètres du modèle LLM
+
+L’onglet **Paramètres** permet de choisir un modèle LLM parmi trois modèles
+(`llama3.2:1b`, `qwen2.5:3b`, `mistral:7b`) et de définir des paramètres communs
+à l’analyse de CV, au matching d’annonces et à la génération future de documents.
+Les modèles non installés ne sont pas sélectionnables. Les réglages sont
+sauvegardés dans `config/llm.yaml`, puis relus à chaque opération.
+
+Une annonce peut être réanalysée librement, même avec les mêmes paramètres. Le
+dernier résultat réussi reste affiché durant une nouvelle tentative.

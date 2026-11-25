@@ -39,9 +39,38 @@ Types de fournisseurs implémentés : `greenhouse`, `lever`, `smartrecruiters`, 
 
 Des fichiers `config/sources.*.example.yaml` fournissent des configurations d’exemple. Copier individuellement les blocs voulus dans le fichier actif, plutôt que remplacer la liste des sources existantes. Une source désactivée (`enabled: false`) n’est pas collectée. Le statut de l’automatisation globale se règle dans l’interface et est stocké en base.
 
-## Profil initial — `config/profile.yaml`
+## Profil candidat — `config/profile.yaml`
 
-Le profil YAML est une solution de départ : il peut renseigner le titre, les compétences, les expériences, les projets, les formations et `years_experience`. Un exemple sans données personnelles se trouve dans `config/profile.example.yaml`. Le profil maître édité dans le web est versionné en PostgreSQL et prend priorité après son premier enregistrement.
+Le profil est configuré depuis **Profil** dans l'interface. Le fichier YAML est la **seule
+source de vérité** : chaque enregistrement ajoute, modifie ou supprime immédiatement une
+entrée du fichier. Les informations ne sont pas stockées dans PostgreSQL.
+
+Sections : présentation professionnelle et objectifs, expériences, formations,
+projets, langues (nom, niveau, description), compétences, qualités professionnelles,
+liens (intitulé et URL). Les dates sont au format `AAAA-MM` (mois/année), et peuvent
+rester vides lorsque le mois n'est pas connu. L'exemple est
+`config/profile.example.yaml`.
+
+Le service `web` monte `./config` en **lecture/écriture** pour enregistrer le profil.
+`app` et `scheduler` conservent un accès en lecture seule. Protéger `profile.yaml` et
+ne pas le committer : il contient des informations personnelles.
+
+### Import depuis la v1
+
+Dans la v1, le profil le plus récent pouvait être enregistré dans PostgreSQL. **Avant
+la première édition de la v1.1**, exporter explicitement cette version :
+
+```powershell
+docker compose run --rm app python -m job_assistant.persistence.export_legacy_profile --output /data/profile-from-db.yaml
+Copy-Item config/profile.yaml config/profile.v1.backup.yaml
+Copy-Item data/profile-from-db.yaml config/profile.yaml
+```
+
+**Examiner le YAML exporté avant les deux `Copy-Item`** : le fichier existant peut
+contenir des modifications personnelles plus récentes. L'export refuse d'écraser
+un fichier de destination existant. Pour refaire l'export, choisir un autre nom.
+La base conserve ses anciennes tables pour une éventuelle récupération, sans les
+utiliser pour les nouveaux profils.
 
 ## Variables d’environnement
 
@@ -51,9 +80,53 @@ Le profil YAML est une solution de départ : il peut renseigner le titre, les co
 | `DATABASE_URL` | URL SQLAlchemy vers PostgreSQL, injectée par Compose |
 | `SEARCH_CONFIG_PATH` | Chemin du YAML des recherches |
 | `SOURCES_CONFIG_PATH` | Chemin du YAML des sources |
-| `PROFILE_CONFIG_PATH` | Chemin du profil YAML de repli |
-| `CV_STORAGE_DIR` | Emplacement persistant des fichiers CV |
-| `OLLAMA_MODEL` | Modèle Ollama pour l’analyse locale, par défaut `qwen2.5:3b` |
-| `OLLAMA_BASE_URL` | Serveur Ollama, généralement `http://host.docker.internal:11434` dans Docker |
+| `PROFILE_CONFIG_PATH` | Fichier YAML actif du profil |
+| `LLM_CONFIG_PATH` | Fichier YAML des paramètres Ollama (`config/llm.yaml`) |
+| `OLLAMA_BASE_URL` | Serveur Ollama sur Windows, accessible au web et au worker Docker |
 
 Les paramètres exacts injectés à chaque service sont visibles dans `compose.yaml`. Ne pas committer `.env`, les CV ou le profil personnel.
+
+## Paramètres Ollama
+
+Le modèle et sa fenêtre de contexte sont définis par le fichier YAML, et non
+plus par les anciennes variables d’environnement. Dans l'interface **Paramètres**, deux profils indépendants
+sont configurables : **Analyse des annonces** et **CV et lettres de motivation**.
+Les réglages sont enregistrés dans `config/llm.yaml` (modèle, fenêtre de
+contexte, température, longueur de réponse, durée de conservation, délai et
+concurrence). Un exemple est fourni dans `config/llm.example.yaml`.
+
+Trois modèles sont proposés : `llama3.2:1b`, `qwen2.5:3b` et `mistral:7b`.
+Seuls les modèles déjà installés dans Ollama sont sélectionnables. Le catalogue
+`model_windows` du YAML définit les paliers de fenêtre proposés dans le
+curseur ; les limites sont également vérifiées côté serveur.
+
+Chaque clic sur **Analyser** crée une nouvelle analyse. La dernière analyse
+réussie reste visible pendant la nouvelle tentative et si celle-ci échoue.
+Les modifications de paramètres sont prises en compte pour les prochaines
+analyses, sans nécessiter de reconstruire les conteneurs (volume de
+configuration partagé avec le worker).
+
+Le nombre de tokens du profil est calculé sur le profil **déjà enregistré**,
+après ouverture/retour à la page Profil, et non pendant la saisie.
+
+La concurrence configurée pour l’analyse contrôle le nombre maximal de
+requêtes simultanées du worker d’annonces. L’import CV est lancé depuis
+l’interface web et n’est pas compris dans cette limite.
+
+
+### Modèle LLM unique
+
+L’onglet **Paramètres** définit un seul modèle LLM et un seul ensemble de réglages
+pour l'analyse de CV, l'analyse d'annonces et la génération future de CV ou lettres.
+Le fichier `config/llm.yaml` est créé ou mis à jour lors de l’enregistrement.
+Les fenêtres de contexte autorisées selon le modèle sont définies dans
+`model_windows` (voir `config/llm.example.yaml`).
+
+Un ancien `llm.yaml` avec les sections `analysis`, `cv_analysis`, `generation`
+ou `documents` est accepté. La configuration `analysis` est prioritaire lors de
+la conversion ; à défaut, l'application utilise `cv_analysis`, puis
+`generation`, puis `documents`. Le fichier n'est réécrit qu'à l'enregistrement.
+
+Le bas de la page Profil affiche discrètement le modèle LLM, la fenêtre configurée
+et le nombre de tokens du profil enregistré. Le comptage ne dépend pas des
+modifications non enregistrées.

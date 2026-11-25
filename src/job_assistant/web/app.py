@@ -4,6 +4,7 @@ import asyncio
 import os
 import secrets
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request
@@ -38,16 +39,10 @@ from job_assistant.persistence.collection_control import (
     set_automation,
 )
 from job_assistant.persistence.llm_analysis import (
-    cache_key as semantic_key,
-)
-from job_assistant.persistence.llm_analysis import (
     enqueue as enqueue_semantic,
 )
 from job_assistant.persistence.llm_analysis import (
-    lookup as lookup_semantic,
-)
-from job_assistant.persistence.llm_analysis import (
-    retry_failed as retry_semantic,
+    latest_for_job,
 )
 from job_assistant.persistence.models import (
     CollectionRun,
@@ -60,7 +55,9 @@ from job_assistant.persistence.notifications import mark_notification_read
 from job_assistant.persistence.profile_store import current_profile
 from job_assistant.persistence.repository import new_engine, save_manual_job
 from job_assistant.persistence.reviews import ReviewStatus, set_review
+from job_assistant.semantic.settings import load_settings
 from job_assistant.web.profile_routes import install_profile_routes
+from job_assistant.web.settings_routes import install_settings_routes
 
 _ASSETS = Path(__file__).resolve().parent
 _TEMPLATES = Jinja2Templates(directory=str(_ASSETS / "templates"))
@@ -167,10 +164,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.get("/jobs", response_class=HTMLResponse)
     def jobs(
         request: Request,
-        q: str = Query(default="", max_length=150),
-        status: str = Query(default="OPEN"),
-        review: str = Query(default=""),
-        page: int = Query(default=1, ge=1, le=100000),
+        q: Annotated[str, Query(max_length=150)] = "",
+        status: Annotated[str, Query()] = "OPEN",
+        review: Annotated[str, Query()] = "",
+        page: Annotated[int, Query(ge=1, le=100000)] = 1,
     ):
         if status not in {"OPEN", "POSSIBLY_CLOSED", "ALL"}:
             raise HTTPException(status_code=422, detail="Statut inconnu")
@@ -214,8 +211,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.post("/jobs/import")
     def import_job(
         request: Request,
-        csrf_token: str = Form(...),
-        url: str = Form(...),
+        csrf_token: Annotated[str, Form()],
+        url: Annotated[str, Form()],
     ):
         """Importer une fiche volontaire, même si son titre n'est pas ciblé."""
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
@@ -237,12 +234,12 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     @app.post("/jobs/import/paste")
     def import_pasted_job(
-        csrf_token: str = Form(...),
-        url: str = Form(...),
-        title: str = Form(...),
-        company: str = Form(...),
-        description: str = Form(...),
-        location: str = Form(default=""),
+        csrf_token: Annotated[str, Form()],
+        url: Annotated[str, Form()],
+        title: Annotated[str, Form()],
+        company: Annotated[str, Form()],
+        description: Annotated[str, Form()],
+        location: Annotated[str, Form()] = "",
     ):
         """Solution de secours explicite lorsque l'extraction HTTP échoue."""
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
@@ -288,10 +285,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             analysis = profile_analysis(
                 offer, rank_job(offer, profile_candidate, current), profile_candidate
             )
-            model_name = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
-            semantic = lookup_semantic(
-                engine, job_id, semantic_key(offer, profile_candidate, current, model_name)
-            )
+            semantic, semantic_activity = latest_for_job(engine, job_id)
             return render(
                 request,
                 "detail.html",
@@ -301,10 +295,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 offer=offer,
                 analysis=analysis,
                 semantic=semantic,
+                semantic_activity=semantic_activity,
             )
 
     @app.post("/jobs/{job_id}/analyze")
-    def request_semantic_analysis(job_id: int, csrf_token: str = Form(...)):
+    def request_semantic_analysis(job_id: int, csrf_token: Annotated[str, Form()]):
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
             raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         current, _ = selected_search(None)
@@ -312,44 +307,32 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
         try:
+            params = load_settings().llm
             enqueue_semantic(
                 engine,
                 job_id,
                 candidate,
                 current,
-                os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
+                params.model,
+                force=True,
+                settings=params.model_dump(),
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
 
     @app.post("/jobs/{job_id}/analyze/retry")
-    def retry_semantic_analysis(job_id: int, csrf_token: str = Form(...)):
-        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
-        current, _ = selected_search(None)
-        candidate = current_profile(
-            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
-        )
-        with Session(engine) as session:
-            record = session.get(StoredJob, job_id)
-            if record is None:
-                raise HTTPException(status_code=404, detail="Offre introuvable")
-            offer = JobOffer.model_validate(record.payload)
-        retry_semantic(
-            engine,
-            job_id,
-            semantic_key(offer, candidate, current, os.getenv("OLLAMA_MODEL", "qwen2.5:3b")),
-        )
-        return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
+    def retry_semantic_analysis(job_id: int, csrf_token: Annotated[str, Form()]):
+        # Une nouvelle analyse est toujours possible, même après un succès.
+        return request_semantic_analysis(job_id, csrf_token)
 
     @app.post("/jobs/{job_id}/review")
     def update_review(
         job_id: int,
         request: Request,
-        csrf_token: str = Form(...),
-        status: str = Form(...),
-        note: str = Form(default=""),
+        csrf_token: Annotated[str, Form()],
+        status: Annotated[str, Form()],
+        note: Annotated[str, Form()] = "",
     ):
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
             raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
@@ -399,10 +382,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.get("/ranking", response_class=HTMLResponse)
     def ranking(
         request: Request,
-        search: str = Query(default="", max_length=100),
-        min_score: int | None = Query(default=None, ge=0, le=100),
+        search: Annotated[str, Query(max_length=100)] = "",
+        min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
         include_incompatible: bool = False,
-        limit: int = Query(default=50, ge=1, le=200),
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
     ):
         current, available = selected_search(search or None)
         profile_candidate = current_profile(
@@ -418,16 +401,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 entry = rank_job(
                     JobOffer.model_validate(stored.payload), profile_candidate, current
                 )
-                semantic = lookup_semantic(
-                    engine,
-                    stored.id,
-                    semantic_key(
-                        entry.job,
-                        profile_candidate,
-                        current,
-                        os.getenv("OLLAMA_MODEL", "qwen2.5:3b"),
-                    ),
-                )
+                semantic, _activity = latest_for_job(engine, stored.id)
                 if semantic and semantic.status == "SUCCESS" and semantic.result:
                     from dataclasses import replace
 
@@ -456,7 +430,9 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
 
     @app.post("/ranking/analyze-batch")
-    def queue_semantic_batch(csrf_token: str = Form(...), search: str = Form(default="")):
+    def queue_semantic_batch(
+        csrf_token: Annotated[str, Form()], search: Annotated[str, Form()] = ""
+    ):
         """Préparer au plus dix analyses par clic, sans requête Ollama dans FastAPI."""
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
             raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
@@ -464,7 +440,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         candidate = current_profile(
             engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
-        model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+        settings = load_settings().llm
         with Session(engine) as session:
             records = session.scalars(
                 select(StoredJob)
@@ -481,7 +457,15 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             key=lambda pair: -pair[1].score,
         )
         for job_id, _entry in ranked[:10]:
-            enqueue_semantic(engine, job_id, candidate, current, model)
+            enqueue_semantic(
+                engine,
+                job_id,
+                candidate,
+                current,
+                settings.model,
+                force=True,
+                settings=settings.model_dump(),
+            )
         return RedirectResponse(url=f"/ranking?search={current.id}", status_code=303)
 
     @app.get("/notifications", response_class=HTMLResponse)
@@ -502,7 +486,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
 
     @app.post("/notifications/{notification_id}/read")
-    def read_notification(notification_id: int, csrf_token: str = Form(...)):
+    def read_notification(notification_id: int, csrf_token: Annotated[str, Form()]):
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
             raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         if not mark_notification_read(engine, notification_id):
@@ -514,7 +498,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
 
     @app.post("/runs/automation")
-    def toggle_automation(csrf_token: str = Form(...), enabled: str = Form(...)):
+    def toggle_automation(csrf_token: Annotated[str, Form()], enabled: Annotated[str, Form()]):
         verify_csrf(csrf_token)
         if enabled not in {"true", "false"}:
             raise HTTPException(status_code=422, detail="Valeur d'activation invalide")
@@ -522,7 +506,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         return RedirectResponse(url="/runs", status_code=303)
 
     @app.post("/runs/manual")
-    def queue_manual(csrf_token: str = Form(...)):
+    def queue_manual(csrf_token: Annotated[str, Form()]):
         verify_csrf(csrf_token)
         # Une tâche en attente ou en cours empêche la création d'un doublon.
         enqueue_manual(engine)
@@ -582,4 +566,5 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
 
     install_profile_routes(app, engine, render)
+    install_settings_routes(app, render)
     return app

@@ -1,0 +1,30 @@
+# Exemple de configuration des sources d'offres.
+# Copier ce fichier vers config/sources.yaml.
+# Adapter les identifiants et activer uniquement les sources vérifiées.
+
+sources:
+  # Greenhouse
+  - id: exemple_greenhouse
+    provider: greenhouse
+    organization: "Entreprise exemple Greenhouse"
+    board_identifier: TO_BE_CONFIGURED
+    enabled: false
+    poll_interval_minutes: 120
+
+  # Lever
+  - id: exemple_lever
+    provider: lever
+    organization: "Entreprise exemple Lever"
+    board_identifier: TO_BE_CONFIGURED
+    region: global
+    enabled: false
+    poll_interval_minutes: 120
+
+  # SmartRecruiters
+  - id: exemple_smartrecruiters
+    provider: smartrecruiters
+    organization: "Entreprise exemple SmartRecruiters"
+    board_identifier: TO_BE_CONFIGURED
+    country: FR
+    enabled: false
+    poll_interval_minutes: 120

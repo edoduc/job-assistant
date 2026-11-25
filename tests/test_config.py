@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_search_configuration_valid() -> None:
-    result = load_searches(ROOT / "config/searches.yaml")
+    result = load_searches(ROOT / "config/searches.example.yaml")
     search = result.searches[0]
     assert search.id
     assert search.target_roles

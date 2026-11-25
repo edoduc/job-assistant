@@ -1,9 +1,42 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">{{ document.filename }} · Proposition à valider avant intégration</p>{% endblock %}
 {% block content %}
-<div class="panel padded profile-section"><h2>Compétences détectées</h2><p class="muted">Coche uniquement les compétences que tu maîtrises réellement. Aucune expérience ni durée n'est inférée automatiquement.</p><form method="post" action="/profile/cv/{{ document.id }}/accept" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% for skill in document.proposed_data.skills %}<label class="profile-choice"><input type="checkbox" name="selected_skills" value="{{ skill }}"> {{ skill }}</label>{% else %}<p>Aucune compétence détectée automatiquement.</p>{% endfor %}<button>Valider les compétences sélectionnées</button></form></div>
-{% for key, label in [('experiences','Expériences'),('projects','Projets'),('education','Formation')] %}
-<div class="panel padded profile-section"><h2>{{ label }} — texte extrait</h2><p class="muted">Ce texte est conservé comme référence. Complète ensuite les fiches structurées dans le profil maître.</p><pre class="cv-excerpt">{{ document.proposed_data.sections[key] or 'Section non identifiée automatiquement' }}</pre></div>
-{% endfor %}
-<div class="panel padded profile-section"><h2>Extrait du CV</h2><pre class="cv-excerpt">{{ document.proposed_data.text_excerpt }}</pre><p><a href="/profile">Retour au profil</a></p></div>
+{% set field_labels = {
+  'experiences': {'job_title':'Intitulé du poste','organization':'Employeur','url':'Site web de l’employeur','start_date':'Date de début','end_date':'Date de fin','description':'Missions et réalisations'},
+  'education': {'qualification':'Diplôme ou certification','institution':'Établissement','url':'Site web de la formation','field_of_study':'Domaine de spécialisation','start_date':'Date de début','end_date':'Date de fin','description':'Enseignements et réalisations'},
+  'projects': {'name':'Nom du projet','url':'Lien du projet','description':'Description et réalisations'},
+  'languages': {'name':'Langue','level':'Niveau','description':'Informations complémentaires'},
+  'skills': {'name':'Compétence'},
+  'qualities': {'name':'Qualité'},
+  'urls': {'title':'Intitulé','url':'URL'}
+} %}
+<p><a href="/profile">← Retour au profil</a></p>
+<form method="post" action="/profile/cv/accept" class="profile-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for suggestion in suggestions %}
+  {% set index = loop.index0 %}
+  <div class="panel padded profile-section">
+    <label class="profile-choice">
+      <input type="checkbox" name="selected" value="{{ index }}" {% if not suggestion.invalid %}checked{% endif %}>
+      <strong>{{ {'experiences':'Expérience','education':'Formation','projects':'Projet','languages':'Langue','skills':'Compétence','qualities':'Qualité','urls':'Lien'}[suggestion.kind] }}</strong>
+    </label>
+    {% if suggestion.duplicate is not none %}<p class="muted">Entrée existante : les informations pourront compléter la fiche actuelle.</p>{% endif %}
+    {% if suggestion.invalid %}<p class="muted">Suggestion incomplète : renseigne les champs requis avant de confirmer.</p>{% endif %}
+    <p class="muted small">Extrait du CV : « {{ suggestion.evidence }} »</p>
+    <input type="hidden" name="kind_{{ index }}" value="{{ suggestion.kind }}">
+    <div class="profile-columns">
+    {% for field in kind_fields[suggestion.kind] %}
+      {% set value = suggestion.fields.get(field, '') %}
+      <label>{{ field_labels[suggestion.kind][field] }}
+      {% if field == 'description' %}<textarea name="{{ index }}_{{ field }}" rows="5" class="counted-text">{{ value }}</textarea>{% else %}<input name="{{ index }}_{{ field }}" value="{{ value }}" class="counted-text">{% endif %}
+      <small class="char-count">0 caractères</small>
+      </label>
+    {% endfor %}
+    </div>
+  </div>
+  {% else %}
+    <div class="panel padded">Aucune information exploitable n'a été reconnue dans ce document.</div>
+  {% endfor %}
+  {% if suggestions %}<button type="submit">Ajouter les informations sélectionnées</button>{% endif %}
+</form>
+<script src="{{ url_for('static',path='/profile.js') }}" defer></script>
 {% endblock %}

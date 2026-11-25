@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "1.0.1"
-description = "Assistant personnel de recherche d'emploi - enrichissement des annonces ATS et séniorité et expérience LOT 8"
+version = "1.1.0"
+description = "Assistant personnel de recherche d'emploi - veille, classement et analyse locale d’offres d’emploi"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [

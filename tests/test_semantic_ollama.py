@@ -165,7 +165,7 @@ def test_queue_claim_finish_and_dedupe(tmp_path):
 def test_ollama_payload_and_local_host(monkeypatch):
     async def fake_post(self, url, **kwargs):
         assert url == "http://host.docker.internal:11434/api/chat"
-        assert kwargs["json"]["options"]["temperature"] == 0
+        assert kwargs["json"]["options"]["temperature"] == 0.2
         schema = kwargs["json"]["format"]
         assert schema["properties"]["requirements"]["type"] == "array"
         return httpx.Response(
@@ -222,7 +222,7 @@ def test_truncated_json_retries_with_smaller_prompt(monkeypatch):
     )
     assert result["matched"] == ["Python"]
     assert len(requests) == 2
-    assert requests[1]["options"]["num_predict"] > requests[0]["options"]["num_predict"]
+    assert requests[1]["options"]["num_predict"] == requests[0]["options"]["num_predict"]
     assert "Réponse très courte" in requests[1]["messages"][1]["content"]
 
 
@@ -307,7 +307,7 @@ def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):
         )
     app = create_app(engine=engine)
     with TestClient(app) as client:
-        assert "Analyser avec Ollama" in client.get("/jobs/1").text
+        assert "Analyser avec le LLM" in client.get("/jobs/1").text
         assert client.post("/jobs/1/analyze", data={"csrf_token": "incorrect"}).status_code == 403
         queued = client.post(
             "/jobs/1/analyze", data={"csrf_token": app.state.csrf_token}, follow_redirects=False
@@ -332,7 +332,7 @@ def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):
         assert task is not None
         result = validated_result(response(), job, task[2], task[3])
         finish(engine, task[0], result=result)
-        assert "Score hybride" in client.get("/jobs/1").text
+        assert "Compatibilité compétences" in client.get("/jobs/1").text
         assert (
             "Annonces" in client.get("/ranking?min_score=0").text
             or client.get("/ranking?min_score=0").status_code == 200
@@ -383,7 +383,7 @@ def test_web_batch_queue(tmp_path, monkeypatch):
             assert session.scalar(select(func.count()).select_from(LlmJobAnalysis)) == 10
         client.post("/ranking/analyze-batch", data={"csrf_token": app.state.csrf_token})
         with Session(engine) as session:
-            assert session.scalar(select(func.count()).select_from(LlmJobAnalysis)) == 10
+            assert session.scalar(select(func.count()).select_from(LlmJobAnalysis)) == 20
     engine.dispose()
 
 

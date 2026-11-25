@@ -1,51 +1,163 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">Profil maître local et versionné · {{ 'Version #' ~ revision.id if revision else 'Import initial depuis le YAML' }}</p>{% endblock %}
 {% block content %}
-<div class="panel padded profile-section" id="general">
-  <h2>Informations générales</h2>
-  <p class="muted">Ces données seront utilisées pour le classement des offres et, ultérieurement, pour le matching LLM.</p>
-  <form method="post" action="/profile/details" class="profile-form">
+{% set sections = [
+  ('experiences', 'Expériences professionnelles', [('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations')]),
+  ('education','Formation',[('qualification','Diplôme ou certification'),('institution','Établissement'),('url','Site web de la formation'),('field_of_study','Domaine de spécialisation'),('start_date','Date de début'),('end_date','Date de fin'),('description','Enseignements et réalisations')]),
+  ('projects','Projets',[('name','Nom du projet'),('url','Lien du projet'),('description','Description et réalisations')]),
+  ('languages','Langues',[('name','Langue'),('level','Niveau'),('description','Informations complémentaires')]),
+  ('urls','Liens professionnels',[('title','Intitulé'),('url','URL')])
+] %}
+{% macro field(key, label, value='', required=false) %}
+  <label>{{ label }}
+    {% if key == 'description' %}
+      <textarea name="{{ key }}" rows="5" class="counted-text" {% if required %}required{% endif %}>{{ value or '' }}</textarea>
+    {% elif key in ('start_date','end_date') %}
+      <input name="{{ key }}" type="month" value="{{ value or '' }}">
+    {% else %}
+      <input name="{{ key }}" type="{{ 'url' if key == 'url' else 'text' }}" value="{{ value or '' }}" {% if required %}required{% endif %} class="counted-text">
+    {% endif %}
+    {% if key not in ('start_date','end_date') %}<small class="char-count" aria-live="off">0 caractères</small>{% endif %}
+  </label>
+{% endmacro %}
+<div class="profile-toolbar panel padded">
+  <form method="post" action="/profile/cv/upload" enctype="multipart/form-data" class="profile-import" id="cv-upload-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Intitulé / objectif professionnel<input name="headline" maxlength="300" value="{{ candidate.headline or '' }}"></label>
-    <label>Présentation détaillée<textarea name="summary" maxlength="12000" rows="5">{{ candidate.summary or '' }}</textarea></label>
-    <div class="profile-columns">
-      <label>Années d'expérience<input name="years_experience" type="number" min="0" max="80" step="0.1" value="{{ candidate.years_experience if candidate.years_experience is not none else '' }}"></label>
-      <label>Localisation<input name="location" value="{{ candidate.location or '' }}"></label>
-      <label>Portfolio / site web<input name="portfolio_url" value="{{ candidate.portfolio_url or '' }}"></label>
-      <label>Langues (séparées par des virgules)<input name="languages" value="{{ candidate.languages|join(', ') }}"></label>
+    <label>Importer un CV (PDF ou DOCX)<input type="file" name="cv" accept=".pdf,.docx" required></label>
+    <button type="submit">Analyser le CV</button>
+    <div class="cv-upload-progress" id="cv-upload-progress" role="status" aria-live="polite" hidden>
+      <span class="loader" aria-hidden="true"></span>
+      <span class="cv-progress-message">Analyse du CV en cours
+        <small>Modèle : <strong>{{ cv_model_name }}</strong></small>
+      </span>
     </div>
-    <label>Qualités et compétences transversales (virgules)<textarea name="qualities" rows="2">{{ candidate.qualities|join(', ') }}</textarea></label>
-    <button type="submit">Enregistrer les informations</button>
   </form>
 </div>
-<div class="panel padded profile-section" id="experiences">
-  <h2>Expériences professionnelles</h2>
-  <p class="muted">Détaille les missions, réalisations et preuves concrètes, sans inventer de résultats.</p>
-  {% for exp in candidate.experiences %}
-  <details class="profile-record"><summary>{{ exp.job_title }} — {{ exp.organization }}</summary>
-    <form method="post" action="/profile/experiences/save" class="profile-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}">
-      <div class="profile-columns"><label>Poste<input required name="job_title" value="{{ exp.job_title }}"></label><label>Organisation<input required name="organization" value="{{ exp.organization }}"></label><label>Début<input type="date" name="start_date" value="{{ exp.start_date or '' }}"></label><label>Fin<input type="date" name="end_date" value="{{ exp.end_date or '' }}"></label></div>
-      <label>Contexte / description<textarea name="description" rows="3">{{ exp.description or '' }}</textarea></label><label>Responsabilités (une par ligne)<textarea name="responsibilities" rows="3">{{ exp.responsibilities|join('\n') }}</textarea></label><label>Réalisations (une par ligne)<textarea name="achievements" rows="3">{{ exp.achievements|join('\n') }}</textarea></label><label>Technologies (virgules)<input name="technologies" value="{{ exp.technologies|join(', ') }}"></label>
-      <button type="submit">Mettre à jour</button>
-    </form><form method="post" action="/profile/experiences/delete" class="profile-delete"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><button type="submit" onclick="return confirm('Supprimer cette expérience ?')">Supprimer</button></form>
-  </details>{% endfor %}
-  <details class="profile-record"><summary>+ Ajouter une expérience</summary><form method="post" action="/profile/experiences/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="-1"><div class="profile-columns"><label>Poste<input required name="job_title"></label><label>Organisation<input required name="organization"></label><label>Début<input type="date" name="start_date"></label><label>Fin<input type="date" name="end_date"></label></div><label>Contexte<textarea name="description"></textarea></label><label>Responsabilités (une par ligne)<textarea name="responsibilities"></textarea></label><label>Réalisations (une par ligne)<textarea name="achievements"></textarea></label><label>Technologies (virgules)<input name="technologies"></label><button type="submit">Ajouter l'expérience</button></form></details>
+<details class="panel padded profile-section profile-collapsible" id="presentation">
+  <summary class="profile-category-title">Présentation professionnelle</summary>
+  <div class="profile-collapsible-content">
+    <div class="profile-section-heading profile-section-actions">
+      <button type="button" class="secondary profile-edit-toggle" data-edit-target="presentation-form" aria-expanded="false">Modifier</button>
+    </div>
+  <div class="profile-readonly" id="presentation-form-display">
+    {% if candidate.presentation %}{{ candidate.presentation }}{% else %}<span class="muted">Aucune présentation renseignée.</span>{% endif %}
+  </div>
+  <form action="/profile/presentation" method="post" class="profile-form" id="presentation-form" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Présentation et objectifs professionnels
+      <textarea name="presentation" class="counted-text" rows="9">{{ candidate.presentation }}</textarea>
+      <small class="char-count" aria-live="off">0 caractères</small>
+    </label>
+    <div class="profile-form-actions">
+      <button type="submit">Enregistrer</button>
+      <button type="button" class="secondary profile-cancel" data-edit-target="presentation-form">Annuler</button>
+    </div>
+  </form>
+  </div>
+</details>
+{% for kind, section_title, fields in sections %}
+<details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
+  <summary class="profile-category-title">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span></summary>
+  <div class="profile-collapsible-content">
+  {% for item in candidate[kind] %}
+    {% set form_id = kind ~ '-edit-' ~ loop.index0 %}
+    <details class="profile-record profile-record-collapsible">
+      <summary class="profile-record-title">
+        <span class="profile-record-main">{% if kind == 'experiences' %}{{ item.job_title }} — {{ item.organization }}{% elif kind == 'education' %}{{ item.qualification }} — {{ item.institution }}{% elif kind == 'urls' %}{{ item.title }}{% else %}{{ item.name }}{% endif %}</span>
+        {% if kind in ('experiences', 'education') %}
+          <span class="profile-record-meta">{{ item.start_date or '—' }}{% if item.end_date %} – {{ item.end_date }}{% else %} – En cours{% endif %}</span>
+        {% elif kind == 'languages' %}<span class="profile-record-meta">{{ item.level }}</span>{% endif %}
+      </summary>
+      <div class="profile-record-body">
+        <div class="profile-section-heading profile-section-actions">
+          <button type="button" class="secondary profile-edit-toggle" data-edit-target="{{ form_id }}" aria-expanded="false">Modifier</button>
+        </div>
+      <div class="profile-readonly" id="{{ form_id }}-display">
+        {% for key, label in fields %}
+          {% set value = item[key] %}
+          {% if value and not (
+            (kind == 'experiences' and key in ('job_title', 'organization', 'start_date', 'end_date'))
+            or (kind == 'education' and key in ('qualification', 'institution', 'start_date', 'end_date'))
+            or (kind == 'projects' and key == 'name')
+            or (kind == 'languages' and key in ('name', 'level'))
+            or (kind == 'urls' and key == 'title')
+          ) %}
+            <div class="profile-readonly-field">
+              <span class="muted">{{ label }} :</span>
+              {% if key == 'url' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% else %}<span>{{ value }}</span>{% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <form method="post" action="/profile/{{ kind }}/save" class="profile-form profile-editor" data-kind="{{ kind }}" id="{{ form_id }}" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="index" value="{{ loop.index0 }}">
+        <div class="profile-columns">
+        {% for key, label in fields %}
+          {{ field(key,label,item[key] if item[key] is not none else '', key in ('name','job_title','organization','institution','qualification','level','title') or (key == 'url' and kind == 'urls')) }}
+        {% endfor %}
+        </div>
+        <div class="profile-form-actions">
+          <button type="submit">Enregistrer</button>
+          <button type="button" class="secondary profile-cancel" data-edit-target="{{ form_id }}">Annuler</button>
+        </div>
+      </form>
+      <form action="/profile/{{ kind }}/delete" method="post" class="profile-delete">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="index" value="{{ loop.index0 }}">
+        <button type="submit" onclick="return confirm('Supprimer cette entrée ?')">Supprimer</button>
+      </form>
+      </div>
+    </details>
+  {% endfor %}
+  <details class="profile-record profile-add-record">
+    <summary>+ Ajouter{% if kind == 'experiences' %} une expérience{% elif kind == 'education' %} une formation{% elif kind == 'projects' %} un projet{% elif kind == 'languages' %} une langue{% else %} un lien{% endif %}</summary>
+    <form method="post" action="/profile/{{ kind }}/save" class="profile-form profile-editor" data-kind="{{ kind }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="index" value="-1">
+      <div class="profile-columns">
+        {% for key,label in fields %}{{ field(key,label,'', key in ('name','job_title','organization','institution','qualification','level','title') or (kind == 'urls' and key == 'url')) }}{% endfor %}
+      </div>
+      <div class="profile-form-actions">
+        <button type="submit">Ajouter</button>
+        <button type="button" class="secondary profile-cancel-add">Annuler</button>
+      </div>
+    </form>
+  </details>
+  </div>
+</details>
+{% endfor %}
+{% for kind, title in [('skills','Compétences'),('qualities','Qualités professionnelles')] %}
+<details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
+  <summary class="profile-category-title">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span></summary>
+  <div class="profile-collapsible-content">
+    <div class="profile-section-heading profile-section-actions">
+      <button type="button" class="secondary profile-edit-toggle" data-edit-target="{{ kind }}-form" aria-expanded="false">Modifier</button>
+    </div>
+  <div class="profile-readonly profile-readonly-list" id="{{ kind }}-form-display">
+    {% if candidate[kind] %}
+      {% for item in candidate[kind] %}{{ item.name if kind == 'skills' else item }}{% if not loop.last %}, {% endif %}{% endfor %}
+    {% else %}<span class="muted">Aucune information renseignée.</span>{% endif %}
+  </div>
+  <form method="post" action="/profile/{{ kind }}/bulk" class="profile-form" id="{{ kind }}-form" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>{{ title }} (séparées par des virgules)
+      <textarea name="entries" class="counted-text" rows="4">{% for item in candidate[kind] %}{{ item.name if kind == 'skills' else item }}{% if not loop.last %}, {% endif %}{% endfor %}</textarea>
+      <small class="char-count" aria-live="off">0 caractères</small>
+    </label>
+    <div class="profile-form-actions">
+      <button type="submit">Enregistrer</button>
+      <button type="button" class="secondary profile-cancel" data-edit-target="{{ kind }}-form">Annuler</button>
+    </div>
+  </form>
+  </div>
+</details>
+{% endfor %}
+<div class="profile-token-summary" aria-label="Informations LLM du profil">
+  <div class="profile-token-use">
+    <span>Modèle LLM : <span id="profile-llm-model">—</span></span>
+    <span>Fenêtre max de contexte : <span id="profile-llm-context">—</span> tokens</span>
+    <span>Tokens du profil : <span id="profile-llm-tokens">Calcul…</span></span>
+  </div>
 </div>
-<div class="panel padded profile-section" id="projects"><h2>Projets</h2>
-  {% for item in candidate.projects %}<details class="profile-record"><summary>{{ item.name }}</summary><form method="post" action="/profile/projects/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><label>Nom<input name="name" required value="{{ item.name }}"></label><label>Ton rôle<input name="role" value="{{ item.role or '' }}"></label><label>Objectif et architecture<textarea name="description">{{ item.description or '' }}</textarea></label><label>Défis et solutions<textarea name="challenges">{{ item.challenges or '' }}</textarea></label><label>Résultats (une ligne par résultat)<textarea name="achievements">{{ item.achievements|join('\n') }}</textarea></label><label>Technologies (virgules)<input name="technologies" value="{{ item.technologies|join(', ') }}"></label><label>URL<input name="url" value="{{ item.url or '' }}"></label><button>Mettre à jour</button></form><form method="post" action="/profile/projects/delete" class="profile-delete"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><button onclick="return confirm('Supprimer ?')">Supprimer</button></form></details>{% endfor %}
-  <details class="profile-record"><summary>+ Ajouter un projet</summary><form method="post" action="/profile/projects/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="-1"><label>Nom<input name="name" required></label><label>Ton rôle<input name="role"></label><label>Description<textarea name="description"></textarea></label><label>Défis<textarea name="challenges"></textarea></label><label>Résultats (une par ligne)<textarea name="achievements"></textarea></label><label>Technologies<input name="technologies"></label><label>URL<input name="url"></label><button>Ajouter le projet</button></form></details>
-</div>
-<div class="panel padded profile-section" id="skills"><h2>Compétences techniques</h2>
-  {% for skill in candidate.skills %}<details class="profile-record"><summary>{{ skill.name }}{% if skill.category %} · {{ skill.category }}{% endif %}</summary><form method="post" action="/profile/skills/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><div class="profile-columns"><label>Nom<input required name="name" value="{{ skill.name }}"></label><label>Catégorie<input name="category" value="{{ skill.category or '' }}"></label><label>Niveau<select name="level"><option value="">Non précisé</option>{% for val in ['BEGINNER','INTERMEDIATE','ADVANCED','EXPERT'] %}<option value="{{ val }}" {% if skill.level and skill.level.value == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label><label>Années de pratique<input name="years_practice" type="number" min="0" max="80" step="0.1" value="{{ skill.years_practice if skill.years_practice is not none else '' }}"></label></div><label>Preuve / contexte<textarea name="evidence">{{ skill.evidence or '' }}</textarea></label><button>Mettre à jour</button></form><form method="post" action="/profile/skills/delete" class="profile-delete"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><button onclick="return confirm('Supprimer ?')">Supprimer</button></form></details>{% endfor %}
-  <details class="profile-record"><summary>+ Ajouter une compétence</summary><form method="post" action="/profile/skills/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="-1"><label>Nom<input name="name" required></label><label>Catégorie<input name="category"></label><label>Niveau<select name="level"><option value="">Non précisé</option>{% for val in ['BEGINNER','INTERMEDIATE','ADVANCED','EXPERT'] %}<option>{{ val }}</option>{% endfor %}</select></label><label>Années<input name="years_practice" type="number" step="0.1" min="0"></label><label>Preuve<textarea name="evidence"></textarea></label><button>Ajouter la compétence</button></form></details>
-</div>
-<div class="panel padded profile-section" id="education"><h2>Formations et diplômes</h2>
-  {% for item in candidate.education %}<details class="profile-record"><summary>{{ item.qualification }} — {{ item.institution }}</summary><form method="post" action="/profile/education/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><label>Établissement<input required name="institution" value="{{ item.institution }}"></label><label>Diplôme<input required name="qualification" value="{{ item.qualification }}"></label><label>Spécialisation<input name="field_of_study" value="{{ item.field_of_study or '' }}"></label><div class="profile-columns"><label>Début<input type="date" name="start_date" value="{{ item.start_date or '' }}"></label><label>Fin<input type="date" name="end_date" value="{{ item.end_date or '' }}"></label></div><label>Précisions<textarea name="description">{{ item.description or '' }}</textarea></label><button>Mettre à jour</button></form><form method="post" action="/profile/education/delete" class="profile-delete"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="{{ loop.index0 }}"><button onclick="return confirm('Supprimer ?')">Supprimer</button></form></details>{% endfor %}
-  <details class="profile-record"><summary>+ Ajouter une formation</summary><form method="post" action="/profile/education/save" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="index" value="-1"><label>Établissement<input name="institution" required></label><label>Diplôme<input name="qualification" required></label><label>Spécialisation<input name="field_of_study"></label><div class="profile-columns"><label>Début<input type="date" name="start_date"></label><label>Fin<input type="date" name="end_date"></label></div><label>Précisions<textarea name="description"></textarea></label><button>Ajouter la formation</button></form></details>
-</div>
-<div class="panel padded profile-section" id="cv"><h2>CV et documents</h2><p class="muted">Import local PDF/DOCX (6 Mo, 30 pages PDF maximum). Le fichier et le texte restent privés. Aucune donnée n'est fusionnée sans validation.</p><form method="post" action="/profile/cv/upload" enctype="multipart/form-data" class="profile-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Choisir un CV<input type="file" name="cv" accept=".pdf,.docx" required></label><button>Extraire les informations</button></form>
-  {% if documents %}<h3>CV importés</h3><ul>{% for document in documents %}<li><a href="/profile/cv/{{ document.id }}">{{ document.filename }}</a> · {{ document.created_at.strftime('%d/%m/%Y') }} · {{ 'Validé' if document.accepted_at else 'En attente' }}</li>{% endfor %}</ul>{% endif %}
-</div>
-<div class="panel padded profile-section" id="versions"><h2>Historique du profil</h2><p class="muted">Chaque modification crée un instantané. Restaurer une version crée un nouvel instantané sans effacer l'historique.</p>{% for item in versions %}<form method="post" action="/profile/versions/{{ item.id }}/restore" class="profile-version"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><span>Version #{{ item.id }} · {{ item.created_at.strftime('%d/%m/%Y %H:%M') }} · {{ item.reason }}</span><button type="submit" onclick="return confirm('Restaurer cette version du profil ?')">Restaurer</button></form>{% else %}<p class="muted">Aucune version enregistrée. Le profil actuel provient du fichier YAML.</p>{% endfor %}</div>
+<script src="{{ url_for('static',path='/profile.js') }}" defer></script>
 {% endblock %}
