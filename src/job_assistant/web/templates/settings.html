@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not ollama_connected %}
+  <p class="panel padded" role="status">Le serveur LLM local n'est pas accessible. Démarre Ollama pour sélectionner et enregistrer un modèle.</p>
+{% endif %}
+{% set entry = settings.llm %}
+<section class="panel padded settings-section" id="llm">
+  <h2>Modèle LLM</h2>
+  <form method="post" action="/settings" class="settings-form" data-contexts='{{ model_contexts | tojson | forceescape }}'>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Modèle LLM
+      <select name="model" required>
+      {% for model, label in model_labels.items() %}
+        <option value="{{ model }}" {% if model == entry.model %}selected{% endif %} {% if model not in installed %}disabled{% endif %}>{{ label }}{% if model not in installed %} — non installé{% endif %}</option>
+      {% endfor %}
+      </select>
+    </label>
+    <p class="muted small">Pour installer un modèle absent : <code>ollama pull llama3.2:1b</code>, <code>ollama pull qwen2.5:3b</code> ou <code>ollama pull mistral:7b</code>. Actualise ensuite la page.</p>
+    <label>Fenêtre de contexte : <output class="context-value">{{ '{:,}'.format(entry.num_ctx).replace(',', ' ') }}</output> tokens
+      <input class="context-slider" type="range" name="num_ctx" min="0" max="4" step="1" value="0">
+      <small class="muted context-range"></small>
+    </label>
+    <label>Température : <output class="temperature-value">{{ entry.temperature }}</output>
+      <input class="temperature-slider" type="range" name="temperature" min="0" max="1" step="0.05" value="{{ entry.temperature }}">
+    </label>
+    <label>Réponse maximale (tokens)
+      <select name="num_predict">
+      {% for count in [512, 1024, 2048, 3072, 4096, 8192] %}
+        <option value="{{ count }}" {% if entry.num_predict == count %}selected{% endif %}>{{ count }}</option>
+      {% endfor %}
+      </select>
+    </label>
+    <label>Conserver le modèle en mémoire
+      <select name="keep_alive">
+        {% for val,label in [('0','Décharger immédiatement'),('5m','5 minutes'),('15m','15 minutes'),('30m','30 minutes')] %}
+          <option value="{{ val }}" {% if entry.keep_alive == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Délai maximal (secondes)
+      <input type="number" name="timeout_seconds" min="30" max="1200" value="{{ entry.timeout_seconds }}" required>
+    </label>
+    <label>Générations simultanées
+      <select name="parallel"><option value="1" {% if entry.parallel == 1 %}selected{% endif %}>1</option><option value="2" {% if entry.parallel == 2 %}selected{% endif %}>2</option></select>
+    </label>
+    <button type="submit" {% if not ollama_connected or not installed %}disabled{% endif %}>Enregistrer les paramètres</button>
+  </form>
+</section>
+<script src="{{ url_for('static', path='/settings.js') }}" defer></script>
+{% endblock %}

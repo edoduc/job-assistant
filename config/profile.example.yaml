@@ -1,10 +1,9 @@
-# Exemple sans donnée personnelle, compatible LOT 0 et LOT 1.
 candidate:
-  headline: null
-  summary: null
-  years_experience: null
+  presentation: ""
+  experiences: []
+  education: []
+  projects: []
   languages: []
-  experiences: []       # [{job_title, organization, start_date, end_date, achievements, technologies}]
-  education: []         # [{institution, qualification, field_of_study, start_date, end_date}]
-  projects: []          # [{name, description, technologies, url}]
-  skills: []            # Accepte [Python, SQL] OU [{name: Python, category: Langages}]
+  skills: []
+  qualities: []
+  urls: []

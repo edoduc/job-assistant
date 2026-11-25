@@ -1,0 +1,49 @@
+# Exemple de configuration des recherches d'emploi.
+# Copier ce fichier vers config/searches.yaml, puis adapter les critères.
+
+searches:
+  - id: ai_data_france
+    name: "Emplois IA et Data - France"
+    enabled: true
+
+    # Métiers recherchés
+    target_roles:
+      - "AI Engineer"
+      - "Machine Learning Engineer"
+      - "Data Scientist"
+      - "Data Engineer"
+
+    # Autres intitulés pertinents
+    title_aliases:
+      - "Computer Vision Engineer"
+      - "MLOps Engineer"
+      - "Ingénieur intelligence artificielle"
+
+    # Codes pays ISO à deux lettres
+    country_codes:
+      - FR
+
+    # Modalités de travail acceptées
+    remote_policies:
+      - REMOTE
+      - HYBRID
+      - ONSITE
+
+    include_unknown_remote: true
+
+    # Types de contrat acceptés
+    contract_types:
+      - CDI
+      - CDD
+      - FREELANCE
+      - INTERNSHIP
+
+    # Niveaux d'expérience acceptés
+    seniority_levels:
+      - JUNIOR
+      - MID
+
+    include_unknown_seniority: true
+
+    # Score minimal pour les alertes
+    minimum_score: 60

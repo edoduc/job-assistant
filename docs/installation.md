@@ -4,7 +4,7 @@
 
 - Windows avec PowerShell et Docker Desktop (moteur Linux + Docker Compose), ou environnement équivalent adapté.
 - Git et `uv` ; Python 3.12 ou 3.13 pour les commandes et tests locaux.
-- Espace disque pour PostgreSQL, les documents importés et les images Docker.
+- Espace disque pour PostgreSQL et les images Docker.
 - Facultatif : [Ollama](https://ollama.com/) installé **sur l’ordinateur hôte** avec le modèle `qwen2.5:3b`.
 
 ## Préparer le projet
@@ -13,9 +13,12 @@
 cd D:\Documents\Travail\job-assistant
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 uv sync --extra dev
+if (-not (Test-Path config/profile.yaml)) {
+    Copy-Item config/profile.example.yaml config/profile.yaml
+}
 ```
 
-Définir une valeur personnelle pour `POSTGRES_PASSWORD` dans `.env`. Ne pas committer ce fichier. Les exemples de configuration sont conservés dans `config/` ; personnaliser `config/searches.yaml` et `config/sources.yaml` selon les métiers et entreprises recherchés. Le fichier `config/profile.yaml` peut servir de profil initial avant le premier enregistrement dans l’interface (voir [Configuration](configuration.md)).
+Définir une valeur personnelle pour `POSTGRES_PASSWORD` dans `.env`. Ne pas committer ce fichier. Les exemples de configuration sont conservés dans `config/` ; personnaliser `config/searches.yaml` et `config/sources.yaml` selon les métiers et entreprises recherchés. Le fichier `config/profile.yaml` est désormais la source unique du profil, éditable depuis l’interface. **Pour récupérer un profil PostgreSQL historique**, suivre la procédure d’export de l’ancien profil décrite dans [Configuration](configuration.md).
 
 ## Initialiser la base et démarrer l’application
 
@@ -46,7 +49,7 @@ Une fois le serveur Ollama disponible localement :
 docker compose --profile llm up -d llm-worker
 ```
 
-Le worker communique avec `http://host.docker.internal:11434`. Le modèle par défaut est défini par `OLLAMA_MODEL` dans `.env`. Le classement classique fonctionne sans ce service ; ne pas ouvrir l’API Ollama sur Internet.
+Le worker communique avec `http://host.docker.internal:11434`. Le modèle par défaut est défini dans `config/llm.yaml` (créé via Paramètres). Le classement classique fonctionne sans ce service, mais l’import CV par LLM et le compteur précis de tokens nécessitent Ollama ; ne pas ouvrir l’API Ollama sur Internet.
 
 ## Vérifier l’installation
 
@@ -66,3 +69,19 @@ docker compose --profile automation --profile llm up -d db web scheduler llm-wor
 ```
 
 Pour une installation sans Ollama, omettre le profil `llm` et le service `llm-worker`. L’arrêt sans `-v` conserve le volume de données PostgreSQL et le dossier Windows `data/`.
+
+### Configuration Ollama dans l'interface
+
+Après l'installation, ouvrir **Paramètres**. Le serveur Ollama local doit être
+accessible depuis le conteneur web. Installer les modèles souhaités sur l'hôte :
+
+```powershell
+ollama pull qwen2.5:3b
+ollama pull llama3.2:1b
+ollama pull mistral:7b
+```
+
+Le fichier `config/llm.yaml` est créé au premier enregistrement. Le service
+`llm-worker` doit être recréé une fois lors de l'installation de cette mise à
+jour pour monter le dossier de configuration ; les modifications ultérieures
+sont lues pour chaque nouvelle analyse.

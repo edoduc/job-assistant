@@ -18,6 +18,7 @@
         <a href="/ranking" {% if request.url.path == '/ranking' %}aria-current="page"{% endif %}>Classement</a>
         <a href="/notifications" {% if request.url.path == "/notifications" %}aria-current="page"{% endif %}>Notifications</a>
         <a href="/runs" {% if request.url.path == '/runs' %}aria-current="page"{% endif %}>Collectes</a>
+        <a href="/settings" {% if request.url.path.startswith("/settings") %}aria-current="page"{% endif %}>Paramètres</a>
       </nav>
     </div>
   </header>
@@ -25,6 +26,6 @@
     <div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>
     {% block content %}{% endblock %}
   </main>
-  <footer class="container footer">Job Assistant v1.0.1 · Application locale · Aucune candidature envoyée automatiquement</footer>
+  <footer class="container footer">Job Assistant v1.1.0 (développement) · Application locale · Aucune candidature envoyée automatiquement</footer>
 </body>
 </html>

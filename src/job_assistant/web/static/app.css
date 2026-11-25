@@ -24,3 +24,90 @@ button:disabled{cursor:not-allowed;opacity:.5}
 @media(max-width:650px){.manual-paste .import-job-form{grid-template-columns:1fr}}
 /* LOT 7 : édition locale du profil maître */
 .profile-section{margin-bottom:20px}.profile-form{display:flex;flex-direction:column;gap:14px;margin:14px 0}.profile-form button{align-self:flex-start}.profile-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.profile-record{padding:14px 0;border-bottom:1px solid #e7ebf3}.profile-record summary{cursor:pointer;color:#234c96;font-weight:700}.profile-record[open] summary{margin-bottom:14px}.profile-delete button{background:#fff;color:#9b3535;border:1px solid #efc4c4}.profile-delete button:hover{background:#fff0f0;color:#9b3535}.profile-version{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #edf0f5}.profile-version button{flex-shrink:0}.cv-excerpt{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace;background:#f8fafd;padding:14px;border-radius:8px;max-height:350px;overflow:auto}.profile-choice{display:flex;flex-direction:row;align-items:center;gap:9px}.profile-choice input{width:auto}@media(max-width:700px){.profile-columns{grid-template-columns:1fr}.profile-version{flex-direction:column;align-items:flex-start}}
+
+/* Éditeur de profil v2 */
+.profile-toolbar {margin-bottom: 1.3rem;}
+.profile-import {display:flex;align-items:end;gap:1rem;flex-wrap:wrap;}
+.profile-import label {flex:1;min-width:220px;}
+.profile-import input {margin-top:.4rem;}
+.char-count {display:block;font-size:.72rem;line-height:1.35;text-align:right;color:#6b7280;margin-top:.3rem;font-weight:normal;}
+.profile-record {margin-block:.55rem;border:1px solid #e3e7ef;border-radius:.5rem;padding:.75rem 1rem;}
+.profile-record summary {cursor:pointer;font-weight:600;}
+.profile-record[open] summary {margin-bottom:1rem;}
+.profile-tokens p {margin:.55rem 0;}
+
+/* Paramètres Ollama : formulaire compact et lisible. */
+.settings-section { margin-bottom: 1.25rem; }
+.settings-form { display: grid; gap: 1rem; max-width: 650px; }
+.settings-form label { display: grid; gap: .35rem; }
+.settings-form input[type="range"] { width: 100%; cursor: pointer; }
+.settings-form select, .settings-form input[type="number"] { max-width: 100%; }
+.settings-form .context-range { line-height: 1.5; }
+
+/* Feedback pendant l'analyse ponctuelle du CV. */
+.cv-upload-progress{display:flex;align-items:center;gap:.65rem;color:#3157a0;font-size:.82rem;font-weight:600}
+.cv-upload-progress[hidden]{display:none}
+.cv-upload-progress .loader{flex:0 0 22px}
+
+/* Profil : informations LLM discrètes, en bas de page. */
+.profile-token-summary{display:grid;grid-template-columns:1fr;gap:.3rem;
+  padding:1.1rem .25rem .35rem;color:#7b8494;font-size:.72rem;line-height:1.65}
+.profile-token-use{display:flex;flex-direction:column;gap:.05rem;min-width:0}
+.profile-token-title{font-weight:600;color:#727c8c;margin-bottom:.25rem}
+@media(max-width:650px){.profile-token-summary{grid-template-columns:1fr;gap:.85rem}}
+/* Formulaire CV : indicateur multiligne et modèle réellement configuré. */
+.cv-upload-progress .cv-progress-message{display:flex;flex-direction:column;gap:.15rem;line-height:1.35}
+.cv-upload-progress .cv-progress-message small{font-size:.75rem;font-weight:400;color:#66758b}
+/* Paramètres : trois sous-onglets, un seul formulaire visible à la fois. */
+.settings-tabs{display:flex;flex-wrap:wrap;gap:.4rem;border-bottom:1px solid #e3e7ef;margin:1rem 0 1.25rem}
+.settings-tabs a{text-decoration:none;padding:.75rem 1rem;color:#53617a;font-size:.88rem;
+  border-bottom:3px solid transparent}
+.settings-tabs a:hover{color:#234c96}
+.settings-tabs a.is-active{border-bottom-color:#3157a0;color:#234c96;font-weight:700}
+.settings-section[hidden]{display:none}
+/* Édition du profil : lecture seule par défaut, modification explicite. */
+.profile-section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.profile-section-heading h2{margin:.25rem 0}
+.profile-section-heading button{flex-shrink:0}
+.profile-readonly{white-space:pre-wrap;overflow-wrap:anywhere;margin:.75rem 0 1rem;color:#35445b;font-size:.88rem}
+.profile-readonly-field{display:flex;gap:.5rem;flex-wrap:wrap;padding:.22rem 0}
+.profile-readonly-field span:last-child{white-space:pre-wrap;overflow-wrap:anywhere}
+.profile-form[hidden],.profile-readonly[hidden]{display:none!important}
+.profile-form-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.profile-form-actions button{align-self:auto}
+.profile-delete{margin-top:.6rem}
+.profile-record strong{font-size:.92rem}
+.profile-edit-toggle[hidden]{display:none!important}
+
+.profile-readonly-list{white-space:normal}
+
+/* Profil : sections et fiches compactes, fermées par défaut. */
+.profile-section.profile-collapsible{padding:.55rem .9rem;margin-bottom:.5rem}
+.profile-category-title{display:list-item;cursor:pointer;font-size:1rem;font-weight:700;line-height:1.4;list-style-position:inside}
+.profile-category-title::marker{color:#78869b;font-size:.8rem}
+.profile-item-count{font-size:.7rem;font-weight:600;color:#64758b;background:#f0f3fa;border-radius:1rem;padding:.05rem .45rem}
+.profile-collapsible-content{margin-top:.4rem}
+.profile-record.profile-record-collapsible,.profile-record.profile-add-record{margin:.25rem 0;padding:.35rem .7rem;border:1px solid #e3e7ef;border-radius:.4rem}
+.profile-record-title{display:list-item;cursor:pointer;line-height:1.4;font-size:.84rem;color:#263750}
+.profile-record-title::marker{color:#8593a8}
+.profile-record-main{font-weight:650}
+.profile-record-meta{font-size:.73rem;color:#728097;margin-left:.6rem;font-weight:400}
+.profile-record.profile-record-collapsible[open]>.profile-record-title{margin-bottom:.25rem}
+.profile-record-body{padding:.25rem .2rem .1rem .85rem}
+/* L’indentation Jinja ne doit pas devenir des lignes vides dans les fiches. */
+.profile-record-body .profile-readonly{white-space:normal}
+.profile-record-body .profile-readonly-field span:last-child{white-space:pre-wrap}
+.profile-section-actions{justify-content:flex-end;gap:.35rem}
+.profile-section-actions button{padding:.3rem .65rem;font-size:.72rem}
+.profile-collapsible .profile-readonly{margin:.2rem 0 .35rem;font-size:.82rem;line-height:1.4}
+.profile-collapsible .profile-readonly-field{padding:.07rem 0;gap:.35rem}
+.profile-collapsible .profile-form{gap:.5rem;margin:.45rem 0}
+.profile-collapsible .profile-columns{gap:.55rem .8rem}
+.profile-collapsible .profile-columns label{gap:.2rem}
+.profile-collapsible input,.profile-collapsible textarea{padding:.4rem .6rem}
+.profile-collapsible .char-count{margin-top:.05rem}
+.profile-collapsible .profile-delete{margin-top:.35rem}
+.profile-collapsible .profile-delete button{font-size:.72rem;padding:.25rem .55rem}
+.profile-collapsible .profile-add-record summary{margin-bottom:0}
+.profile-collapsible .profile-add-record[open] summary{margin-bottom:.4rem}
+@media(max-width:540px){.profile-record-meta{display:block;margin-left:1.15rem}}

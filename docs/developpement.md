@@ -38,7 +38,7 @@ Les fichiers sont nommés selon **le module ou le comportement vérifié**, jama
 Exemples :
 
 - `test_semantic_ollama.py` : validation des preuves, score LLM, cache et worker.
-- `test_profile_management.py` : profil versionné, édition web et import CV.
+- `test_profile_management.py` : profil YAML, édition web et import CV éphémère.
 - `test_collection_controls.py` : activation automatique, tâches et progression.
 - `test_persistence_repository.py` : migrations, déduplication et événements SQL.
 - `test_matching_and_reviews.py` : classement et suivi des offres.

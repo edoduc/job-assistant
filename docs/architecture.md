@@ -6,7 +6,7 @@ Job Assistant sépare le web, les collectes, les traitements LLM et la persistan
 Navigateur (127.0.0.1:8000)
          │
          ▼
-FastAPI / Jinja2 ─────────► PostgreSQL (offres, profil, tâches, alertes)
+FastAPI / Jinja2 ─────────► PostgreSQL (offres, tâches, alertes)
          │                        ▲
          ├── demande collecte ────┤◄── Scheduler (collectes et notifications)
          └── demande analyse ─────┤◄── LLM worker ──► Ollama sur Windows
@@ -49,3 +49,26 @@ Les migrations `0001` à `0006` définissent le schéma courant : offres, exécu
 ## Contraintes de sécurité et de qualité
 
 L’interface est liée à la boucle locale et n’a pas d’authentification multi-utilisateur. Les formulaires utilisent une protection CSRF et les imports sont limités aux URL publiques autorisées par les vérifications du code. Les flux partiels ne sont pas une preuve de fermeture des offres. Les textes des offres et profils sont traités comme des données non fiables pour le LLM ; les compétences sans preuve sont classées à vérifier.
+
+## Profil YAML et import CV ponctuel
+
+`persistence/profile_store.py` lit exclusivement `config/profile.yaml` : écriture
+atomique via `os.replace` et validation Pydantic/YAML. Le montage Docker du dossier
+`config` est accessible en écriture uniquement au conteneur web.
+
+`web/profile_routes.py` propose l'édition des sections, la mesure des tokens et
+l'import de CV. `profile_cv.py` extrait localement le texte PDF/DOCX ;
+`semantic/cv_import.py` appelle Ollama et vérifie que chaque proposition correspond
+à un extrait présent dans le document. Aucune copie durable du fichier n'est
+conservée. Les propositions restent uniquement dans la réponse du navigateur
+jusqu'à leur validation.
+
+`semantic/ollama.py` construit l'unique représentation textuelle du profil utilisée
+pour les preuves et les prompts. `semantic/profile_tokens.py` mesure ce même texte
+via `/api/generate` en mode `raw`, récupère la capacité maximale du modèle via
+`/api/show` et indique séparément la fenêtre effectivement configurée.
+
+Les anciennes tables de versions du profil et de CV restent présentes pour permettre
+l'export sécurisé des profils v1. Elles ne sont plus utilisées par la gestion
+courante du profil. L'outil `persistence/export_legacy_profile.py` assure l'export
+manuel vers un fichier YAML distinct.

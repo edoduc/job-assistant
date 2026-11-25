@@ -30,7 +30,10 @@ def test_new_profile_from_yaml() -> None:
     assert candidate.skills[0].name == "Python"
     assert candidate.education[0].qualification == "Master IA fictif"
     assert candidate.experiences[0].start_date is not None
-    assert candidate.model_validate_json(candidate.model_dump_json()) == candidate
+    assert (
+        candidate.model_validate_json(candidate.model_dump_json()).model_dump()
+        == candidate.model_dump()
+    )
 
 
 def test_duplicate_skills_rejected() -> None:

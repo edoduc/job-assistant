@@ -8,7 +8,7 @@
 <form action="/ranking/analyze-batch" method="post" class="filters">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="search" value="{{ selected.id }}">
-  <button type="submit">Analyser les 10 premières offres avec Ollama</button>
+  <button type="submit">Analyser les 10 premières offres avec le LLM</button>
   <span class="muted small">Analyse asynchrone sur le PC ; ouvrir les fiches pour suivre l'état.</span>
 </form>
 <p class="muted small">{{ total }} annonce(s) au-dessus du seuil · {{ results|length }} affichée(s).</p>
