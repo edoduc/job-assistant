@@ -19,6 +19,28 @@ from job_assistant.persistence.models import CollectionRun, JobEvent, SourceRun,
 _VOLATILE = {"id", "first_seen_at", "last_seen_at", "status"}
 
 
+def initial_job_fields(offer: JobOffer) -> dict:
+    """Valeurs structurées connues sans LLM ; aucune inférence sur la ville."""
+    from job_assistant.domain.enums import ContractType, RemotePolicy
+
+    known_years = [
+        item.get("min_years")
+        for item in offer.experience_requirements
+        if item.get("mandatory") is True
+        and isinstance(item.get("min_years"), int)
+        and 0 <= item["min_years"] <= 60
+    ]
+    return {
+        "contract_label": (
+            offer.contract_type.value if offer.contract_type != ContractType.UNKNOWN else None
+        ),
+        "remote_label": (
+            offer.remote_policy.value if offer.remote_policy != RemotePolicy.UNKNOWN else None
+        ),
+        "experience_years": max(known_years) if known_years else None,
+    }
+
+
 def fingerprint(offer: JobOffer) -> str:
     record = offer.model_dump(mode="json", exclude=_VOLATILE)
     canonical = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
@@ -117,6 +139,20 @@ def save_collection(
                     if search.enabled
                 ):
                     continue
+                # Même URL publiée sous un autre identifiant : préserver un rejet.
+                if (
+                    offer.canonical_url
+                    and session.scalar(
+                        select(StoredJob.id)
+                        .where(
+                            StoredJob.status == "REJECTED",
+                            StoredJob.canonical_url == offer.canonical_url,
+                        )
+                        .limit(1)
+                    )
+                    is not None
+                ):
+                    continue
                 digest = fingerprint(offer)
                 stored = session.scalar(
                     select(StoredJob).where(
@@ -137,6 +173,7 @@ def save_collection(
                         first_seen_at=timestamp,
                         last_seen_at=timestamp,
                         missing_successful_runs=0,
+                        **initial_job_fields(offer),
                     )
                     session.add(stored)
                     session.flush()
@@ -151,6 +188,9 @@ def save_collection(
                         )
                     )
                     continue
+                if stored.status == "REJECTED":
+                    # Rejet explicite : ne jamais réactiver, même si l'ATS republie.
+                    continue
                 previous = stored.fingerprint
                 was_missing = stored.status != "OPEN"
                 stored.last_seen_at = timestamp
@@ -162,6 +202,9 @@ def save_collection(
                     stored.canonical_url = offer.canonical_url
                     stored.payload = offer.model_dump(mode="json")
                     stored.fingerprint = digest
+                    for field, value in initial_job_fields(offer).items():
+                        if value is not None and getattr(stored, field) is None:
+                            setattr(stored, field, value)
                     run.updated += 1
                     kind = "UPDATED"
                 else:
@@ -269,8 +312,18 @@ def save_manual_job(engine: Engine, offer: JobOffer) -> tuple[int, bool]:
             )
         )
         if stored is not None:
-            # Ne pas écraser les modifications/suivis utilisateur à l'import répété.
+            # Ne pas écraser les modifications utilisateur à l'import répété.
             return stored.id, False
+        rejected = session.scalar(
+            select(StoredJob)
+            .where(
+                StoredJob.status == "REJECTED",
+                StoredJob.canonical_url == offer.canonical_url,
+            )
+            .limit(1)
+        )
+        if rejected is not None:
+            return rejected.id, False
         stored = StoredJob(
             source_id="manual",
             external_id=offer.external_id,
@@ -283,6 +336,7 @@ def save_manual_job(engine: Engine, offer: JobOffer) -> tuple[int, bool]:
             first_seen_at=timestamp,
             last_seen_at=timestamp,
             missing_successful_runs=0,
+            **initial_job_fields(offer),
         )
         session.add(stored)
         session.flush()
@@ -310,7 +364,9 @@ def prune_out_of_scope(
     )
 
     with Session(engine) as session, session.begin():
-        candidates = session.scalars(select(StoredJob).where(StoredJob.source_id != "manual")).all()
+        candidates = session.scalars(
+            select(StoredJob).where(StoredJob.source_id != "manual", StoredJob.status != "REJECTED")
+        ).all()
         unwanted = [
             job
             for job in candidates

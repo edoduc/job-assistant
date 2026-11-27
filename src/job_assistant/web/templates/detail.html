@@ -1,72 +1,113 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">{{ stored.company }} · {{ offer.location_text or 'Localisation non précisée' }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
+{% block subtitle %}<p class="muted">{{ stored.company }} · {{ stored.city or 'Lieu non renseigné' }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
 {% block content %}
 <div class="detail-grid">
 <section class="panel padded">
-  <div class="detail-head"><span class="tag">{{ stored.status }}</span>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
-  <div class="meta-grid"><div><span>Contrat</span><strong>{{ offer.contract_type.value }}</strong></div><div><span>Télétravail</span><strong>{{ offer.remote_policy.value }}</strong></div><div><span>Séniorité</span><strong>{{ offer.seniority.value }}</strong></div><div><span>Dernière observation</span><strong>{{ stored.last_seen_at.strftime('%d/%m/%Y') }}</strong></div></div>
+  <div class="detail-head"><span class="tag">{{ stored.status }}</span><button type="button" class="secondary" id="offer-preview-open">Aperçu</button>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
+  <dialog id="offer-preview" class="offer-preview">
+    <div class="offer-preview-header">
+      <h2>Données collectées de l'annonce</h2>
+      <button type="button" class="secondary" id="offer-preview-close">Fermer</button>
+    </div>
+    <pre class="offer-raw-data">{{ stored.payload | tojson(indent=2) }}</pre>
+  </dialog>
+  <div class="meta-grid">
+    <div><span>Ville</span><strong>{{ stored.city or '—' }}</strong></div>
+    <div><span>Expérience demandée</span><strong>{{ (stored.experience_years|string + ' ans') if stored.experience_years is not none else '—' }}</strong></div>
+    <div><span>Contrat</span><strong>{{ stored.contract_label or '—' }}</strong></div>
+    <div><span>Télétravail</span><strong>{{ (stored.remote_days|string + ' j/sem.') if stored.remote_days is not none else (stored.remote_label or '—') }}</strong></div>
+  </div>
+  <div class="detail-actions">
+    {% if stored.status == 'REJECTED' %}
+    <form action="/jobs/{{ stored.id }}/restore" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Restaurer l'annonce</button></form>
+    {% else %}
+    <form action="/jobs/{{ stored.id }}/reject" method="post" onsubmit="return confirm('Retirer cette annonce de la liste ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="secondary">Supprimer l'annonce</button></form>
+    {% endif %}
+  </div>
   <section class="semantic-panel">
-    <h2>Analyse sémantique locale — LLM</h2>
-    {% if semantic_activity and semantic_activity.status in ['PENDING', 'RUNNING'] %}
-      <p role="status">Nouvelle analyse {{ 'en attente' if semantic_activity.status == 'PENDING' else 'en cours' }}…</p>
-      <script>setTimeout(() => { if (document.visibilityState === 'visible') location.reload(); }, 5000);</script>
-    {% elif semantic_activity and semantic_activity.status == 'FAILED' %}
-      <p class="muted">Dernière tentative échouée : {{ semantic_activity.error }}</p>
+    <h2>Analyse de l'annonce</h2>
+    {% if semantic_activity and semantic_activity.status == 'FAILED' %}
+      <p class="muted" role="alert">Dernière analyse échouée : {{ semantic_activity.error }}</p>
     {% endif %}
     {% if semantic and semantic.status == 'SUCCESS' and semantic.result %}
-      <p><strong>{{ semantic.result.compatibility }}</strong> · Modèle {{ semantic.model }}</p>
+      <p class="muted small">Modèle : {{ semantic.model }}</p>
       <div class="profile-columns semantic-scores">
-        <div class="panel padded"><strong>Compatibilité compétences</strong><p>{% if semantic.result.skills_score is not none %}<strong>{{ semantic.result.skills_score }}/100</strong>{% else %}Non évaluée{% endif %}</p></div>
-        <div class="panel padded"><strong>Adéquation aux aspirations</strong><p>{% if semantic.result.aspirations_score is not none %}<strong>{{ semantic.result.aspirations_score }}/100</strong>{% else %}Non évaluée{% endif %}</p></div>
+        <div class="panel padded"><strong>Compatibilité compétences</strong><p><strong>{{ (semantic.result.skills_score|string + '/100') if semantic.result.skills_score is not none else 'Non évaluée' }}</strong></p></div>
+        <div class="panel padded"><strong>Adéquation aux aspirations</strong><p><strong>{{ (semantic.result.aspirations_score|string + '/100') if semantic.result.aspirations_score is not none else 'Non évaluée' }}</strong></p></div>
       </div>
-      <p>{{ semantic.result.summary }}</p>
-      <h3>Aspirations professionnelles</h3>
-      <ul>{% for item in semantic.result.get('aspirations', []) %}
-        <li>{% if item.status == 'MATCH' %}Correspondance :{% else %}À examiner :{% endif %} « {{ item.offer_evidence }} »{% if item.status == 'MATCH' %} — profil : « {{ item.profile_evidence }} »{% endif %}</li>
-      {% else %}<li>Adéquation aux objectifs non évaluée.</li>{% endfor %}</ul>
-      <h3>Missions vérifiées</h3>
-      <ul>{% for mission in semantic.result.missions %}<li>{{ mission }}</li>{% else %}
-      <li>Aucune mission suffisamment étayée.</li>{% endfor %}</ul>
-      <h3>Compétences démontrées par le profil</h3>
-      <ul>{% for item in semantic.result.requirements if item.status == 'MATCH' %}
-        <li>{{ item.skill }} — preuve dans le profil : « {{ item.profile_evidence }} »</li>
-      {% else %}<li>Aucune preuve croisée validée.</li>{% endfor %}</ul>
-      <h3>Compétences à vérifier (pas nécessairement absentes)</h3>
-      <ul>{% for item in semantic.result.requirements if item.status != 'MATCH' %}
-        <li>{{ item.skill }} — demandé : « {{ item.offer_evidence }} »</li>
-      {% else %}<li>Aucun écart incertain identifié.</li>{% endfor %}</ul>
-      <p class="muted small">{{ semantic.result.caution }}</p>
+      <h3>1. Missions</h3>
+      <ul>{% for mission in semantic.result.get('missions', []) %}<li>{{ mission }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <h3>2. Adéquation aux aspirations</h3>
+      <strong>En adéquation</strong>
+      <ul>{% for item in semantic.result.get('aspiration_matches', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <strong>Points de décalage</strong>
+      <ul>{% for item in semantic.result.get('aspiration_mismatches', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <h3>3. Compétences demandées</h3>
+      <strong>Compétences démontrées</strong>
+      <ul>{% for item in semantic.result.get('matched', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <strong>Compétences incertaines</strong>
+      <ul>{% for item in semantic.result.get('unverified', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <strong>Compétences explicitement absentes</strong>
+      <ul>{% for item in semantic.result.get('missing', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <h3>4. Commentaires additionnels</h3>
+      <ul>{% for comment in semantic.result.get('comments', []) %}<li>{{ comment }}</li>{% else %}<li>—</li>{% endfor %}</ul>
     {% else %}
-      <p class="muted">Aucune analyse LLM terminée pour cette annonce.</p>
+      <p class="muted">Aucune analyse terminée pour cette annonce.</p>
     {% endif %}
-    <form action="/jobs/{{ stored.id }}/analyze" method="post">
+    <div class="analysis-controls">
+      <form action="/jobs/{{ stored.id }}/analyze" method="post" id="analysis-request-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit">{{ 'Réanalyser' if semantic else 'Analyser' }}</button>
+      </form>
+      <button type="button" class="secondary" id="analysis-prompt-open">Prompt</button>
+    </div>
+    <p class="muted small analysis-model-summary">Modèle : {{ model_settings.model }} | Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</p>
+    <dialog id="analysis-prompt-dialog" class="offer-preview prompt-dialog">
+      <div class="offer-preview-header">
+        <h2>Prompt d'analyse</h2>
+        <button type="button" class="secondary" id="analysis-prompt-close">Fermer</button>
+      </div>
+      <form action="/jobs/{{ stored.id }}/prompt" method="post" id="analysis-prompt-form"
+            >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Message system — contenu brut
+          <textarea name="system_prompt" rows="9" required spellcheck="false">{{ saved_system_prompt if saved_system_prompt is not none else default_system_prompt }}</textarea>
+        </label>
+        <label>Message user — contenu brut (annonce et profil)
+          <textarea name="user_prompt" rows="18" required spellcheck="false">{{ saved_user_prompt if saved_user_prompt is not none else default_user_prompt }}</textarea>
+        </label>
+        <details>
+          <summary>Format JSON transmis à Ollama (lecture seule)</summary>
+          <pre class="offer-raw-data">{{ analysis_schema | tojson(indent=2) }}</pre>
+        </details>
+        <div class="profile-form-actions">
+          <button type="submit" id="analysis-prompt-save" disabled>Enregistrer les modifications</button>
+          {% if saved_system_prompt is not none %}<button type="submit" class="secondary" form="analysis-prompt-reset-form">Rétablir le prompt d'origine</button>{% endif %}
+        </div>
+      </form>
+    </dialog>
+    <form id="analysis-prompt-reset-form" action="/jobs/{{ stored.id }}/prompt/reset" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit">{{ 'Réanalyser avec le LLM' if semantic else ('Réessayer l’analyse' if semantic_activity and semantic_activity.status == 'FAILED' else 'Analyser avec le LLM') }}</button>
     </form>
+    <div class="context-breakdown" id="analysis-context"
+         data-job-id="{{ stored.id }}" data-max="{{ model_settings.num_ctx }}">
+      <div class="context-caption">Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</div>
+      <div class="context-bar" id="analysis-context-bar" aria-label="Occupation de la fenêtre de contexte"></div>
+      <div class="context-legend" id="analysis-context-legend">
+        <span>Comptage des tokens en cours…</span>
+      </div>
+      <p class="context-warning" id="analysis-context-warning" hidden></p>
+    </div>
   </section>
-  <h2>Synthèse de l'annonce</h2>
-  {% if analysis.missions %}
-  <h3>Missions principales</h3>
-  <ul>{% for mission in analysis.missions %}<li>{{ mission }}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">Missions non identifiées de façon fiable. Consulter l'annonce originale.</p>{% endif %}
-  <h3>Compatibilité avec mon profil</h3>
-  <p><strong>{{ analysis.compatibility }}</strong> · Score indicatif : <strong>{{ analysis.score }}/100</strong> · Recherche : {{ analysis.search_id }}</p>
-  <h3>Compétences de mon profil citées dans l'annonce</h3>
-  {% if analysis.matched %}<ul>{% for skill in analysis.matched %}<li>{{ skill }}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">Aucune correspondance textuelle certaine détectée.</p>{% endif %}
-  <h3>Technologies de l'offre non renseignées dans le profil</h3>
-  {% if analysis.not_declared %}<ul>{% for skill in analysis.not_declared %}<li>{{ skill }}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">Aucune technologie non renseignée détectée dans le vocabulaire analysé.</p>{% endif %}
-  <h3>Écarts et points à vérifier</h3>
-  {% if analysis.reasons %}<ul>{% for reason in analysis.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">Aucun écart explicite détecté par les règles actuelles.</p>{% endif %}
-  <p class="muted small">{{ analysis.caution }}</p>
+  <div id="analysis-overlay" class="analysis-overlay" role="status" aria-live="polite" {% if not semantic_activity or semantic_activity.status not in ['PENDING', 'RUNNING'] %}hidden{% endif %}>
+    <div class="analysis-overlay-content">
+      <span class="analysis-spinner" aria-hidden="true"></span>
+      <strong>Analyse de l'annonce en cours</strong>
+      <span>Modèle : {{ semantic_activity.model if semantic_activity and semantic_activity.status in ['PENDING','RUNNING'] else model_settings.model }}</span>
+      
+    </div>
+  </div>
+  <script src="{{ url_for('static', path='/job_detail.js') }}" defer></script>
 </section>
-<aside class="panel padded side-panel"><h2>Mon suivi</h2><p class="muted">Cette action enregistre uniquement votre décision. Elle n'envoie aucune candidature.</p>
-<form action="/jobs/{{ stored.id }}/review" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<label>Statut<select name="status" required>{% for option in ['SAVED','APPLIED','REJECTED'] %}<option value="{{ option }}" {% if review and review.status == option %}selected{% endif %}>{{ {'SAVED':'À revoir','APPLIED':'Candidature envoyée','REJECTED':'Écartée'}[option] }}</option>{% endfor %}</select></label>
-<label>Note personnelle<textarea name="note" maxlength="2000" rows="6" placeholder="Points à vérifier, contacts, prochaine action…">{{ review.note or '' if review else '' }}</textarea></label>
-<button type="submit">Enregistrer mon suivi</button></form>
-{% if review %}<p class="muted small">Dernière modification : {{ review.updated_at.strftime('%d/%m/%Y %H:%M') }} UTC</p>{% endif %}
-</aside></div>
+</div>
 {% endblock %}

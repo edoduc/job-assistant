@@ -139,7 +139,7 @@ def test_short_mission_summary_uses_source_words():
 def test_web_import_form_and_result(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'webmanual.db'}")
     Base.metadata.create_all(engine)
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "config/searches.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
     app = create_app(engine=engine)
 
@@ -155,7 +155,7 @@ def test_web_import_form_and_result(tmp_path, monkeypatch):
 
     monkeypatch.setattr("job_assistant.web.app.read_offer_url", fake_read)
     with TestClient(app) as client:
-        assert "Lire et ajouter" in client.get("/jobs").text
+        assert "Ajouter et analyser" in client.get("/jobs").text
         assert (
             client.post(
                 "/jobs/import",
@@ -175,7 +175,7 @@ def test_web_import_form_and_result(tmp_path, monkeypatch):
             follow_redirects=False,
         )
         assert first.status_code == 303 and first.headers["location"] == "/jobs/1"
-        assert "Synthèse de l'annonce" in client.get("/jobs/1").text
+        assert "Analyse de l'annonce" in client.get("/jobs/1").text
         second = client.post(
             "/jobs/import",
             data={

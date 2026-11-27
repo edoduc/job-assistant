@@ -35,8 +35,11 @@ def test_model_windows_and_validation():
         TaskSettings(model="llama3.2:1b", num_ctx=32768)
     with pytest.raises(ValidationError):
         TaskSettings(model="mistral:7b", num_ctx=8192, num_predict=8193)
-    with pytest.raises(ValidationError):
-        LlmSettings(model_windows={"qwen2.5:3b": [4096]})
+    # Les anciens llm.yaml ont seulement les modèles historiques.
+    legacy = LlmSettings(model_windows={"qwen2.5:3b": [4096]})
+    assert legacy.model_windows["gemma3:4b"][-1] == 32768
+    assert legacy.model_windows["llama3.2:3b"][-1] == 32768
+    assert TaskSettings(model="phi3:3.8b", num_ctx=4096)
 
 
 def test_settings_persist_in_yaml_atomically(tmp_path):

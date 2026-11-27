@@ -23,7 +23,12 @@ async def installed_models() -> set[str]:
         response = await client.get(base + "/api/tags")
         response.raise_for_status()
         models = response.json().get("models", [])
-        return {item.get("name", "") for item in models if isinstance(item, dict)}
+        result = {item.get("name", "") for item in models if isinstance(item, dict)}
+        if "llama3.2:latest" in result or "llama3.2" in result:
+            result.add("llama3.2:3b")
+        if "phi3:latest" in result or "phi3" in result:
+            result.add("phi3:3.8b")
+        return result
 
 
 def install_settings_routes(app: FastAPI, render) -> None:

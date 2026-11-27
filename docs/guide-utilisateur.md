@@ -4,7 +4,7 @@ L’application est accessible localement à `http://127.0.0.1:8000` après [dé
 
 ## Tableau de bord
 
-La page d’accueil résume les annonces, le suivi et les collectes récentes. Les chiffres proviennent de la base PostgreSQL.
+La page d’accueil résume les annonces, les favoris, les rejets et les collectes récentes. Les chiffres proviennent de la base PostgreSQL.
 
 ## Collectes
 
@@ -14,11 +14,62 @@ Une source peut produire zéro offre ciblée tout en ayant récupéré des annon
 
 ## Annonces
 
-La page `/jobs` liste les annonces enregistrées. La collecte n’enregistre que les offres dont l’intitulé correspond à au moins une recherche active ; les annonces **ajoutées volontairement** sont une exception à cette règle. Les critères de séniorité, de contrat et de télétravail interviennent dans la compatibilité, non dans la décision initiale de stockage par métier.
+La page `/jobs` présente les annonces enregistrées avec les colonnes **Intitulé**,
+**Entreprise**, **Lieu** (ville), **Expérience** (minimum exigé en années),
+**Contrat**, **Télétravail**, **Scores** (compétences / aspirations), **Lu** et **CV**.
+Les valeurs inconnues restent affichées « — ». La date « Lu » correspond à la
+première consultation de l'annonce. La date « CV » restera vide jusqu'à la mise
+en place de la génération de CV.
 
-Utiliser le formulaire d’import pour coller une URL HTTPS publique : l’application tente les API de recrutement reconnues, les données structurées `JobPosting` et l’inspection HTML. Si l’extraction échoue, renseigner le titre, l’entreprise et la description dans le formulaire manuel. Les sites protégés ou les contenus JavaScript non présents dans le HTML initial ne sont pas toujours exploitables.
+Les étoiles permettent d'ajouter ou de retirer une offre des favoris sans recharger
+la page ni perdre la position de défilement. Les filtres portent sur l'intitulé,
+l'entreprise, la ville, le contrat et le télétravail ; deux cases à cocher
+permettent de n'afficher que les favoris ou que les annonces rejetées.
+On peut trier par l'un des deux scores, indépendamment, et afficher 10, 25,
+50 ou 100 offres par page.
 
-Sur la fiche `/jobs/{id}`, lire la synthèse, les missions, le score indicatif, les correspondances et les points à vérifier. Le lien vers l’annonce originale reste disponible. Le suivi permet de marquer une offre `SAVED`, `APPLIED` ou `REJECTED` ; cela **n’envoie pas de candidature**.
+L'import manuel par URL ou par texte n'exige pas de renseigner le lieu. Il
+enregistre la nouvelle annonce, puis demande une analyse LLM en arrière-plan.
+La première ouverture d'une fiche sans résultat déclenche également une analyse.
+Les visites suivantes affichent le dernier résultat disponible. Le bouton
+**Réanalyser** reste toujours utilisable ; une erreur ne remplace pas une
+précédente analyse réussie. Pendant une analyse, un écran de chargement bloque
+les actions de la fiche et le navigateur interroge automatiquement son statut.
+L'analyse s'affiche dès sa fin, sans rafraîchissement manuel.
+
+L'analyse enrichit les champs de la liste lorsqu'elle trouve une preuve textuelle
+explicite. Une exigence de « 3–5 ans » est affichée « 3 ans », tandis que
+« 5 ans dont 3 en Python » est affichée « 5 ans ». L'extraction de la ville,
+du contrat et des jours de télétravail n'invente pas les informations absentes.
+
+Le bouton **Aperçu** affiche dans une seule fenêtre le contenu JSON conservé
+à la collecte (automatique ou manuelle), avant les enrichissements LLM.
+Il s'agit des données extraites et enregistrées par Job Assistant, pas du code
+HTML brut de la page externe, qui n'est pas conservé.
+
+Le bouton **Prompt** ouvre les deux messages préparés pour l'analyse :
+les instructions système et le message contenant l'annonce et le profil.
+Les deux textes peuvent être édités avant de lancer une nouvelle analyse.
+Cette modification est propre à la demande : elle ne modifie ni le profil YAML
+ni les instructions par défaut. Le modèle reçoit la totalité du texte affiché
+dans ces deux champs. Le prompt demande une réponse en français, quelle que soit
+la langue de l'annonce.
+
+Sous les boutons, une barre occupant la moitié de la largeur présente les tokens
+du profil, de l'annonce, des instructions et la réponse maximale réservée,
+définie dans les paramètres LLM. Le comptage utilise Ollama et le tokenizer
+du modèle configuré, sans approximation par caractères. Le total du prompt
+conversationnel inclut son gabarit et les rôles. Le coût de cet encadrement
+est rattaché à « Instructions » pour que les segments et le total concordent.
+Lorsqu'un comptage exact n'est pas possible, l'interface l'indique.
+Après édition du prompt, utiliser **Compter les tokens** pour actualiser la
+répartition avant l'envoi. Si une annonce a dû être raccourcie pour le contexte,
+un avertissement apparaît ; les données enregistrées restent intégrales.
+
+La fiche permet de **Supprimer l'annonce** : elle devient `REJECTED` en base,
+disparaît de la liste habituelle et n'est pas réactivée par une collecte de
+la même source. Le filtre **Rejetées** permet de consulter et de restaurer une
+offre. L'ancien suivi de candidature est retiré de l'interface.
 
 La page `/duplicates` présente des **rapprochements possibles**, sans fusion ni suppression automatique des annonces.
 
@@ -26,7 +77,11 @@ La page `/duplicates` présente des **rapprochements possibles**, sans fusion ni
 
 `/ranking` applique les règles de correspondance aux offres et au profil : intitulé, pays, contrat, télétravail, compétences et expérience. Le score n’est ni une probabilité d’embauche, ni une certification de maîtrise.
 
-Depuis une fiche d’annonce, **Analyser avec Ollama** lance une tâche asynchrone. Le résultat comprend une synthèse, les exigences et des preuves extraites des textes de l’offre et du profil. Depuis le classement, une analyse groupée des premières offres est disponible. L’application conserve le résultat et le réutilise si les données et le modèle n’ont pas changé. En cas d’erreur, une nouvelle tentative peut être demandée. Les contraintes métier objectives restent prioritaires sur le LLM.
+Depuis une fiche d'annonce, **Analyser** lance une tâche asynchrone. Le résultat
+est organisé en quatre rubriques : missions principales, adéquation aux aspirations,
+compétences demandées (démontrées, incertaines, explicitement absentes) et
+commentaires additionnels. Les éléments factuels retenus doivent être étayés
+par des extraits de l'annonce et du profil. Depuis le classement, une analyse groupée des premières offres est disponible. L’application conserve le dernier résultat réussi et le réaffiche jusqu’à une nouvelle analyse réussie. En cas d’erreur, une nouvelle tentative peut être demandée. Les contraintes métier objectives restent prioritaires sur le LLM.
 
 ## Profil candidat
 
@@ -48,6 +103,12 @@ servent au matching et pourront servir à la rédaction de CV ciblés.
   séparées par des virgules (ex. `Python, Docker, PyTorch`). Les doublons sont
   supprimés lors de l'enregistrement ; le YAML conserve des listes structurées.
 - **Liens** : intitulé et URL.
+
+Chaque fiche et chaque catégorie du profil indiquent leur nombre de tokens à
+côté du compteur d'entrées, à partir du tokenizer du modèle sélectionné. Les
+comptages portent exclusivement sur les informations enregistrées et sont
+recalculés après une modification. La somme des fiches prises isolément peut
+différer légèrement du total du profil en raison des frontières de tokenisation.
 
 Le nombre de caractères s'affiche sous chaque champ texte. Enregistrer une fiche
 modifie immédiatement **`config/profile.yaml`** ; PostgreSQL n'est pas utilisé
@@ -107,8 +168,7 @@ La commande `jobs prune-off-target --apply` supprime des données : effectuer un
 
 ## Paramètres Ollama
 
-La page **Paramètres** comporte deux ensembles de réglages : l'analyse des
-annonces et les documents (CV/lettres). Le sélecteur de modèle affiche les
+La page **Paramètres** comporte un seul jeu de réglages LLM pour toutes les tâches. Le sélecteur de modèle affiche les
 modèles installés dans Ollama ; les modèles manquants sont désactivés. Le curseur
 de contexte propose uniquement les paliers du modèle choisi. Les paramètres
 sont enregistrés dans `config/llm.yaml`.

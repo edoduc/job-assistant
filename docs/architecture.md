@@ -6,7 +6,7 @@ Job Assistant sépare le web, les collectes, les traitements LLM et la persistan
 Navigateur (127.0.0.1:8000)
          │
          ▼
-FastAPI / Jinja2 ─────────► PostgreSQL (offres, tâches, alertes)
+FastAPI / Jinja2 ─────────► PostgreSQL (offres, tâches, alertes, favoris et analyses)
          │                        ▲
          ├── demande collecte ────┤◄── Scheduler (collectes et notifications)
          └── demande analyse ─────┤◄── LLM worker ──► Ollama sur Windows
@@ -44,7 +44,7 @@ Documents CV : data/profile-documents/ (dossier persistant sur l’hôte)
 
 ## Persistance
 
-Les migrations `0001` à `0006` définissent le schéma courant : offres, exécutions de collecte, événements, suivis, notifications, pilotage des collectes, versions du profil, documents CV et analyses LLM. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
+Les migrations `0001` à `0007` définissent le schéma courant : offres, exécutions de collecte, événements, notifications, pilotage des collectes, anciennes données de suivi, versions du profil, documents CV, analyses LLM et métadonnées des annonces. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
 
 ## Contraintes de sécurité et de qualité
 
@@ -72,3 +72,16 @@ Les anciennes tables de versions du profil et de CV restent présentes pour perm
 l'export sécurisé des profils v1. Elles ne sont plus utilisées par la gestion
 courante du profil. L'outil `persistence/export_legacy_profile.py` assure l'export
 manuel vers un fichier YAML distinct.
+
+## Enrichissement et rejet des annonces
+
+La migration `0007` ajoute aux offres la ville, les années d'expérience exigées,
+les conditions de contrat et de télétravail, les favoris, les dates de
+consultation et de génération de CV. Les analyses asynchrones réussies
+mettent à jour les informations explicitement attestées ; les valeurs absentes
+restent nulles. Les deux scores sont lus dans le dernier résultat sémantique
+réussi. La requête `/jobs` n'appelle pas Ollama.
+
+Le statut `REJECTED` n'efface pas la ligne : l'identité source/externe reste
+enregistrée pour dédupliquer les collectes. `repository.save_collection` refuse
+de réactiver les offres rejetées. La restauration exige une action web explicite.

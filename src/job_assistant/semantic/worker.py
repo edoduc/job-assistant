@@ -24,6 +24,7 @@ async def _run_task(engine, task) -> None:
             record = session.get(LlmJobAnalysis, request_id)
             model = record.model
             snapshot = (record.result or {}).get("_settings")
+            prompts = (record.result or {}).get("_prompts") or {}
             settings = (
                 TaskSettings.model_validate(snapshot)
                 if snapshot
@@ -36,6 +37,8 @@ async def _run_task(engine, task) -> None:
             model=model,
             base_url=os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
             settings=settings,
+            system_override=prompts.get("system"),
+            prompt_override=prompts.get("user"),
         )
         finish(engine, request_id, result=result)
         LOG.info("Analyse %s terminée", request_id)

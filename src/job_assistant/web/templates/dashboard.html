@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">Un aperçu de vos annonces enregistrées et de votre suivi.</p>{% endblock %}
+{% block subtitle %}<p class="muted">Un aperçu de vos annonces enregistrées.</p>{% endblock %}
 {% block content %}
 <section class="stats" aria-label="Indicateurs">
   <article class="stat"><div class="stat-label">Annonces enregistrées</div><strong>{{ total }}</strong><span class="muted">Toutes sources confondues</span></article>
   <article class="stat"><div class="stat-label">Annonces ouvertes</div><strong>{{ open_count }}</strong><span class="muted">Dernière observation</span></article>
-  <article class="stat"><div class="stat-label">À revoir</div><strong>{{ saved }}</strong><span class="muted">Marquées SAVED</span></article>
-  <article class="stat"><div class="stat-label">Candidatures déclarées</div><strong>{{ applied }}</strong><span class="muted">Statut APPLIED</span></article>
+  <article class="stat"><div class="stat-label">Favoris</div><strong>{{ favorites }}</strong><span class="muted">Annonces enregistrées en favori</span></article>
+  <article class="stat"><div class="stat-label">Rejetées</div><strong>{{ rejected }}</strong><span class="muted">Exclues des prochaines collectes</span></article>
 </section>
 <div class="section-heading"><h2>Collectes récentes</h2><a href="/runs">Voir l'historique complet →</a></div>
 <section class="panel">

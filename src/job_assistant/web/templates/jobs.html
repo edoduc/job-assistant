@@ -1,39 +1,63 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">{{ count }} résultat(s) · Filtrez les offres sauvegardées dans PostgreSQL.</p>{% endblock %}
+{% block subtitle %}<p class="muted">{{ count }} annonce(s)</p><script src="{{ url_for('static', path='/jobs.js') }}" defer></script>
+{% endblock %}
 {% block content %}
 <section class="panel padded import-panel">
-  <h2>Ajouter une annonce trouvée par vous-même</h2>
-  <p class="muted small">Collez l'URL HTTPS publique de la fiche. Le titre, l'entreprise et la description seront lus automatiquement. L'annonce sera conservée même si elle est hors des métiers ciblés par la collecte automatique.</p>
+  <h2>Ajouter une annonce</h2>
   <form action="/jobs/import" method="post" class="import-job-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="manual-url">Adresse de l'annonce<input id="manual-url" name="url" type="url" required maxlength="2048" pattern="https://.*" placeholder="https://entreprise.example/carrieres/offre-123"></label>
-    <button type="submit">Lire et ajouter</button>
+    <label>URL de l'annonce<input name="url" type="url" required maxlength="2048" pattern="https://.*"></label>
+    <label>Ville (facultatif)<input name="city" maxlength="150"></label>
+    <label>Contrat (facultatif)<select name="contract"><option value="">À déterminer</option>{% for val in ['CDI','CDD','FREELANCE','INTERNSHIP'] %}<option value="{{ val }}">{{ val }}</option>{% endfor %}</select></label>
+    <button type="submit">Ajouter et analyser</button>
   </form>
-  <details class="manual-paste">
-    <summary>La lecture automatique échoue ? Saisir une offre à partir de son texte</summary>
-    <p class="muted small">Copiez la description depuis le site de recrutement. Aucune lecture du site n'est effectuée avec ce formulaire. La fiche originale reste accessible par son lien.</p>
+  <details class="manual-paste"><summary>Saisir le texte d'une annonce</summary>
     <form action="/jobs/import/paste" method="post" class="import-job-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label>URL HTTPS officielle<input name="url" type="url" required maxlength="2048" pattern="https://.*" placeholder="https://entreprise.example/offre"></label>
-      <label>Intitulé du poste<input name="title" required minlength="5" maxlength="500"></label>
-      <label>Entreprise<input name="company" required minlength="2" maxlength="300"></label>
-      <label>Localisation (facultatif)<input name="location" maxlength="300"></label>
-      <label>Description copiée depuis l'annonce<textarea name="description" required minlength="80" maxlength="30000" rows="9" placeholder="Missions, compétences requises, conditions..."></textarea></label>
-      <button type="submit">Enregistrer la description copiée</button>
+      <label>URL officielle<input name="url" type="url" required maxlength="2048" pattern="https://.*"></label>
+      <label>Intitulé<input name="title" required maxlength="500"></label>
+      <label>Entreprise<input name="company" required maxlength="300"></label>
+      <label>Ville (facultatif)<input name="city" maxlength="150"></label>
+      <label>Contrat (facultatif)<select name="contract"><option value="">À déterminer</option>{% for val in ['CDI','CDD','FREELANCE','INTERNSHIP'] %}<option value="{{ val }}">{{ val }}</option>{% endfor %}</select></label>
+      <label>Description<textarea name="description" required minlength="80" maxlength="30000" rows="7"></textarea></label>
+      <button type="submit">Ajouter et analyser</button>
     </form>
   </details>
-  {% if import_error %}<p role="alert" class="import-error">Import impossible : {{ import_error }}</p>{% endif %}
+  {% if import_error %}<p role="alert">{{ import_error }}</p>{% endif %}
 </section>
-<form class="filters" method="get" action="/jobs">
-  <label>Rechercher<input type="search" name="q" maxlength="150" placeholder="Métier ou entreprise" value="{{ q }}"></label>
-  <label>Publication<select name="status"><option value="OPEN" {% if status=='OPEN' %}selected{% endif %}>Ouvertes</option><option value="POSSIBLY_CLOSED" {% if status=='POSSIBLY_CLOSED' %}selected{% endif %}>Potentiellement fermées</option><option value="ALL" {% if status=='ALL' %}selected{% endif %}>Toutes</option></select></label>
-  <label>Mon suivi<select name="review"><option value="">Tous les statuts</option><option value="SAVED" {% if review=='SAVED' %}selected{% endif %}>Sauvegardées</option><option value="APPLIED" {% if review=='APPLIED' %}selected{% endif %}>Candidatures</option><option value="REJECTED" {% if review=='REJECTED' %}selected{% endif %}>Rejetées</option><option value="NONE" {% if review=='NONE' %}selected{% endif %}>Sans suivi</option></select></label>
-  <button type="submit">Filtrer</button>
+<form class="filters discovery-filters" action="/jobs" method="get">
+  <div class="offer-filters-main">
+    <label>Intitulé<input name="title" value="{{ title_filter }}" maxlength="150"></label>
+    <label>Entreprise<input name="company" value="{{ company_filter }}" maxlength="150"></label>
+    <label>Lieu<input name="city" value="{{ city_filter }}" maxlength="150"></label>
+    <label>Contrat<select name="contract"><option value="">Tous</option>{% for val in ['CDI','CDD','FREELANCE','INTERNSHIP'] %}<option value="{{ val }}" {% if contract == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
+    <label>Télétravail<select name="remote"><option value="">Tous</option>{% for val in ['REMOTE','HYBRID','ONSITE'] %}<option value="{{ val }}" {% if remote == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
+    <label class="filter-small">Trier<select name="sort"><option value="recent">Plus récentes</option><option value="skills" {% if sort=='skills' %}selected{% endif %}>Score compétences</option><option value="aspirations" {% if sort=='aspirations' %}selected{% endif %}>Score aspirations</option></select></label>
+    <label class="filter-tiny">Par page<select name="page_size">{% for val in [10,25,50,100] %}<option value="{{ val }}" {% if page_size == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="offer-filters-actions">
+    <button type="submit">Filtrer</button>
+    <label class="offer-checkbox"><input type="checkbox" name="favorite" value="true" {% if favorite %}checked{% endif %}> Favoris</label>
+    <label class="offer-checkbox"><input type="checkbox" name="rejected" value="true" {% if rejected %}checked{% endif %}> Annonces rejetées</label>
+  </div>
 </form>
-<section class="panel">
-{% if rows %}<div class="table-wrap"><table><thead><tr><th>Intitulé</th><th>Entreprise</th><th>Source</th><th>Publication</th><th>Suivi</th></tr></thead><tbody>
-{% for stored, review_item in rows %}<tr><td><a class="job-link" href="/jobs/{{ stored.id }}">{{ stored.title }}</a></td><td>{{ stored.company }}</td><td class="mono small">{{ stored.source_id }}</td><td><span class="tag">{{ stored.status }}</span></td><td>{% if review_item %}<span class="tag review">{{ review_item.status }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}
-</tbody></table></div>{% else %}<p class="empty">Aucune annonce ne correspond aux filtres.</p>{% endif %}
-</section>
+<section class="panel"><div class="table-wrap"><table class="jobs-table"><thead><tr>
+<th>★</th><th>Intitulé</th><th>Entreprise</th><th>Lieu</th><th>Expérience</th><th>Contrat</th><th>Télétravail</th><th>Scores<br><span class="small muted">Comp. / Asp.</span></th><th>Lu</th><th>CV</th>
+</tr></thead><tbody>
+{% for row in rows %}{% set job = row.stored %}{% set result = row.result %}
+<tr>
+<td><form method="post" action="/jobs/{{ job.id }}/favorite" class="favorite-toggle"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="favorite-star" aria-label="{{ 'Retirer des favoris' if job.favorite else 'Ajouter aux favoris' }}" aria-pressed="{{ 'true' if job.favorite else 'false' }}">{{ '★' if job.favorite else '☆' }}</button></form></td>
+<td><a href="/jobs/{{ job.id }}">{{ job.title }}</a>{% if job.status == 'REJECTED' %} <span class="tag">Rejetée</span>{% endif %}</td>
+<td>{{ job.company }}</td>
+<td>{{ job.city or '—' }}</td>
+<td>{{ (job.experience_years|string + ' ans') if job.experience_years is not none else '—' }}</td>
+<td>{{ job.contract_label or '—' }}</td>
+<td>{{ (job.remote_days|string + ' j/sem.') if job.remote_days is not none else (job.remote_label or '—') }}</td>
+<td class="score-pair">{{ result.get('skills_score') if result.get('skills_score') is not none else '—' }} / {{ result.get('aspirations_score') if result.get('aspirations_score') is not none else '—' }}</td>
+<td>{{ job.opened_at.strftime('%d/%m/%Y') if job.opened_at else '—' }}</td>
+<td>{{ job.cv_generated_at.strftime('%d/%m/%Y') if job.cv_generated_at else '—' }}</td>
+</tr>{% else %}<tr><td colspan="10" class="empty">Aucune annonce ne correspond aux filtres.</td></tr>{% endfor %}
+</tbody></table></div></section>
 {% if last_page > 1 %}<div class="pagination"><span>Page {{ page }} / {{ last_page }}</span><div>{% if page > 1 %}<a class="button secondary" href="{{ request.url.include_query_params(page=page-1) }}">Précédent</a>{% endif %} {% if page < last_page %}<a class="button secondary" href="{{ request.url.include_query_params(page=page+1) }}">Suivant</a>{% endif %}</div></div>{% endif %}
+<script src="{{ url_for('static', path='/jobs.js') }}" defer></script>
 {% endblock %}

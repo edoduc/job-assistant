@@ -11,7 +11,7 @@ def test_version(capsys) -> None:  # type: ignore[no-untyped-def]
 
 
 def test_config_ok(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "config/searches.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.example.yaml"))
     assert main(["config", "check"]) == 0
     assert "Configuration OK" in capsys.readouterr().out

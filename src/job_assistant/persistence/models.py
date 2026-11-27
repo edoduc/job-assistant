@@ -39,9 +39,18 @@ class StoredJob(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="OPEN")
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    analysis_prompts: Mapped[dict | None] = mapped_column(JSON)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     missing_successful_runs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    favorite: Mapped[bool] = mapped_column(nullable=False, default=False)
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cv_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    city: Mapped[str | None] = mapped_column(String(150))
+    experience_years: Mapped[int | None] = mapped_column(Integer)
+    remote_days: Mapped[int | None] = mapped_column(Integer)
+    contract_label: Mapped[str | None] = mapped_column(String(40))
+    remote_label: Mapped[str | None] = mapped_column(String(40))
 
 
 class CollectionRun(Base):

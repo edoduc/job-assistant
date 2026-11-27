@@ -119,7 +119,7 @@ def test_worker_runs_request_and_tracks_progress(engine, monkeypatch):
         process_manual_request(
             engine,
             sources(),
-            search_path=ROOT / "config/searches.yaml",
+            search_path=ROOT / "tests/fixtures/searches.yaml",
             profile_path=ROOT / "config/profile.demo.yaml",
         )
     )
@@ -146,7 +146,7 @@ def test_failed_worker_releases_slot(engine, monkeypatch):
         process_manual_request(
             engine,
             sources(),
-            search_path=ROOT / "config/searches.yaml",
+            search_path=ROOT / "tests/fixtures/searches.yaml",
             profile_path=ROOT / "config/profile.demo.yaml",
         )
     )
@@ -232,7 +232,7 @@ def test_automatic_due_sources_are_not_all_sources(engine, monkeypatch):
         process_manual_request(
             engine,
             sources(),
-            search_path=ROOT / "config/searches.yaml",
+            search_path=ROOT / "tests/fixtures/searches.yaml",
             profile_path=ROOT / "config/profile.demo.yaml",
         )
     )
@@ -257,7 +257,7 @@ def test_migration_0004(tmp_path):
             session.execute(
                 __import__("sqlalchemy").text("SELECT version_num FROM alembic_version")
             ).scalar()
-            == "0006"
+            == "0008"
         )
     engine.dispose()
 
@@ -298,7 +298,7 @@ def test_scheduler_creates_automatic_task_when_enabled(engine, monkeypatch):
     monkeypatch.setattr("job_assistant.automation.scheduler.collect", fake_collect)
     monkeypatch.setattr("job_assistant.automation.scheduler.asyncio.sleep", stop_after_cycle)
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "config/searches.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(serve(engine, poll_seconds=10))
     with Session(engine) as session:
