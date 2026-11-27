@@ -274,7 +274,7 @@ def test_migration_0006(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'migration.db'}")
     assert "llm_job_analyses" in inspect(engine).get_table_names()
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
 
 
 def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):
@@ -283,7 +283,7 @@ def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):
     from job_assistant.web.app import create_app
 
     root = Path(__file__).parents[1]
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "config/searches.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(root / "config/profile.demo.yaml"))
     monkeypatch.setenv("OLLAMA_MODEL", "qwen2.5:3b")
     engine = create_engine(f"sqlite:///{tmp_path / 'web-llm.db'}")
@@ -307,20 +307,25 @@ def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):
         )
     app = create_app(engine=engine)
     with TestClient(app) as client:
-        assert "Analyser avec le LLM" in client.get("/jobs/1").text
+        assert "Analyser" in client.get("/jobs/1").text
         assert client.post("/jobs/1/analyze", data={"csrf_token": "incorrect"}).status_code == 403
         queued = client.post(
             "/jobs/1/analyze", data={"csrf_token": app.state.csrf_token}, follow_redirects=False
         )
         assert queued.status_code == 303
-        assert "en attente" in client.get("/jobs/1").text
+        assert "Analyse de l'annonce en cours" in client.get("/jobs/1").text
         assert len(client.get("/ranking?min_score=0").text) > 0
         task = claim(engine)
         assert task is not None
         from job_assistant.semantic.ollama import validated_result
 
         finish(engine, task[0], error="Ollama unavailable")
-        assert "Réessayer" in client.get("/jobs/1").text
+        # La première ouverture a déjà demandé une analyse automatique ;
+        # la demande explicite reste en attente tant qu'elle n'est pas traitée.
+        second = claim(engine)
+        assert second is not None
+        finish(engine, second[0], error="Ollama unavailable")
+        assert "Dernière analyse échouée" in client.get("/jobs/1").text
         assert client.post("/jobs/1/analyze/retry", data={"csrf_token": "wrong"}).status_code == 403
         assert (
             client.post(
@@ -348,7 +353,7 @@ def test_web_batch_queue(tmp_path, monkeypatch):
     from job_assistant.web.app import create_app
 
     root = Path(__file__).parents[1]
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "config/searches.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(root / "config/profile.demo.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'batch.db'}")
     Base.metadata.create_all(engine)

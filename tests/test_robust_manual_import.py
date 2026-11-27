@@ -131,13 +131,13 @@ def test_manual_paste_web_persists_and_deduplicates(tmp_path, monkeypatch):
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "config/searches.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(root / "config/profile.demo.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'manual.db'}")
     Base.metadata.create_all(engine)
     app = create_app(engine=engine)
     with TestClient(app) as client:
-        assert "Saisir une offre à partir de son texte" in client.get("/jobs").text
+        assert "Saisir le texte d'une annonce" in client.get("/jobs").text
         payload = {
             "url": "https://example.org/job/22",
             "title": "Ingénieur Data Science",

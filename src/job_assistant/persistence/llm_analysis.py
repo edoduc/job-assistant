@@ -15,7 +15,7 @@ from job_assistant.domain.job import JobOffer
 from job_assistant.domain.search import SearchProfile
 from job_assistant.persistence.models import LlmJobAnalysis, StoredJob, now_utc
 
-PROMPT_VERSION = "v2-dual-score-1"
+PROMPT_VERSION = "v2-offer-summary-2"
 
 
 def digest(data: object) -> str:
@@ -72,6 +72,7 @@ def enqueue(
     *,
     force: bool = False,
     settings: dict | None = None,
+    prompts: dict[str, str] | None = None,
 ) -> AnalysisRequest:
     if not model.strip() or len(model) > 128:
         raise ValueError("Modèle Ollama invalide")
@@ -97,7 +98,11 @@ def enqueue(
             offer_snapshot=offer.model_dump(mode="json"),
             profile_snapshot=candidate.model_dump(mode="json"),
             search_snapshot=search.model_dump(mode="json"),
-            result={"_settings": settings} if settings else None,
+            result={
+                **({"_settings": settings} if settings else {}),
+                **({"_prompts": prompts} if prompts else {}),
+            }
+            or None,
             created_at=now_utc(),
             updated_at=now_utc(),
         )
@@ -166,6 +171,19 @@ def finish(
             raise LookupError("Analyse introuvable")
         row.status = "FAILED" if error else "SUCCESS"
         row.result = result if not error else None
+        if result and not error:
+            job = session.get(StoredJob, row.job_id)
+            if job is not None and job.status != "REJECTED":
+                for field in (
+                    "city",
+                    "experience_years",
+                    "remote_days",
+                    "contract_label",
+                    "remote_label",
+                ):
+                    value = result.get(field)
+                    if value is not None and value != "":
+                        setattr(job, field, value)
         row.error = error[:500] if error else None
         row.updated_at = now_utc()
 

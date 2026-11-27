@@ -59,7 +59,7 @@ docker compose run --rm app job-assistant health
 docker compose exec db psql -U jobassistant -d jobassistant -c "SELECT version_num FROM alembic_version;"
 ```
 
-La dernière migration de cette version est `0006`. Les migrations sont **cumulatives**, appliquées par `job-assistant db upgrade` sur une base existante comme sur une base neuve.
+La dernière migration de cette évolution est `0007`. Les migrations sont **cumulatives**, appliquées par `job-assistant db upgrade` sur une base existante comme sur une base neuve.
 
 ## Arrêt et redémarrage
 

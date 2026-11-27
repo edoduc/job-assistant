@@ -33,7 +33,7 @@
   </form>
 </div>
 <details class="panel padded profile-section profile-collapsible" id="presentation">
-  <summary class="profile-category-title">Présentation professionnelle</summary>
+  <summary class="profile-category-title">Présentation professionnelle <small class="profile-token-count" data-token-key="presentation">—</small></summary>
   <div class="profile-collapsible-content">
     <div class="profile-section-heading profile-section-actions">
       <button type="button" class="secondary profile-edit-toggle" data-edit-target="presentation-form" aria-expanded="false">Modifier</button>
@@ -56,7 +56,7 @@
 </details>
 {% for kind, section_title, fields in sections %}
 <details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
-  <summary class="profile-category-title">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span></summary>
+  <summary class="profile-category-title">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> <small class="profile-token-count" data-token-group="{{ kind }}">—</small></summary>
   <div class="profile-collapsible-content">
   {% for item in candidate[kind] %}
     {% set form_id = kind ~ '-edit-' ~ loop.index0 %}
@@ -66,6 +66,7 @@
         {% if kind in ('experiences', 'education') %}
           <span class="profile-record-meta">{{ item.start_date or '—' }}{% if item.end_date %} – {{ item.end_date }}{% else %} – En cours{% endif %}</span>
         {% elif kind == 'languages' %}<span class="profile-record-meta">{{ item.level }}</span>{% endif %}
+        <small class="profile-token-count" data-token-key="{{ kind }}:{{ loop.index0 }}">—</small>
       </summary>
       <div class="profile-record-body">
         <div class="profile-section-heading profile-section-actions">
@@ -128,7 +129,7 @@
 {% endfor %}
 {% for kind, title in [('skills','Compétences'),('qualities','Qualités professionnelles')] %}
 <details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
-  <summary class="profile-category-title">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span></summary>
+  <summary class="profile-category-title">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> <small class="profile-token-count" data-token-key="{{ kind }}">—</small></summary>
   <div class="profile-collapsible-content">
     <div class="profile-section-heading profile-section-actions">
       <button type="button" class="secondary profile-edit-toggle" data-edit-target="{{ kind }}-form" aria-expanded="false">Modifier</button>

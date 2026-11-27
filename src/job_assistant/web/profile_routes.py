@@ -22,9 +22,10 @@ from job_assistant.domain.skills import Skill
 from job_assistant.persistence.profile_store import current_profile, save_profile
 from job_assistant.profile_cv import MAX_CV_BYTES, CvExtractionError, extract_cv_text
 from job_assistant.semantic.cv_import import analyze_cv
-from job_assistant.semantic.ollama import profile_text
+from job_assistant.semantic.ollama import profile_fragments, profile_text
 from job_assistant.semantic.profile_tokens import profile_token_info
 from job_assistant.semantic.settings import load_settings
+from job_assistant.semantic.token_count import count_many
 
 _FIELDS = {
     "experiences": (
@@ -182,6 +183,16 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
                 "method": "indisponible",
             }
         return JSONResponse(result)
+
+    @app.get("/profile/fragment-tokens")
+    async def profile_fragment_tokens():
+        # Uniquement les données enregistrées dans profile.yaml.
+        fragments = profile_fragments(profile())
+        for group in ("experiences", "education", "projects", "languages", "urls"):
+            items = [text for key, text in fragments.items() if key.startswith(group + ":")]
+            fragments[group] = "\n".join(items)
+        counts = await count_many(fragments, load_settings().llm)
+        return JSONResponse({"counts": counts}, headers={"Cache-Control": "no-store"})
 
     @app.post("/profile/cv/upload", response_class=HTMLResponse)
     async def upload_cv(

@@ -9,12 +9,12 @@ L’application associe une interface web, un moteur de règles explicable et, d
 | Domaine | Possibilités |
 | --- | --- |
 | Collecte | Sources de recrutement configurables, déclenchement manuel, planification et suivi des erreurs |
-| Annonces | Conservation des annonces aux intitulés ciblés, ajout volontaire par URL ou par texte, repérage de doublons potentiels |
+| Annonces | Ajout par URL ou par texte, analyse automatique à la première ouverture, favoris, filtres, scores et rejet restaurable |
 | Classement | Scores explicables, prise en compte des compétences, des contraintes et de l’expérience |
 | Analyse IA | Missions, compétences démontrées et points à vérifier avec Ollama local (facultatif) |
-| Profil | Parcours, projets, compétences, qualités, formations ; import PDF/DOCX et versions du profil |
-| Suivi | Enregistrer, marquer comme candidature effectuée ou rejeter une offre ; notifications locales |
-| Données | Historique des collectes, sauvegarde PostgreSQL et stockage persistant des CV |
+| Profil | Parcours, projets, compétences, qualités, formations et liens ; import ponctuel PDF/DOCX |
+| Alertes | Notifications locales pour les nouvelles offres pertinentes |
+| Données | Historique des collectes, annonces et analyses PostgreSQL ; profil en YAML |
 
 ## Démarrage rapide (Windows + Docker Desktop)
 
@@ -44,8 +44,8 @@ La collecte automatique est désactivée par défaut dans l’interface ; le ser
 2. **Collectes** : configurer les sources, lancer une collecte manuelle et observer sa progression ; activer la collecte automatique si souhaité.
 3. **Annonces** : examiner les offres conservées et ajouter une URL ou une description copiée depuis un site externe.
 4. **Classement** : comparer les annonces aux recherches actives et au profil candidat.
-5. **Analyse Ollama** : demander une analyse sur la fiche d’une offre ou traiter une sélection depuis le classement.
-6. **Suivi et notifications** : marquer les annonces, consulter les nouvelles offres pertinentes et les historiques.
+5. **Analyse LLM** : l’analyse se lance pour les nouvelles annonces importées ou à la première ouverture, avec réanalyse manuelle possible.
+6. **Favoris et notifications** : marquer les annonces favorites, rejeter ou restaurer une offre, consulter les alertes.
 
 ## Documentation
 
@@ -70,7 +70,7 @@ dans `config/profile.yaml`, sans stockage du profil dans PostgreSQL. Il comprend
 présentation libre et des objectifs, des expériences, des formations, des projets, des
 langues, des compétences, des qualités et des liens professionnels. Chaque champ de
 texte dispose d'un compteur de caractères. Le pied de page du profil affiche le modèle
-Ollama, sa fenêtre de contexte configurée et le nombre de tokens du
+LLM, sa fenêtre de contexte configurée et le nombre de tokens du
 texte du profil. Sans Ollama, la mesure est marquée indisponible.
 
 Un CV PDF ou DOCX est analysé ponctuellement par Ollama. Les propositions sont

@@ -14,11 +14,17 @@ MODEL_CONTEXTS = {
     "llama3.2:1b": [2048, 4096, 8192, 16384],
     "qwen2.5:3b": [2048, 4096, 8192, 16384, 32768],
     "mistral:7b": [2048, 4096, 8192, 16384, 32768],
+    "gemma3:4b": [2048, 4096, 8192, 16384, 32768],
+    "llama3.2:3b": [2048, 4096, 8192, 16384, 32768],
+    "phi3:3.8b": [2048, 4096, 8192, 16384],
 }
 MODEL_LABELS = {
     "llama3.2:1b": "Meta · Llama 3.2 1B",
     "qwen2.5:3b": "Alibaba · Qwen 2.5 3B",
     "mistral:7b": "Mistral AI · Mistral 7B",
+    "gemma3:4b": "Google · Gemma 3 4B",
+    "llama3.2:3b": "Meta · Llama 3.2 3B",
+    "phi3:3.8b": "Microsoft · Phi-3 3.8B",
 }
 _LOCK = RLock()
 
@@ -57,8 +63,13 @@ class LlmSettings(BaseModel):
 
     @model_validator(mode="after")
     def valid_windows(self):
-        if set(self.model_windows) != set(MODEL_CONTEXTS):
-            raise ValueError("Catalogue de modèles incomplet ou inconnu")
+        # Le llm.yaml existant peut ne contenir que les trois modèles historiques.
+        # Compléter le catalogue en mémoire, sans modifier la configuration personnelle.
+        unknown = set(self.model_windows) - set(MODEL_CONTEXTS)
+        if unknown:
+            raise ValueError("Catalogue de modèles inconnu")
+        for name, defaults in MODEL_CONTEXTS.items():
+            self.model_windows.setdefault(name, list(defaults))
         for name, windows in self.model_windows.items():
             if (
                 not windows

@@ -63,6 +63,26 @@
       if (status) status.hidden = false;
     });
   }
+  fetch('/profile/fragment-tokens', {cache: 'no-store'})
+    .then((response) => {
+      if (!response.ok) throw new Error('Comptage indisponible');
+      return response.json();
+    }).then(({counts}) => {
+      document.querySelectorAll('[data-token-key]').forEach((el) => {
+        const count = counts[el.dataset.tokenKey];
+        el.textContent = Number.isInteger(count) ?
+          `${count.toLocaleString('fr-FR')} tokens` : '—';
+      });
+      document.querySelectorAll('[data-token-group]').forEach((el) => {
+        const count = counts[el.dataset.tokenGroup];
+        el.textContent = Number.isInteger(count) ?
+          `${count.toLocaleString('fr-FR')} tokens` : '—';
+      });
+    }).catch(() => {
+      document.querySelectorAll('.profile-token-count').forEach((el) => {
+        el.textContent = '—';
+      });
+    });
   if (!document.getElementById('profile-llm-tokens')) return;
   fetch('/profile/tokens').then((response) => {
     if (!response.ok) throw new Error('Comptage indisponible');

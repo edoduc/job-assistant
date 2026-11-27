@@ -121,7 +121,7 @@ def test_notifications_created_once_and_can_be_read(engine):
         skipped={"alpha": 0},
     )
     run = save_collection(engine, result)
-    searches = load_searches(ROOT / "config/searches.yaml")
+    searches = load_searches(ROOT / "tests/fixtures/searches.yaml")
     # A zéro pour tester la notification sans dépendre des compétences de la démo.
     for search in searches.searches:
         search.minimum_score = 0
@@ -146,7 +146,7 @@ def test_notifications_skip_incompatible_and_low_score(engine):
     )
     run = save_collection(engine, result)
     profile = load_profile(ROOT / "config/profile.demo.yaml")
-    searches = load_searches(ROOT / "config/searches.yaml")
+    searches = load_searches(ROOT / "tests/fixtures/searches.yaml")
     for search in searches.searches:
         search.minimum_score = 0
     assert notify_new_jobs(engine, run.id, profile, searches).created == 0
@@ -164,7 +164,7 @@ def test_collect_due_skips_when_no_sources_due(engine, tmp_path, monkeypatch):
         collect_due_once(
             engine,
             SourcesConfig(sources=[source()]),
-            search_path=ROOT / "config/searches.yaml",
+            search_path=ROOT / "tests/fixtures/searches.yaml",
             profile_path=ROOT / "config/profile.demo.yaml",
         )
     )
@@ -185,7 +185,7 @@ def test_collect_due_persists_and_notifies(engine, monkeypatch):
         collect_due_once(
             engine,
             SourcesConfig(sources=[source()]),
-            search_path=ROOT / "config/searches.yaml",
+            search_path=ROOT / "tests/fixtures/searches.yaml",
             profile_path=ROOT / "config/profile.demo.yaml",
         )
     )
@@ -199,7 +199,7 @@ def test_collect_due_persists_and_notifies(engine, monkeypatch):
             collect_due_once(
                 engine,
                 SourcesConfig(sources=[source()]),
-                search_path=ROOT / "config/searches.yaml",
+                search_path=ROOT / "tests/fixtures/searches.yaml",
                 profile_path=ROOT / "config/profile.demo.yaml",
             )
         )
@@ -217,7 +217,7 @@ def test_web_notifications_and_csrf(engine):
         ),
     )
     profile = load_profile(ROOT / "config/profile.demo.yaml")
-    searches = load_searches(ROOT / "config/searches.yaml")
+    searches = load_searches(ROOT / "tests/fixtures/searches.yaml")
     for search in searches.searches:
         search.minimum_score = 0
     notify_new_jobs(engine, run.id, profile, searches)
