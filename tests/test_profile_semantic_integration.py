@@ -12,24 +12,24 @@ from job_assistant.semantic.ollama import profile_text, validated_result
 from job_assistant.semantic.settings import TaskSettings
 
 
-def test_dual_scores_are_independent_and_evidence_based():
+def test_dual_scores_are_independent():
     person = Candidate(
         presentation="Je souhaite développer des modèles Python en santé", skills=["Python"]
     )
     result = response()
     result["aspirations"] = [
         {
-            "offer_evidence": "Build Python models",
-            "profile_evidence": "développer des modèles Python",
+            "point": "Construire des modèles Python",
+            "justification": "Objectif identique.",
             "assessment": "MATCH",
         }
     ]
     tested = validated_result(result, offer(), person, search())
     assert tested["skills_score"] == 100
     assert tested["aspirations_score"] == 100
-    result["aspirations"][0]["profile_evidence"] = "désir inventé"
+    result["aspirations"][0]["assessment"] = "UNKNOWN"
     tested = validated_result(result, offer(), person, search())
-    assert tested["aspirations_score"] == 0
+    assert tested["aspirations_score"] is None
     assert tested["skills_score"] == 100
 
 

@@ -84,6 +84,17 @@ async function refreshContext(edited = false) {
     const response = await fetch(endpoint, options);
     if (!response.ok) throw new Error('Comptage indisponible');
     const data = await response.json();
+    document.querySelectorAll('[data-step-tokens]').forEach((element) => {
+      const step = data.steps?.[Number(element.dataset.stepTokens)];
+      element.textContent = step && Number.isInteger(step.prompt_total)
+        ? `${step.prompt_total.toLocaleString('fr-FR')} tokens` : '—';
+    });
+    const caption = document.getElementById('analysis-context-caption');
+    if (caption) {
+      caption.textContent = data.heaviest_step
+        ? `Fenêtre de contexte : ${data.max} tokens · jauge : ${data.heaviest_step.split(' (')[0]}`
+        : `Fenêtre de contexte : ${data.max} tokens`;
+    }
     legend.replaceChildren();
     const values = [
       ['Profil', data.parts.Profil, 'context-1'],
@@ -121,12 +132,6 @@ async function refreshContext(edited = false) {
     } else {
       warning.hidden = false;
       warning.textContent = 'Comptage exact indisponible pour ce modèle ou ce contexte.';
-    }
-    if (data.offer_truncated && !edited) {
-      const trunc = document.createElement('span');
-      trunc.className = 'context-warning';
-      trunc.textContent = 'L’annonce a été raccourcie pour le prompt.';
-      legend.append(trunc);
     }
   } catch (error) {
     legend.textContent = 'Comptage exact indisponible.';

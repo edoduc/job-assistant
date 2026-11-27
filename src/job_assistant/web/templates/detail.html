@@ -30,6 +30,7 @@
       <p class="muted" role="alert">Dernière analyse échouée : {{ semantic_activity.error }}</p>
     {% endif %}
     {% if semantic and semantic.status == 'SUCCESS' and semantic.result %}
+    {% if semantic.result.get("diagnostics") %}<details><summary>Diagnostic de l’analyse</summary><pre class="offer-raw-data">{{ semantic.result.diagnostics | tojson(indent=2) }}</pre></details>{% endif %}
       <p class="muted small">Modèle : {{ semantic.model }}</p>
       <div class="profile-columns semantic-scores">
         <div class="panel padded"><strong>Compatibilité compétences</strong><p><strong>{{ (semantic.result.skills_score|string + '/100') if semantic.result.skills_score is not none else 'Non évaluée' }}</strong></p></div>
@@ -39,16 +40,16 @@
       <ul>{% for mission in semantic.result.get('missions', []) %}<li>{{ mission }}</li>{% else %}<li>—</li>{% endfor %}</ul>
       <h3>2. Adéquation aux aspirations</h3>
       <strong>En adéquation</strong>
-      <ul>{% for item in semantic.result.get('aspiration_matches', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <ul>{% for item in semantic.result.get('aspirations', []) if item.status == 'MATCH' %}<li>{{ item.point }}{% if item.justification %}<br><span class="muted small">{{ item.justification }}</span>{% endif %}</li>{% else %}<li>—</li>{% endfor %}</ul>
       <strong>Points de décalage</strong>
-      <ul>{% for item in semantic.result.get('aspiration_mismatches', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <ul>{% for item in semantic.result.get('aspirations', []) if item.status == 'MISMATCH' %}<li>{{ item.point }}{% if item.justification %}<br><span class="muted small">{{ item.justification }}</span>{% endif %}</li>{% else %}<li>—</li>{% endfor %}</ul>
       <h3>3. Compétences demandées</h3>
       <strong>Compétences démontrées</strong>
-      <ul>{% for item in semantic.result.get('matched', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <ul>{% for item in semantic.result.get('requirements', []) if item.status == 'MATCH' %}<li>{{ item.skill }}{% if item.justification %}<br><span class="muted small">{{ item.justification }}</span>{% endif %}</li>{% else %}<li>—</li>{% endfor %}</ul>
       <strong>Compétences incertaines</strong>
-      <ul>{% for item in semantic.result.get('unverified', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <ul>{% for item in semantic.result.get('requirements', []) if item.status == 'UNKNOWN' %}<li>{{ item.skill }}{% if item.justification %}<br><span class="muted small">{{ item.justification }}</span>{% endif %}</li>{% else %}<li>—</li>{% endfor %}</ul>
       <strong>Compétences explicitement absentes</strong>
-      <ul>{% for item in semantic.result.get('missing', []) %}<li>{{ item }}</li>{% else %}<li>—</li>{% endfor %}</ul>
+      <ul>{% for item in semantic.result.get('requirements', []) if item.status == 'GAP' %}<li>{{ item.skill }}{% if item.justification %}<br><span class="muted small">{{ item.justification }}</span>{% endif %}</li>{% else %}<li>—</li>{% endfor %}</ul>
       <h3>4. Commentaires additionnels</h3>
       <ul>{% for comment in semantic.result.get('comments', []) %}<li>{{ comment }}</li>{% else %}<li>—</li>{% endfor %}</ul>
     {% else %}
@@ -67,31 +68,51 @@
         <h2>Prompt d'analyse</h2>
         <button type="button" class="secondary" id="analysis-prompt-close">Fermer</button>
       </div>
+      {% if saved_system_prompt is none %}
+      <section class="prompt-steps">
+        <h3>Analyse par défaut en 3 étapes</h3>
+        <p class="muted small">Chaque étape est un appel distinct au modèle. Ces prompts sont exactement ceux envoyés ; aux étapes 2 et 3, le repère entre chevrons est remplacé, à chaque appel, par une compétence ou une mission extraite à l'étape 1.</p>
+        {% for step in analysis_steps %}
+        <details class="prompt-step"{% if loop.first %} open{% endif %}>
+          <summary>{{ step.title }} · <span data-step-tokens="{{ loop.index0 }}">…</span></summary>
+          <label>Prompt système
+            <textarea readonly rows="8" spellcheck="false">{{ step.system }}</textarea>
+          </label>
+          <label>Prompt utilisateur
+            <textarea readonly rows="10" spellcheck="false">{{ step.user }}</textarea>
+          </label>
+        </details>
+        {% endfor %}
+      </section>
+      {% else %}
+      <p class="muted small" role="note">Des prompts personnalisés sont enregistrés : l'analyse s'effectue en un seul appel avec les prompts ci-dessous. Rétablis le prompt d'origine pour revenir aux trois étapes.</p>
+      {% endif %}
+      <details class="prompt-custom"{% if saved_system_prompt is not none %} open{% endif %}>
+      <summary>Prompts personnalisés (analyse en un seul appel)</summary>
       <form action="/jobs/{{ stored.id }}/prompt" method="post" id="analysis-prompt-form"
             >
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label>Message system — contenu brut
+        <p class="muted small">Enregistrer des prompts personnalisés remplace l'analyse en 3 étapes par un seul appel avec ces deux prompts.</p>
+        <label>Prompt système
           <textarea name="system_prompt" rows="9" required spellcheck="false">{{ saved_system_prompt if saved_system_prompt is not none else default_system_prompt }}</textarea>
         </label>
-        <label>Message user — contenu brut (annonce et profil)
+        <label>Prompt utilisateur (annonce et profil)
           <textarea name="user_prompt" rows="18" required spellcheck="false">{{ saved_user_prompt if saved_user_prompt is not none else default_user_prompt }}</textarea>
         </label>
-        <details>
-          <summary>Format JSON transmis à Ollama (lecture seule)</summary>
-          <pre class="offer-raw-data">{{ analysis_schema | tojson(indent=2) }}</pre>
-        </details>
+
         <div class="profile-form-actions">
           <button type="submit" id="analysis-prompt-save" disabled>Enregistrer les modifications</button>
           {% if saved_system_prompt is not none %}<button type="submit" class="secondary" form="analysis-prompt-reset-form">Rétablir le prompt d'origine</button>{% endif %}
         </div>
       </form>
+      </details>
     </dialog>
     <form id="analysis-prompt-reset-form" action="/jobs/{{ stored.id }}/prompt/reset" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     </form>
     <div class="context-breakdown" id="analysis-context"
          data-job-id="{{ stored.id }}" data-max="{{ model_settings.num_ctx }}">
-      <div class="context-caption">Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</div>
+      <div class="context-caption" id="analysis-context-caption">Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</div>
       <div class="context-bar" id="analysis-context-bar" aria-label="Occupation de la fenêtre de contexte"></div>
       <div class="context-legend" id="analysis-context-legend">
         <span>Comptage des tokens en cours…</span>

@@ -7,11 +7,9 @@
   <form action="/jobs/import" method="post" class="import-job-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>URL de l'annonce<input name="url" type="url" required maxlength="2048" pattern="https://.*"></label>
-    <label>Ville (facultatif)<input name="city" maxlength="150"></label>
-    <label>Contrat (facultatif)<select name="contract"><option value="">À déterminer</option>{% for val in ['CDI','CDD','FREELANCE','INTERNSHIP'] %}<option value="{{ val }}">{{ val }}</option>{% endfor %}</select></label>
-    <button type="submit">Ajouter et analyser</button>
+    <button type="submit">Importer depuis l’URL et analyser</button>
   </form>
-  <details class="manual-paste"><summary>Saisir le texte d'une annonce</summary>
+  <details class="manual-paste"><summary>Ou saisir manuellement une annonce</summary>
     <form action="/jobs/import/paste" method="post" class="import-job-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>URL officielle<input name="url" type="url" required maxlength="2048" pattern="https://.*"></label>

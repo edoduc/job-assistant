@@ -9,20 +9,21 @@ Une sauvegarde du prompt ne déclenche pas d'analyse ; le bouton Analyser utilis
 le prompt enregistré, ou le prompt construit automatiquement si aucun n'existe.
 « Rétablir le prompt d'origine » supprime le remplacement enregistré.
 
-## Diagnostic des offres
+## Analyse et prompts
 
-Le prompt user contient maintenant, outre la description de l'annonce, le JSON
-complet de ses métadonnées collectées (dont les objets/listes imbriqués), et les
-fiches du profil. Les citations peuvent être vérifiées dans toutes ces données,
-ainsi que dans les expériences du profil pour l'adéquation aux aspirations.
-Le schéma JSON de la réponse est visible en lecture seule dans la fenêtre Prompt.
-Les messages system et user sont affichés tels qu'envoyés à Ollama pour la
-première tentative (une tentative de récupération automatique peut avoir un
-contenu user réduit si elle utilise le prompt par défaut).
+Le comportement par défaut est décrit dans `analyse-pipeline-v3.md` : analyse en
+plusieurs étapes, jugement par le modèle, sans vérification des citations. Le
+prompt user du mode un seul appel contient la description de l'annonce, le JSON
+complet de ses métadonnées collectées (dont les objets et listes imbriqués) et
+les fiches du profil. Dans la fenêtre Prompt, chaque étape par défaut est
+montrée avec ses messages system et user tels qu'envoyés ; en mode personnalisé,
+les deux messages sont ceux de l'appel unique, pour la première tentative (une
+tentative de récupération automatique peut avoir un contenu user réduit si elle
+utilise le prompt par défaut).
 
 La qualité des extractions dépend du modèle local et du contexte. Ces changements
 ne garantissent pas qu'un modèle de 3 ou 4 milliards de paramètres remplisse
-chaque champ. Une valeur sans preuve reste inconnue.
+chaque champ ni juge correctement chaque compétence.
 
 ## Modèles
 

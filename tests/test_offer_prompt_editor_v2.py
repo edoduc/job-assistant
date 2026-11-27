@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from test_semantic_ollama import offer, search
+from test_semantic_ollama import offer, response, search
 
 from job_assistant.domain.candidate import Candidate
 from job_assistant.persistence.models import Base, LlmJobAnalysis, StoredJob, now_utc
@@ -86,7 +86,7 @@ def test_save_prompt_no_analysis_then_analyze_with_saved_and_reset(tmp_path, mon
     db.dispose()
 
 
-def test_prompt_contains_structured_nested_collected_evidence():
+def test_prompt_contains_structured_nested_collected_metadata():
     listing = offer().model_copy(
         update={
             "location_text": "Lyon",
@@ -99,13 +99,7 @@ def test_prompt_contains_structured_nested_collected_evidence():
     assert '"experience_requirements"' in user
     assert "Contrat: CDI" in user
     result = validated_result(
-        {
-            "city": "Lyon",
-            "city_evidence": "Lyon",
-            "experience_evidence": "5 ans d'expérience",
-            "contract_label": "CDI",
-            "contract_evidence": "Contrat: CDI",
-        },
+        {**response(), "city": "Lyon", "experience_years": 5, "contract_label": "CDI"},
         listing,
         Candidate(presentation="Je veux faire de l'IA."),
         search(),
@@ -129,32 +123,18 @@ def test_new_models_and_legacy_settings_are_compatible():
 
 def test_manual_form_contains_optional_city_and_contract():
     template = (ROOT / "src/job_assistant/web/templates/jobs.html").read_text()
-    assert template.count('name="city"') >= 3  # imports + filter
-    assert template.count('name="contract"') >= 3
-    # Le contrat est facultatif : les deux formulaires d'import doivent
-    # permettre une sélection vide, quel que soit le libellé affiché.
     import re
 
-    optional_contracts = re.findall(
-        r'<select\b[^>]*name="contract"[^>]*>\s*<option\b[^>]*value=""',
-        template,
-    )
-    assert len(optional_contracts) >= 2
+    url_form = template.split('action="/jobs/import"')[1].split("</form>")[0]
+    paste_form = template.split('action="/jobs/import/paste"')[1].split("</form>")[0]
+    assert 'name="city"' not in url_form
+    assert 'name="contract"' not in url_form
+    assert 'name="url"' in url_form
+    assert 'name="city"' in paste_form
+    assert re.search(r'<select[^>]*name="contract"[^>]*>\s*<option[^>]*value=""', paste_form)
 
 
-def test_profile_from_any_section_can_support_aspiration():
-    from job_assistant.domain.candidate import Experience
-
-    candidate = Candidate(
-        presentation="Objectif : robotique",
-        experiences=[
-            Experience(
-                job_title="Ingénieur automatisation",
-                organization="Acme",
-                description="Conception de systèmes embarqués et de robots industriels",
-            )
-        ],
-    )
+def test_aspiration_judged_by_the_model_gives_a_score():
     listing = offer().model_copy(
         update={
             "description": "Développement de systèmes embarqués innovants pour la robotique.",
@@ -162,20 +142,22 @@ def test_profile_from_any_section_can_support_aspiration():
     )
     data = validated_result(
         {
+            **response(),
             "aspirations": [
                 {
-                    "offer_evidence": "systèmes embarqués innovants",
-                    "profile_evidence": "systèmes embarqués et de robots industriels",
+                    "point": "Systèmes embarqués pour la robotique",
+                    "justification": "Son expérience en robots industriels converge.",
                     "assessment": "MATCH",
                 }
             ],
         },
         listing,
-        candidate,
+        Candidate(presentation="Objectif : robotique"),
         search(),
     )
     assert data["aspirations_score"] == 100
-    assert SYSTEM.find("français") >= 0
+    assert data["aspiration_matches"] == ["Systèmes embarqués pour la robotique"]
+    assert "français" in SYSTEM
 
 
 def test_pasted_manual_city_and_contract_persist_before_llm(tmp_path, monkeypatch):
