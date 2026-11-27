@@ -178,6 +178,11 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .prompt-dialog{width:min(1050px,96vw)}
 .prompt-dialog form{display:flex;flex-direction:column;gap:12px}
 .prompt-dialog textarea{display:block;width:100%;font-family:ui-monospace,monospace;font-size:12px;line-height:1.45}
+.prompt-step{margin:.5rem 0;border:1px solid #e3e7ef;border-radius:.5rem;padding:.5rem .8rem}
+.prompt-step summary{cursor:pointer;font-weight:650;font-size:.85rem}
+.prompt-step label{margin-top:.6rem}
+.prompt-step textarea[readonly]{background:#f6f8fc;color:#3a475c}
+.prompt-custom>summary{cursor:pointer;font-weight:700;color:#234c96;margin:.9rem 0 .5rem}
 .offer-raw-data{max-height:65vh}
 .profile-token-count{font-size:.69rem;color:#8490a2;font-weight:400;margin-left:.5rem}
 @media(max-width:780px){.context-breakdown{width:100%}}

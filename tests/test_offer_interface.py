@@ -34,7 +34,7 @@ def test_detail_has_polling_overlay_preview_and_context():
     assert "location.reload()" in js
 
 
-def test_verified_bullets_and_explicit_gaps():
+def test_llm_judgement_is_organised_into_matched_unknown_and_missing():
     offer = JobOffer(
         title="AI Engineer",
         company="Example",
@@ -60,35 +60,30 @@ def test_verified_bullets_and_explicit_gaps():
     )
     result = validated_result(
         {
-            "missions": [{"text": "Développement Python", "evidence": "Développement Python"}],
+            "city": "Paris",
+            "experience_years": 3,
+            "contract_label": "CDI",
+            "remote_label": None,
+            "remote_days": None,
+            "missions": ["Développement Python"],
             "requirements": [
-                {
-                    "skill": "Python",
-                    "offer_evidence": "Python",
-                    "profile_evidence": "Python",
-                    "assessment": "MATCH",
-                },
-                {
-                    "skill": "Robotique",
-                    "offer_evidence": "robotique",
-                    "profile_evidence": "",
-                    "assessment": "GAP",
-                },
+                {"skill": "Python", "justification": "Compétence listée.", "assessment": "MATCH"},
+                {"skill": "Robotique", "justification": "Rien de précis.", "assessment": "UNKNOWN"},
+                {"skill": "Java", "justification": "Non maîtrisé.", "assessment": "GAP"},
             ],
             "aspirations": [
                 {
-                    "offer_evidence": "robotique",
-                    "profile_evidence": "robotique",
+                    "point": "Missions en robotique",
+                    "justification": "Objectif robotique.",
                     "assessment": "MATCH",
                 },
+                {
+                    "point": "Travail de nuit",
+                    "justification": "Non souhaité.",
+                    "assessment": "MISMATCH",
+                },
             ],
-            "comments": [
-                {"text": "CDI à Paris", "evidence": "CDI à Paris"},
-                {"text": "Fausse info", "evidence": "INVENTÉ"},
-            ],
-            "city": "Paris",
-            "city_evidence": "CDI à Paris",
-            "experience_evidence": "3-5 ans d'expérience",
+            "comments": ["CDI à Paris"],
         },
         offer,
         candidate,
@@ -97,8 +92,11 @@ def test_verified_bullets_and_explicit_gaps():
     assert result["missions"] == ["Développement Python"]
     assert result["matched"] == ["Python"]
     assert result["unverified"] == ["Robotique"]
-    assert result["missing"] == []
-    assert result["aspiration_matches"] == ["robotique"]
+    assert result["missing"] == ["Java"]
+    assert result["aspiration_matches"] == ["Missions en robotique"]
+    assert result["aspiration_mismatches"] == ["Travail de nuit"]
     assert result["comments"] == ["CDI à Paris"]
     assert result["experience_years"] == 3
     assert result["city"] == "Paris"
+    assert result["skills_score"] == 33
+    assert result["aspirations_score"] == 50

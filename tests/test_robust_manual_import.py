@@ -137,7 +137,7 @@ def test_manual_paste_web_persists_and_deduplicates(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     app = create_app(engine=engine)
     with TestClient(app) as client:
-        assert "Saisir le texte d'une annonce" in client.get("/jobs").text
+        assert "saisir manuellement une annonce" in client.get("/jobs").text
         payload = {
             "url": "https://example.org/job/22",
             "title": "Ingénieur Data Science",

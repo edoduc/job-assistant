@@ -15,6 +15,7 @@
       {% endfor %}
       </select>
     </label>
+    <p class="muted small"><a href="https://ollama.com/search?c=local" target="_blank" rel="noopener noreferrer">Consulter les modèles Ollama</a></p>
     <p class="muted small">Pour installer un modèle absent, utilise <code>ollama pull</code>. Les modèles disponibles sont détectés dans Ollama. <code>llama3.2</code> correspond au modèle 3B.</p>
     <label>Fenêtre de contexte : <output class="context-value">{{ '{:,}'.format(entry.num_ctx).replace(',', ' ') }}</output> tokens
       <input class="context-slider" type="range" name="num_ctx" min="0" max="4" step="1" value="0">

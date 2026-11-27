@@ -37,34 +37,43 @@ précédente analyse réussie. Pendant une analyse, un écran de chargement bloq
 les actions de la fiche et le navigateur interroge automatiquement son statut.
 L'analyse s'affiche dès sa fin, sans rafraîchissement manuel.
 
-L'analyse enrichit les champs de la liste lorsqu'elle trouve une preuve textuelle
-explicite. Une exigence de « 3–5 ans » est affichée « 3 ans », tandis que
-« 5 ans dont 3 en Python » est affichée « 5 ans ». L'extraction de la ville,
-du contrat et des jours de télétravail n'invente pas les informations absentes.
+L'analyse renseigne les champs de la liste (ville, expérience minimale, contrat,
+télétravail) à partir de la réponse du modèle. Les valeurs déjà connues par la
+collecte (par exemple le contrat) priment ; le modèle complète les champs vides.
+Une exigence de « 3–5 ans » est affichée « 3 ans », tandis que
+« 5 ans dont 3 en Python » est affichée « 5 ans ». Un champ non indiqué par
+l'annonce reste vide. Un petit modèle peut se tromper : relire les informations
+avant de s'y fier.
 
 Le bouton **Aperçu** affiche dans une seule fenêtre le contenu JSON conservé
 à la collecte (automatique ou manuelle), avant les enrichissements LLM.
 Il s'agit des données extraites et enregistrées par Job Assistant, pas du code
 HTML brut de la page externe, qui n'est pas conservé.
 
-Le bouton **Prompt** ouvre les deux messages préparés pour l'analyse :
-les instructions système et le message contenant l'annonce et le profil.
-Les deux textes peuvent être édités avant de lancer une nouvelle analyse.
-Cette modification est propre à la demande : elle ne modifie ni le profil YAML
-ni les instructions par défaut. Le modèle reçoit la totalité du texte affiché
-dans ces deux champs. Le prompt demande une réponse en français, quelle que soit
-la langue de l'annonce.
+Le bouton **Prompt** ouvre une fenêtre qui liste chaque étape de l'analyse
+(extraction des faits, puis un jugement par compétence et par mission) avec son
+prompt système et son prompt utilisateur en lecture seule, et le nombre exact de
+tokens de l'étape. Ce sont les textes réellement envoyés ; aux étapes 2 et 3, le
+repère entre chevrons est remplacé à chaque appel par la compétence ou la mission
+extraite à l'étape 1. Le volet **Prompts personnalisés (analyse en un seul appel)**
+permet de remplacer ces étapes, pour cette annonce, par un seul appel avec deux
+prompts éditables ; **Rétablir le prompt d'origine** revient aux étapes. Cette
+modification ne change ni le profil YAML ni les instructions par défaut. Les
+prompts demandent une réponse en français, quelle que soit la langue de l'annonce.
 
 Sous les boutons, une barre occupant la moitié de la largeur présente les tokens
 du profil, de l'annonce, des instructions et la réponse maximale réservée,
-définie dans les paramètres LLM. Le comptage utilise Ollama et le tokenizer
+définie dans les paramètres LLM. Avec les étapes par défaut, la barre montre
+l'étape la plus volumineuse (la mention est affichée au-dessus), chaque étape
+se comptant séparément car chaque appel est indépendant. Le comptage utilise Ollama et le tokenizer
 du modèle configuré, sans approximation par caractères. Le total du prompt
 conversationnel inclut son gabarit et les rôles. Le coût de cet encadrement
 est rattaché à « Instructions » pour que les segments et le total concordent.
 Lorsqu'un comptage exact n'est pas possible, l'interface l'indique.
-Après édition du prompt, utiliser **Compter les tokens** pour actualiser la
-répartition avant l'envoi. Si une annonce a dû être raccourcie pour le contexte,
-un avertissement apparaît ; les données enregistrées restent intégrales.
+Après édition d'un prompt personnalisé, la répartition est actualisée avant
+l'envoi. Aucun texte n'est tronqué avant l'envoi à Ollama :
+si le prompt et la réponse réservée dépassent la fenêtre de contexte, un
+avertissement apparaît et Ollama peut ignorer le début du prompt.
 
 La fiche permet de **Supprimer l'annonce** : elle devient `REJECTED` en base,
 disparaît de la liste habituelle et n'est pas réactivée par une collecte de

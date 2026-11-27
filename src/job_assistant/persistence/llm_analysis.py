@@ -15,7 +15,7 @@ from job_assistant.domain.job import JobOffer
 from job_assistant.domain.search import SearchProfile
 from job_assistant.persistence.models import LlmJobAnalysis, StoredJob, now_utc
 
-PROMPT_VERSION = "v2-offer-summary-2"
+PROMPT_VERSION = "v3-semantic-judgement"
 
 
 def digest(data: object) -> str:

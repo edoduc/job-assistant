@@ -191,6 +191,9 @@ def save_collection(
                 if stored.status == "REJECTED":
                     # Rejet explicite : ne jamais réactiver, même si l'ATS republie.
                     continue
+                for field, value in initial_job_fields(offer).items():
+                    if value is not None and getattr(stored, field) is None:
+                        setattr(stored, field, value)
                 previous = stored.fingerprint
                 was_missing = stored.status != "OPEN"
                 stored.last_seen_at = timestamp
@@ -202,9 +205,6 @@ def save_collection(
                     stored.canonical_url = offer.canonical_url
                     stored.payload = offer.model_dump(mode="json")
                     stored.fingerprint = digest
-                    for field, value in initial_job_fields(offer).items():
-                        if value is not None and getattr(stored, field) is None:
-                            setattr(stored, field, value)
                     run.updated += 1
                     kind = "UPDATED"
                 else:

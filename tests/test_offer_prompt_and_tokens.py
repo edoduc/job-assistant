@@ -41,9 +41,11 @@ def test_profile_fragments_use_exact_saved_serialization():
 
 def test_prompt_contains_source_location_profile_and_french_rule():
     listing = offer().model_copy(
-        update={"location_text": "Lyon, France", "description": "5 ans d'expérience. CDI."}
+        update={"location_text": "Lyon, France",
+                "description": "5 ans d'expérience. CDI."}
     )
-    prompt = _make_prompt(listing, Candidate(presentation="Je veux faire de l'IA."), retry=False)
+    prompt = _make_prompt(listing, Candidate(
+        presentation="Je veux faire de l'IA."), retry=False)
     assert "Localisation source : Lyon, France" in prompt
     assert "5 ans d'expérience" in prompt
     assert "Je veux faire de l'IA" in prompt
@@ -51,7 +53,8 @@ def test_prompt_contains_source_location_profile_and_french_rule():
 
 
 def test_profile_template_has_per_record_token_indicators():
-    template = (ROOT / "src/job_assistant/web/templates/profile.html").read_text()
+    template = (
+        ROOT / "src/job_assistant/web/templates/profile.html").read_text()
     assert 'data-token-key="{{ kind }}:{{ loop.index0 }}"' in template
     assert 'data-token-group="{{ kind }}"' in template
     assert 'data-token-key="presentation"' in template
@@ -106,12 +109,15 @@ def test_exact_ollama_token_count_and_truncation(monkeypatch):
 
 
 def test_user_edited_prompts_are_queued_and_protected(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
+    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(
+        ROOT / "config/profile.demo.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(
+        ROOT / "tests/fixtures/searches.yaml"))
     # Configuration LLM isolee : aucune dependance aux reglages personnels.
     llm_path = tmp_path / "llm.yaml"
     save_settings(
-        LlmSettings(llm=TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048)),
+        LlmSettings(llm=TaskSettings(model="qwen2.5:3b",
+                    num_ctx=4096, num_predict=2048)),
         llm_path,
     )
     monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
@@ -177,53 +183,45 @@ def test_user_edited_prompts_are_queued_and_protected(tmp_path, monkeypatch):
     engine.dispose()
 
 
-def test_source_location_can_prove_extracted_city():
-    from test_semantic_ollama import candidate, search
+def test_city_given_by_the_model_is_kept():
+    from test_semantic_ollama import candidate, response, search
 
     from job_assistant.semantic.ollama import validated_result
 
-    listing = offer().model_copy(
-        update={"location_text": "Lyon, France", "description": "Travail sur des modèles Python."}
-    )
+    listing = offer().model_copy(update={"location_text": "Lyon, France"})
     result = validated_result(
-        {
-            "city": "Lyon",
-            "city_evidence": "Lyon, France",
-            "missions": [
-                {
-                    "text": "Travail sur des modèles Python",
-                    "evidence": "Travail sur des modèles Python",
-                }
-            ],
-        },
-        listing,
-        candidate(),
-        search(),
-    )
+        {**response(), "city": "Lyon"}, listing, candidate(), search())
     assert result["city"] == "Lyon"
 
 
 def test_web_counting_uses_real_chat_total(tmp_path, monkeypatch):
     import job_assistant.web.app as module
 
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
+    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(
+        ROOT / "config/profile.demo.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(
+        ROOT / "tests/fixtures/searches.yaml"))
     # Configuration LLM isolee : aucune dependance aux reglages personnels.
     llm_path = tmp_path / "llm.yaml"
     save_settings(
-        LlmSettings(llm=TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048)),
+        LlmSettings(llm=TaskSettings(model="qwen2.5:3b",
+                    num_ctx=4096, num_predict=2048)),
         llm_path,
     )
     monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
 
-    async def fake_many(_texts, _settings):
-        return {"Profil": 90, "Annonce": 160, "Instructions": 60}
+    async def fake_many(texts, _settings):
+        label = next(iter(texts))
+        return {label: 90}
+
+    totals = iter([180, 320, 150])
+    seen = []
 
     async def fake_chat(system, user, settings, schema):
-        assert "français" in system
-        assert "PROFIL" in user
+        assert system and user
         assert schema
-        return 320
+        seen.append(user)
+        return next(totals)
 
     monkeypatch.setattr(module, "count_many", fake_many)
     monkeypatch.setattr(module, "count_chat_tokens", fake_chat)
@@ -249,8 +247,88 @@ def test_web_counting_uses_real_chat_total(tmp_path, monkeypatch):
     app = create_app(engine=engine)
     with TestClient(app) as client:
         data = client.get("/jobs/1/tokens").json()
+        assert len(seen) == 3
+        assert [step["prompt_total"]
+                for step in data["steps"]] == [180, 320, 150]
         assert data["prompt_total"] == 320
+        assert data["heaviest_step"].startswith("Étape 2")
         assert data["reserved"] == 2048
-        assert data["parts"]["Profil"] == 90
+        assert data["parts"] == {"Profil": 90,
+                                 "Annonce": 0, "Instructions": 230}
         assert data["max"] == 4096
+    engine.dispose()
+
+
+def test_analysis_steps_shown_are_the_prompts_sent():
+    from job_assistant.semantic.ollama import (
+        ASPECT_PLACEHOLDER,
+        ASPIRATION_SYSTEM,
+        FACTS_SYSTEM,
+        SKILL_PLACEHOLDER,
+        SKILL_SYSTEM,
+        _aspect_user,
+        _offer_text,
+        _skill_user,
+        analysis_steps,
+    )
+
+    person = Candidate(
+        presentation="Je veux faire de l'IA.", skills=["Python"])
+    steps = analysis_steps(offer(), person)
+    assert [step.system for step in steps] == [
+        FACTS_SYSTEM, SKILL_SYSTEM, ASPIRATION_SYSTEM]
+    assert steps[0].user == _offer_text(offer())
+    assert steps[1].user == _skill_user(person, SKILL_PLACEHOLDER)
+    assert steps[2].user == _aspect_user(person, ASPECT_PLACEHOLDER)
+    assert [step.repeated for step in steps] == [False, True, True]
+    assert steps[1].user.endswith(
+        f"COMPÉTENCE À ÉVALUER : {SKILL_PLACEHOLDER}")
+
+
+def test_prompt_popup_lists_every_step_and_custom_prompts(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(
+        ROOT / "config/profile.demo.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(
+        ROOT / "tests/fixtures/searches.yaml"))
+    monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "absent_llm.yaml"))
+    engine = create_engine(f"sqlite:///{tmp_path / 'popup.db'}")
+    Base.metadata.create_all(engine)
+    listing = offer()
+    with Session(engine) as session, session.begin():
+        session.add(
+            StoredJob(
+                source_id="manual",
+                external_id="popup-test",
+                title=listing.title,
+                company=listing.company,
+                status="OPEN",
+                fingerprint="f" * 64,
+                canonical_url=None,
+                payload=listing.model_dump(mode="json"),
+                first_seen_at=now_utc(),
+                last_seen_at=now_utc(),
+                missing_successful_runs=0,
+            )
+        )
+    app = create_app(engine=engine)
+    with TestClient(app) as client:
+        page = client.get("/jobs/1").text
+        assert page.count('class="prompt-step"') == 3
+        assert page.count("<textarea readonly") == 6
+        assert "Étape 1 — Extraction des faits de l&#39;offre" in page
+        assert "&lt;compétence extraite à l&#39;étape 1&gt;" in page
+        assert "&lt;mission extraite à l&#39;étape 1&gt;" in page
+        assert "Prompts personnalisés (analyse en un seul appel)" in page
+        client.post(
+            "/jobs/1/prompt",
+            data={
+                "csrf_token": app.state.csrf_token,
+                "system_prompt": "Prompt système perso",
+                "user_prompt": "Prompt utilisateur perso",
+            },
+        )
+        page = client.get("/jobs/1").text
+        assert 'class="prompt-step"' not in page
+        assert "Des prompts personnalisés sont enregistrés" in page
+        assert "Prompt système perso" in page
     engine.dispose()
