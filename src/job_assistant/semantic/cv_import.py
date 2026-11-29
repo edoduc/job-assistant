@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from job_assistant.domain.candidate import _month
 from job_assistant.ingestion.llm import validate_ollama_url
-from job_assistant.semantic.settings import load_settings
+from job_assistant.semantic.llm_client import chat
+from job_assistant.semantic.settings import load_settings, provider_of
 
 
 class CvSuggestion(BaseModel):
@@ -50,11 +51,13 @@ async def analyze_cv(text: str) -> list[dict]:
     url = (
         validate_ollama_url(os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
         + "/api/chat"
+        if provider_of(model) == "ollama"
+        else None
     )
     # Un CV extrêmement volumineux peut dépasser la fenêtre configurée.
     # Dans ce cas, on refuse plutôt que d'inventer à partir d'une coupure invisible.
     if len(text) > 22000:
-        raise ValueError("CV trop long pour l'analyse locale : utilise un document plus court")
+        raise ValueError("CV trop long pour l'analyse : utilise un document plus court")
     aliases = {
         "experience": "experiences",
         "expérience": "experiences",
@@ -78,28 +81,16 @@ async def analyze_cv(text: str) -> list[dict]:
                 if compact
                 else ""
             )
-            response = await client.post(
-                url,
-                json={
-                    "model": model,
-                    "stream": False,
-                    "format": CvProposals.model_json_schema(),
-                    "keep_alive": settings.keep_alive,
-                    "options": {
-                        "temperature": settings.temperature,
-                        "num_ctx": settings.num_ctx,
-                        "num_predict": settings.num_predict,
-                    },
-                    "messages": [
-                        {"role": "system", "content": SYSTEM},
-                        {"role": "user", "content": extra + "CV À ANALYSER :\n" + text},
-                    ],
-                },
+            reply = await chat(
+                client,
+                settings,
+                SYSTEM,
+                extra + "CV À ANALYSER :\n" + text,
+                CvProposals.model_json_schema(),
+                ollama_url=url,
             )
-            response.raise_for_status()
             try:
-                payload = response.json()
-                content = payload["message"]["content"]
+                content = reply.content
                 if not isinstance(content, str) or len(content) > 40000:
                     raise ValueError("Réponse CV absente ou trop longue")
                 raw = json.loads(content)
@@ -149,7 +140,7 @@ async def analyze_cv(text: str) -> list[dict]:
                 logger.warning("Propositions CV invalides (tentative %d/2) : %s", attempt + 1, exc)
                 if compact:
                     raise ValueError(
-                        "Ollama n'a pas retourné de propositions CV structurées. "
+                        "Le modèle n'a pas retourné de propositions CV structurées. "
                         "Réessaie ou réduis la taille du document."
                     ) from exc
     return []

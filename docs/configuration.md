@@ -83,6 +83,7 @@ utiliser pour les nouveaux profils.
 | `PROFILE_CONFIG_PATH` | Fichier YAML actif du profil |
 | `LLM_CONFIG_PATH` | Fichier YAML des paramètres Ollama (`config/llm.yaml`) |
 | `OLLAMA_BASE_URL` | Serveur Ollama sur Windows, accessible au web et au worker Docker |
+| `HF_TOKEN` | Jeton Hugging Face (facultatif), pour les modèles en ligne ; défini dans `.env`, transmis au web et au worker |
 
 Les paramètres exacts injectés à chaque service sont visibles dans `compose.yaml`. Ne pas committer `.env`, les CV ou le profil personnel.
 
@@ -114,6 +115,47 @@ requêtes simultanées du worker d’annonces. L’import CV est lancé depuis
 l’interface web et n’est pas compris dans cette limite.
 
 
+### Modèles en ligne (Hugging Face)
+
+La liste **Modèle LLM** est groupée par fournisseur : **Ollama — local** et
+**Hugging Face — en ligne**. Le modèle choisi détermine la méthode : un modèle dont
+l'identifiant commence par `hf:` (par exemple `hf:meta-llama/Llama-3.3-70B-Instruct`)
+passe par l'API *Inference Providers* de Hugging Face, les autres par Ollama. Les
+deux méthodes coexistent et se changent depuis Paramètres, sans reconstruire.
+
+Prérequis :
+
+1. créer sur Hugging Face un jeton avec la permission « Make calls to Inference
+   Providers » ;
+2. l'ajouter dans `.env` : `HF_TOKEN=hf_...` ;
+3. recréer les conteneurs `web` et `llm-worker` pour qu'ils lisent la variable.
+
+Sans `HF_TOKEN`, les modèles en ligne sont affichés mais désactivés. Ollama peut
+être arrêté : un modèle en ligne reste enregistrable.
+
+Points d'attention :
+
+- **Coût** : les appels sont facturés sur les crédits du compte Hugging Face. Un compte
+  gratuit n'inclut pas de crédits ; il faut un abonnement PRO (crédits mensuels
+  inclus) ou des crédits achetés. Une analyse coûte de l'ordre d'une fraction de
+  centime en une étape, et environ un centime en trois étapes (de nombreux appels).
+  Crédits épuisés : l'analyse échoue avec le message « Crédits Hugging Face épuisés ».
+- **Confidentialité** : l'offre et le profil sont envoyés à Hugging Face et au
+  fournisseur d'inférence qui sert le modèle. À ne pas utiliser si le profil contient
+  des données sensibles.
+- **Réglages ignorés** : la fenêtre de contexte et la durée de conservation en mémoire
+  ne sont pas envoyées au service. La température et la réponse maximale le sont.
+- **Compteur de tokens** : indisponible, Hugging Face n'expose pas le tokenizer des
+  modèles ; aucune estimation n'est affichée.
+- **Sortie structurée** : la réponse est demandée selon le schéma JSON ; si le
+  fournisseur le refuse, l'application réessaie en mode JSON libre avec le schéma dans
+  le prompt. La réponse reste validée comme pour Ollama.
+
+Modèles proposés (catalogue dans `semantic/settings.py`) : Qwen3 235B A22B Instruct,
+Llama 3.3 70B Instruct, Gemma 3 27B, DeepSeek V3.2, gpt-oss 120B et Qwen 2.5 72B
+Instruct. gpt-oss est un modèle de raisonnement : ses tokens de réflexion comptent dans
+la réponse maximale.
+
 ### Modèle LLM unique
 
 L’onglet **Paramètres** définit un seul modèle LLM et un seul ensemble de réglages
@@ -126,6 +168,20 @@ Un ancien `llm.yaml` avec les sections `analysis`, `cv_analysis`, `generation`
 ou `documents` est accepté. La configuration `analysis` est prioritaire lors de
 la conversion ; à défaut, l'application utilise `cv_analysis`, puis
 `generation`, puis `documents`. Le fichier n'est réécrit qu'à l'enregistrement.
+
+### Méthode d'analyse des annonces
+
+Le réglage `analysis_mode` (liste **Méthode d'analyse des annonces** dans
+Paramètres) choisit la façon dont une annonce est analysée :
+
+- `single` (défaut) : un seul appel avec l'offre et le profil ensemble ;
+- `staged` : extraction des faits de l'offre, puis un appel par compétence et par
+  mission pour juger le profil.
+
+Un `llm.yaml` sans cette clé utilise `single`. Le choix est figé au lancement de
+chaque analyse. Le bouton **Prompt** d'une fiche affiche les prompts de la méthode
+choisie ; des prompts personnalisés enregistrés pour une annonce imposent l'appel
+unique pour cette annonce. Voir `analyse-pipeline-v3.md`.
 
 Le bas de la page Profil affiche discrètement le modèle LLM, la fenêtre configurée
 et le nombre de tokens du profil enregistré. Le comptage ne dépend pas des

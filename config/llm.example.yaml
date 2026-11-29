@@ -20,3 +20,6 @@ llm:
   keep_alive: 5m
   timeout_seconds: 180
   parallel: 1
+  # single : un seul appel (offre + profil) ; staged : faits de l'offre, puis un appel par
+  # compétence et par mission.
+  analysis_mode: single

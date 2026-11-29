@@ -84,6 +84,8 @@ def test_settings_page_and_post(tmp_path, monkeypatch):
     with TestClient(app) as client:
         html = client.get("/settings").text
         assert "Modèle LLM" in html
+        assert "Méthode d'analyse des annonces" in html
+        assert 'value="single" selected' in html
         assert "un modèle" in html.lower()
         assert "non installé" in html
         assert "settings.js" in html
@@ -110,6 +112,21 @@ def test_settings_page_and_post(tmp_path, monkeypatch):
         )
         assert load_settings().llm.model == "llama3.2:1b"
         assert load_settings().llm.parallel == 2
+        assert load_settings().llm.analysis_mode == "single"
+        client.post(
+            "/settings",
+            data={**form, "analysis_mode": "staged", "csrf_token": app.state.csrf_token},
+        )
+        assert load_settings().llm.analysis_mode == "staged"
+        client.post("/settings", data={**form, "csrf_token": app.state.csrf_token})
+        assert load_settings().llm.analysis_mode == "staged"
+        assert (
+            client.post(
+                "/settings",
+                data={**form, "analysis_mode": "magic", "csrf_token": app.state.csrf_token},
+            ).status_code
+            == 422
+        )
         assert (
             client.post(
                 "/settings",

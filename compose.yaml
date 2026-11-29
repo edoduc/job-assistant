@@ -44,6 +44,7 @@ services:
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
       LLM_CONFIG_PATH: /app/config/llm.yaml
       OLLAMA_BASE_URL: http://host.docker.internal:11434
+      HF_TOKEN: ${HF_TOKEN:-}
     volumes:
       - ./config:/app/config:rw
       - ./data:/data
@@ -79,6 +80,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
       OLLAMA_BASE_URL: http://host.docker.internal:11434
+      HF_TOKEN: ${HF_TOKEN:-}
       LLM_CONFIG_PATH: /app/config/llm.yaml
     volumes:
       - ./config:/app/config:ro

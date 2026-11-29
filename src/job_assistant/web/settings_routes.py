@@ -9,10 +9,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
 from job_assistant.ingestion.llm import validate_ollama_url
+from job_assistant.semantic.llm_client import hf_token
 from job_assistant.semantic.settings import (
+    ANALYSIS_MODE_LABELS,
     MODEL_LABELS,
     TaskSettings,
     load_settings,
+    provider_of,
     save_settings,
 )
 
@@ -46,8 +49,11 @@ def install_settings_routes(app: FastAPI, render) -> None:
             settings=load_settings(),
             model_contexts=load_settings().model_windows,
             model_labels=MODEL_LABELS,
+            analysis_mode_labels=ANALYSIS_MODE_LABELS,
             installed=installed,
             ollama_connected=connected,
+            online_available=hf_token() is not None,
+            provider_of=provider_of,
         )
 
     @app.post("/settings")
@@ -65,18 +71,26 @@ def install_settings_routes(app: FastAPI, render) -> None:
                     "keep_alive": str(form.get("keep_alive", "")),
                     "timeout_seconds": form.get("timeout_seconds"),
                     "parallel": form.get("parallel"),
+                    "analysis_mode": form.get("analysis_mode") or load_settings().llm.analysis_mode,
                 }
             )
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        try:
-            installed = await installed_models()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise HTTPException(status_code=503, detail="Ollama inaccessible") from exc
-        if incoming.model not in installed:
-            raise HTTPException(
-                status_code=422, detail="Modèle non installé : ollama pull " + incoming.model
-            )
+        if provider_of(incoming.model) == "huggingface":
+            if hf_token() is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="HF_TOKEN absent : définis le jeton Hugging Face pour ce modèle",
+                )
+        else:
+            try:
+                installed = await installed_models()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise HTTPException(status_code=503, detail="Ollama inaccessible") from exc
+            if incoming.model not in installed:
+                raise HTTPException(
+                    status_code=422, detail="Modèle non installé : ollama pull " + incoming.model
+                )
         config = load_settings()
         save_settings(config.model_copy(update={"llm": incoming}))
         return RedirectResponse("/settings", status_code=303)

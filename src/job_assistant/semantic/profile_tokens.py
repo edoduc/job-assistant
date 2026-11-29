@@ -5,13 +5,12 @@ import os
 import httpx
 
 from job_assistant.ingestion.llm import validate_ollama_url
-from job_assistant.semantic.settings import load_settings
+from job_assistant.semantic.settings import load_settings, provider_of
 
 
 async def profile_token_info(text: str) -> dict:
     configured = load_settings().llm
     model = configured.model
-    base = validate_ollama_url(os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
     info = {
         "model": model,
         "context_used": configured.num_ctx,
@@ -19,6 +18,10 @@ async def profile_token_info(text: str) -> dict:
         "tokens": None,
         "method": "indisponible",
     }
+    if provider_of(model) != "ollama":
+        info["method"] = "indisponible pour un modèle en ligne"
+        return info
+    base = validate_ollama_url(os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
     async with httpx.AsyncClient(timeout=40, trust_env=False) as client:
         response = await client.post(base + "/api/show", json={"model": model})
         response.raise_for_status()

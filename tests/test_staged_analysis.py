@@ -10,6 +10,9 @@ from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLeve
 from job_assistant.domain.job import JobOffer
 from job_assistant.domain.search import SearchProfile
 from job_assistant.semantic.ollama import analyze
+from job_assistant.semantic.settings import TaskSettings
+
+STAGED = TaskSettings(model="qwen2.5:3b", analysis_mode="staged")
 
 
 def fixtures():
@@ -95,7 +98,12 @@ def test_facts_then_one_judgement_per_skill_and_mission(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     result = asyncio.run(
-        analyze(*fixtures(), model="qwen2.5:3b", base_url="http://localhost:11434")
+        analyze(
+            *fixtures(),
+            model="qwen2.5:3b",
+            base_url="http://localhost:11434",
+            settings=STAGED,
+        )
     )
     assert len(calls) == 4
     assert "skills" in calls[0]["format"]["properties"]
@@ -126,14 +134,12 @@ def test_model_stays_loaded_between_judgements(monkeypatch):
         return reply(answers[len(calls) - 1])
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    from job_assistant.semantic.settings import TaskSettings
-
     asyncio.run(
         analyze(
             *fixtures(),
             model="qwen2.5:3b",
             base_url="http://localhost:11434",
-            settings=TaskSettings(model="qwen2.5:3b", keep_alive="0"),
+            settings=TaskSettings(model="qwen2.5:3b", keep_alive="0", analysis_mode="staged"),
         )
     )
     assert [call["keep_alive"] for call in calls] == ["5m", "5m", "5m", "0"]
@@ -154,7 +160,12 @@ def test_failed_judgement_is_kept_as_unknown_and_other_results_survive(monkeypat
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     result = asyncio.run(
-        analyze(*fixtures(), model="qwen2.5:3b", base_url="http://localhost:11434")
+        analyze(
+            *fixtures(),
+            model="qwen2.5:3b",
+            base_url="http://localhost:11434",
+            settings=STAGED,
+        )
     )
     assert len(calls) == 5
     assert result["matched"] == ["Python"]

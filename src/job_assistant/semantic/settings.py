@@ -4,6 +4,7 @@ import os
 import tempfile
 from pathlib import Path
 from threading import RLock
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -18,6 +19,19 @@ MODEL_CONTEXTS = {
     "llama3.2:3b": [2048, 4096, 8192, 16384, 32768],
     "phi3:3.8b": [2048, 4096, 8192, 16384],
 }
+# Modèles en ligne (Hugging Face Inference Providers) : identifiant préfixé par « hf: ».
+# La fenêtre n'est pas envoyée au service ; elle sert aux contrôles et à l'affichage.
+HF_PREFIX = "hf:"
+MODEL_CONTEXTS.update(
+    {
+        "hf:Qwen/Qwen3-235B-A22B-Instruct-2507": [131072],
+        "hf:meta-llama/Llama-3.3-70B-Instruct": [131072],
+        "hf:google/gemma-3-27b-it": [131072],
+        "hf:deepseek-ai/DeepSeek-V3.2": [131072],
+        "hf:openai/gpt-oss-120b": [131072],
+        "hf:Qwen/Qwen2.5-72B-Instruct": [32768],
+    }
+)
 MODEL_LABELS = {
     "llama3.2:1b": "Meta · Llama 3.2 1B",
     "qwen2.5:3b": "Alibaba · Qwen 2.5 3B",
@@ -25,8 +39,28 @@ MODEL_LABELS = {
     "gemma3:4b": "Google · Gemma 3 4B",
     "llama3.2:3b": "Meta · Llama 3.2 3B",
     "phi3:3.8b": "Microsoft · Phi-3 3.8B",
+    "hf:Qwen/Qwen3-235B-A22B-Instruct-2507": "Alibaba · Qwen3 235B A22B Instruct",
+    "hf:meta-llama/Llama-3.3-70B-Instruct": "Meta · Llama 3.3 70B Instruct",
+    "hf:google/gemma-3-27b-it": "Google · Gemma 3 27B",
+    "hf:deepseek-ai/DeepSeek-V3.2": "DeepSeek · DeepSeek V3.2",
+    "hf:openai/gpt-oss-120b": "OpenAI · gpt-oss 120B",
+    "hf:Qwen/Qwen2.5-72B-Instruct": "Alibaba · Qwen 2.5 72B Instruct",
 }
+
+
+def provider_of(model: str) -> Literal["ollama", "huggingface"]:
+    return "huggingface" if model.startswith(HF_PREFIX) else "ollama"
+
+
+def hf_model_id(model: str) -> str:
+    return model.removeprefix(HF_PREFIX)
+
+
 _LOCK = RLock()
+ANALYSIS_MODE_LABELS = {
+    "single": "En une étape — un seul appel avec l'offre et le profil",
+    "staged": "En trois étapes — faits de l'offre, puis un jugement par compétence et par mission",
+}
 
 
 class TaskSettings(BaseModel):
@@ -38,6 +72,7 @@ class TaskSettings(BaseModel):
     keep_alive: str = "5m"
     timeout_seconds: int = Field(default=180, ge=30, le=1200)
     parallel: int = Field(default=1, ge=1, le=2)
+    analysis_mode: Literal["single", "staged"] = "single"
 
     @model_validator(mode="after")
     def valid_parameters(self):

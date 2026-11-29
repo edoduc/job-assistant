@@ -73,8 +73,7 @@ def test_collected_experience_requirement_is_kept_when_llm_gives_none():
     offer = sample_offer().model_copy(
         update={
             "experience_requirements": [
-                {"min_years": 7, "max_years": None,
-                    "mandatory": True, "evidence": "7+ years"}
+                {"min_years": 7, "max_years": None, "mandatory": True, "evidence": "7+ years"}
             ],
         }
     )
@@ -123,15 +122,13 @@ def test_rejected_job_is_not_recollected(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'reject.db'}")
     Base.metadata.create_all(engine)
     offer = sample_offer()
-    result = CollectionResult(offers=[offer], counts={
-                              "demo": 1}, skipped={"demo": 0})
+    result = CollectionResult(offers=[offer], counts={"demo": 1}, skipped={"demo": 0})
     save_collection(engine, result)
     with Session(engine) as session, session.begin():
         session.scalar(select(StoredJob)).status = "REJECTED"
     newer = offer.model_copy(update={"title": "AI Engineer updated"})
     save_collection(
-        engine, CollectionResult(offers=[newer], counts={
-                                 "demo": 1}, skipped={"demo": 0})
+        engine, CollectionResult(offers=[newer], counts={"demo": 1}, skipped={"demo": 0})
     )
     with Session(engine) as session:
         stored = session.scalar(select(StoredJob))
@@ -147,13 +144,11 @@ def test_unchanged_collection_backfills_known_job_fields(tmp_path):
         update={
             "contract_type": ContractType.CDI,
             "experience_requirements": [
-                {"min_years": 7, "max_years": None,
-                    "mandatory": True, "evidence": "7 ans"}
+                {"min_years": 7, "max_years": None, "mandatory": True, "evidence": "7 ans"}
             ],
         }
     )
-    collection = CollectionResult(offers=[offer], counts={
-                                  "demo": 1}, skipped={"demo": 0})
+    collection = CollectionResult(offers=[offer], counts={"demo": 1}, skipped={"demo": 0})
     save_collection(engine, collection)
     with Session(engine) as session, session.begin():
         stored = session.scalar(select(StoredJob))
@@ -173,8 +168,7 @@ def test_rejected_url_is_not_recollected_under_new_source(tmp_path):
     initial = sample_offer("first_source")
     save_collection(
         engine,
-        CollectionResult(offers=[initial], counts={
-                         "first_source": 1}, skipped={"first_source": 0}),
+        CollectionResult(offers=[initial], counts={"first_source": 1}, skipped={"first_source": 0}),
     )
     with Session(engine) as session, session.begin():
         session.scalar(select(StoredJob)).status = "REJECTED"
@@ -200,15 +194,12 @@ def test_rejected_url_is_not_recollected_under_new_source(tmp_path):
 
 
 def test_listing_opened_favorite_and_result_persistence(tmp_path, monkeypatch):
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(
-        ROOT / "tests/fixtures/searches.yaml"))
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(
-        ROOT / "config/profile.example.yaml"))
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
+    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.example.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'listing.db'}")
     Base.metadata.create_all(engine)
     save_collection(
-        engine, CollectionResult(offers=[sample_offer()], counts={
-                                 "demo": 1}, skipped={"demo": 0})
+        engine, CollectionResult(offers=[sample_offer()], counts={"demo": 1}, skipped={"demo": 0})
     )
     app = create_app(engine=engine)
     with TestClient(app) as web:
@@ -243,8 +234,7 @@ def test_listing_opened_favorite_and_result_persistence(tmp_path, monkeypatch):
         token = app.state.csrf_token
         web.post("/jobs/1/favorite", data={"csrf_token": token})
         assert "AI Engineer" in web.get("/jobs?favorite=true").text
-        assert "AI Engineer" in web.get(
-            "/jobs?city=Par&contract=CDI&remote=HYBRID").text
+        assert "AI Engineer" in web.get("/jobs?city=Par&contract=CDI&remote=HYBRID").text
         assert "AI Engineer" in web.get("/jobs?sort=skills").text
         web.post("/jobs/1/reject", data={"csrf_token": token})
         assert "AI Engineer" not in web.get("/jobs").text

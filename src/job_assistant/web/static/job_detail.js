@@ -103,6 +103,8 @@ async function refreshContext(edited = false) {
       ['Réponse réservée', data.reserved, 'context-4']
     ];
     for (const [label, amount, css] of values) {
+      // Une étape sans annonce ou sans profil ne renvoie pas la rubrique correspondante.
+      if (amount === undefined) continue;
       const valid = Number.isInteger(amount) && amount >= 0;
       const line = document.createElement('span');
       line.className = css;
@@ -131,7 +133,8 @@ async function refreshContext(edited = false) {
       }
     } else {
       warning.hidden = false;
-      warning.textContent = 'Comptage exact indisponible pour ce modèle ou ce contexte.';
+      warning.textContent = data.unavailable
+        || 'Comptage exact indisponible pour ce modèle ou ce contexte.';
     }
   } catch (error) {
     legend.textContent = 'Comptage exact indisponible.';

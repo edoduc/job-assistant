@@ -61,7 +61,7 @@ from job_assistant.semantic.ollama import (
     _make_prompt,
     analysis_steps,
 )
-from job_assistant.semantic.settings import load_settings
+from job_assistant.semantic.settings import load_settings, provider_of
 from job_assistant.semantic.token_count import count_chat_tokens, count_many
 from job_assistant.web.profile_routes import install_profile_routes
 from job_assistant.web.settings_routes import install_settings_routes
@@ -89,20 +89,16 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     if engine is None:
         database_url = os.getenv("DATABASE_URL")
         if not database_url:
-            raise RuntimeError(
-                "DATABASE_URL est requis pour démarrer l'interface web")
+            raise RuntimeError("DATABASE_URL est requis pour démarrer l'interface web")
         engine = new_engine(database_url)
 
-    app = FastAPI(title="Job Assistant", docs_url=None,
-                  redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Job Assistant", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=[
-            "localhost", "127.0.0.1", "testserver"]
+        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
     app.state.engine = engine
     app.state.csrf_token = secrets.token_urlsafe(32)
-    app.mount(
-        "/static", StaticFiles(directory=str(_ASSETS / "static")), name="static")
+    app.mount("/static", StaticFiles(directory=str(_ASSETS / "static")), name="static")
 
     def render(request: Request, name: str, **context: object) -> HTMLResponse:
         return _TEMPLATES.TemplateResponse(
@@ -112,29 +108,24 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         )
 
     def selected_search(search_id: str | None):
-        config = load_searches(
-            Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml")))
+        config = load_searches(Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml")))
         enabled = [search for search in config.searches if search.enabled]
         if search_id:
             for search in enabled:
                 if search.id == search_id:
                     return search, enabled
-            raise HTTPException(
-                status_code=404, detail="Recherche introuvable")
+            raise HTTPException(status_code=404, detail="Recherche introuvable")
         if not enabled:
-            raise HTTPException(
-                status_code=503, detail="Aucune recherche active")
+            raise HTTPException(status_code=503, detail="Aucune recherche active")
         return enabled[0], enabled
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard(request: Request):
         with Session(engine) as session:
-            total = session.scalar(
-                select(func.count()).select_from(StoredJob)) or 0
+            total = session.scalar(select(func.count()).select_from(StoredJob)) or 0
             open_count = (
                 session.scalar(
-                    select(func.count()).select_from(
-                        StoredJob).where(StoredJob.status == "OPEN")
+                    select(func.count()).select_from(StoredJob).where(StoredJob.status == "OPEN")
                 )
                 or 0
             )
@@ -163,8 +154,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 or 0
             )
             runs = session.scalars(
-                select(CollectionRun).order_by(
-                    CollectionRun.id.desc()).limit(5)
+                select(CollectionRun).order_by(CollectionRun.id.desc()).limit(5)
             ).all()
             return render(
                 request,
@@ -183,8 +173,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ) -> None:
         current, _ = selected_search(None)
         candidate = current_profile(
-            engine, Path(
-                os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
         params = load_settings().llm
         if prompts is None:
@@ -206,8 +195,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     def verify_csrf(csrf_token: str) -> None:
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(
-                status_code=403, detail="Jeton de formulaire invalide")
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
 
     @app.get("/jobs", response_class=HTMLResponse)
     def jobs(
@@ -258,10 +246,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                     .order_by(LlmJobAnalysis.id.desc())
                 ).all()
                 for analysis in successes:
-                    last_success.setdefault(
-                        analysis.job_id, analysis.result or {})
-            rows = [{"stored": job, "result": last_success.get(
-                job.id, {})} for job in records]
+                    last_success.setdefault(analysis.job_id, analysis.result or {})
+            rows = [{"stored": job, "result": last_success.get(job.id, {})} for job in records]
             if sort in {"skills", "aspirations"}:
                 key = "skills_score" if sort == "skills" else "aspirations_score"
                 rows.sort(
@@ -276,7 +262,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                     key=lambda row: (row["stored"].last_seen_at, row["stored"].id), reverse=True
                 )
             total = len(rows)
-            rows = rows[(page - 1) * page_size: page * page_size]
+            rows = rows[(page - 1) * page_size : page * page_size]
             return render(
                 request,
                 "jobs.html",
@@ -329,8 +315,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         """Importer une fiche volontaire, même si son titre n'est pas ciblé."""
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(
-                status_code=403, detail="Jeton de formulaire invalide")
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         if len(url) > 2048:
             raise HTTPException(status_code=422, detail="URL trop longue")
         try:
@@ -362,8 +347,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         """Solution de secours explicite lorsque l'extraction HTTP échoue."""
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(
-                status_code=403, detail="Jeton de formulaire invalide")
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         if len(url) > 2048 or len(description) > 30000 or len(title) > 500 or len(company) > 300:
             raise HTTPException(status_code=422, detail="Champ trop long")
         try:
@@ -390,8 +374,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     def _candidate():
         return current_profile(
-            engine, Path(
-                os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
 
     def _prompt_for(offer: JobOffer) -> tuple[str, str]:
@@ -410,10 +393,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 )
             except Exception:
                 totals.append(None)
-        parts: dict[str, int | None] = {
-            "Profil": None, "Annonce": None, "Instructions": None}
-        known = [(total, index)
-                 for index, total in enumerate(totals) if total is not None]
+        parts: dict[str, int | None] = {"Profil": None, "Annonce": None, "Instructions": None}
+        known = [(total, index) for index, total in enumerate(totals) if total is not None]
         heaviest = total = None
         if known:
             total, index = max(known)
@@ -423,9 +404,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 step.context_label
             ]
             if isinstance(context, int) and context <= total:
-                parts = {"Profil": 0, "Annonce": 0,
-                         "Instructions": total - context}
-                parts[step.context_label] = context
+                parts = {step.context_label: context, "Instructions": total - context}
         return JSONResponse(
             {
                 "model": settings.model,
@@ -450,16 +429,30 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session:
             job = session.get(StoredJob, job_id)
             if job is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
             offer = JobOffer.model_validate(job.payload)
         candidate = _candidate()
         settings = load_settings().llm
+        if provider_of(settings.model) != "ollama":
+            return JSONResponse(
+                {
+                    "model": settings.model,
+                    "max": settings.num_ctx,
+                    "parts": {"Profil": None, "Annonce": None, "Instructions": None},
+                    "prompt_total": None,
+                    "reserved": settings.num_predict,
+                    "unavailable": (
+                        "Comptage des tokens indisponible pour un modèle Hugging Face : "
+                        "le service n'expose pas son tokenizer."
+                    ),
+                },
+                headers={"Cache-Control": "no-store"},
+            )
         saved = job.analysis_prompts or {}
-        if system_override is None and user_override is None and not saved:
+        staged = settings.analysis_mode == "staged"
+        if staged and system_override is None and user_override is None and not saved:
             return await _step_token_counts(offer, settings)
-        system = system_override if system_override is not None else saved.get(
-            "system", SYSTEM)
+        system = system_override if system_override is not None else saved.get("system", SYSTEM)
         user = (
             user_override
             if user_override is not None
@@ -497,8 +490,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 residual = chat_total - counts["Profil"] - counts["Annonce"]
                 counts["Instructions"] = residual if residual >= 0 else None
         except Exception:
-            counts = {name: None for name in (
-                "Profil", "Annonce", "Instructions")}
+            counts = {name: None for name in ("Profil", "Annonce", "Instructions")}
             chat_total = None
         return JSONResponse(
             {
@@ -531,8 +523,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     def analysis_status(job_id: int):
         with Session(engine) as session:
             if session.get(StoredJob, job_id) is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
         success, activity = latest_for_job(engine, job_id)
         state = activity.status if activity else "SUCCESS" if success else "NONE"
         return JSONResponse(
@@ -549,8 +540,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session:
             stored = session.get(StoredJob, job_id)
             if stored is None:
-                raise HTTPException(
-                    status_code=404, detail="Offre introuvable")
+                raise HTTPException(status_code=404, detail="Offre introuvable")
             if stored.opened_at is None:
                 stored.opened_at = now_utc()
                 session.commit()
@@ -559,6 +549,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             if semantic is None and semantic_activity is None and stored.status != "REJECTED":
                 queue_analysis(job_id)
                 semantic, semantic_activity = latest_for_job(engine, job_id)
+            llm_settings = load_settings().llm
             return render(
                 request,
                 "detail.html",
@@ -567,12 +558,15 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 offer=offer,
                 semantic=semantic,
                 semantic_activity=semantic_activity,
-                model_settings=load_settings().llm,
+                model_settings=llm_settings,
                 default_system_prompt=_prompt_for(offer)[0],
                 default_user_prompt=_prompt_for(offer)[1],
-                analysis_steps=analysis_steps(offer, _candidate()),
-                saved_system_prompt=(
-                    stored.analysis_prompts or {}).get("system"),
+                analysis_steps=(
+                    analysis_steps(offer, _candidate())
+                    if llm_settings.analysis_mode == "staged"
+                    else []
+                ),
+                saved_system_prompt=(stored.analysis_prompts or {}).get("system"),
                 saved_user_prompt=(stored.analysis_prompts or {}).get("user"),
                 analysis_schema=Response.model_json_schema(),
             )
@@ -592,8 +586,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session, session.begin():
             stored = session.get(StoredJob, job_id)
             if stored is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
             offer = JobOffer.model_validate(stored.payload)
             default_system, default_user = _prompt_for(offer)
             if system_prompt == default_system and user_prompt == default_user:
@@ -611,8 +604,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session, session.begin():
             stored = session.get(StoredJob, job_id)
             if stored is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
             stored.analysis_prompts = None
         return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
 
@@ -624,8 +616,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         user_prompt: Annotated[str | None, Form()] = None,
     ):
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(
-                status_code=403, detail="Jeton de formulaire invalide")
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         prompts = None
         if system_prompt is not None or user_prompt is not None:
             if not system_prompt or not user_prompt:
@@ -650,8 +641,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session, session.begin():
             job = session.get(StoredJob, job_id)
             if job is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
             job.favorite = not job.favorite
             is_favorite = job.favorite
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
@@ -664,8 +654,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session, session.begin():
             job = session.get(StoredJob, job_id)
             if job is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
             job.status = "REJECTED"
         return RedirectResponse(url="/jobs", status_code=303)
 
@@ -675,8 +664,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         with Session(engine) as session, session.begin():
             job = session.get(StoredJob, job_id)
             if job is None:
-                raise HTTPException(
-                    status_code=404, detail="Annonce introuvable")
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
             if job.status == "REJECTED":
                 job.status = "OPEN"
         return RedirectResponse(url="/jobs?rejected=true", status_code=303)
@@ -699,8 +687,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 by_identity[(offer.source_id, offer.external_id)] = stored.id
             groups = possible_cross_source_duplicates(offers)
             matched = [
-                [(by_identity[(offer.source_id, offer.external_id)], offer)
-                 for offer in group]
+                [(by_identity[(offer.source_id, offer.external_id)], offer) for offer in group]
                 for group in groups[:50]
             ]
             return render(
@@ -721,20 +708,17 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         current, available = selected_search(search or None)
         profile_candidate = current_profile(
-            engine, Path(
-                os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
         threshold = current.minimum_score if min_score is None else min_score
         with Session(engine) as session:
             records = session.scalars(
-                select(StoredJob).where(StoredJob.status ==
-                                        "OPEN").order_by(StoredJob.id)
+                select(StoredJob).where(StoredJob.status == "OPEN").order_by(StoredJob.id)
             ).all()
             ranked = []
             for stored in records:
                 entry = rank_job(
-                    JobOffer.model_validate(
-                        stored.payload), profile_candidate, current
+                    JobOffer.model_validate(stored.payload), profile_candidate, current
                 )
                 semantic, _activity = latest_for_job(engine, stored.id)
                 if semantic and semantic.status == "SUCCESS" and semantic.result:
@@ -743,8 +727,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                     entry = replace(
                         entry,
                         score=int(semantic.result["score"]),
-                        compatibility=Compatibility(
-                            semantic.result["compatibility"]),
+                        compatibility=Compatibility(semantic.result["compatibility"]),
                     )
                 if entry.score < threshold:
                     continue
@@ -771,12 +754,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         """Préparer au plus dix analyses par clic, sans requête Ollama dans FastAPI."""
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(
-                status_code=403, detail="Jeton de formulaire invalide")
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         current, _ = selected_search(search or None)
         candidate = current_profile(
-            engine, Path(
-                os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
         settings = load_settings().llm
         with Session(engine) as session:
@@ -787,13 +768,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 .limit(500)
             ).all()
             ranked = [
-                (record.id, rank_job(JobOffer.model_validate(
-                    record.payload), candidate, current))
+                (record.id, rank_job(JobOffer.model_validate(record.payload), candidate, current))
                 for record in records
             ]
         ranked = sorted(
-            (pair for pair in ranked if pair[1].compatibility !=
-             Compatibility.INCOMPATIBLE),
+            (pair for pair in ranked if pair[1].compatibility != Compatibility.INCOMPATIBLE),
             key=lambda pair: -pair[1].score,
         )
         for job_id, _entry in ranked[:10]:
@@ -816,8 +795,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
             if unread_only:
                 stmt = stmt.where(JobNotification.read_at.is_(None))
-            rows = session.execute(stmt.order_by(
-                JobNotification.id.desc()).limit(100)).all()
+            rows = session.execute(stmt.order_by(JobNotification.id.desc()).limit(100)).all()
             return render(
                 request,
                 "notifications.html",
@@ -829,19 +807,16 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.post("/notifications/{notification_id}/read")
     def read_notification(notification_id: int, csrf_token: Annotated[str, Form()]):
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(
-                status_code=403, detail="Jeton de formulaire invalide")
+            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         if not mark_notification_read(engine, notification_id):
-            raise HTTPException(
-                status_code=404, detail="Notification introuvable")
+            raise HTTPException(status_code=404, detail="Notification introuvable")
         return RedirectResponse(url="/notifications", status_code=303)
 
     @app.post("/runs/automation")
     def toggle_automation(csrf_token: Annotated[str, Form()], enabled: Annotated[str, Form()]):
         verify_csrf(csrf_token)
         if enabled not in {"true", "false"}:
-            raise HTTPException(
-                status_code=422, detail="Valeur d'activation invalide")
+            raise HTTPException(status_code=422, detail="Valeur d'activation invalide")
         set_automation(engine, enabled == "true")
         return RedirectResponse(url="/runs", status_code=303)
 
@@ -879,8 +854,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     def runs(request: Request):
         with Session(engine) as session:
             records = session.scalars(
-                select(CollectionRun).order_by(
-                    CollectionRun.id.desc()).limit(50)
+                select(CollectionRun).order_by(CollectionRun.id.desc()).limit(50)
             ).all()
             failures = (
                 session.execute(
@@ -902,8 +876,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 task=active_task(engine) or latest_task(engine),
                 sources_inventory=inventory(
                     engine,
-                    load_sources(
-                        Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml"))),
+                    load_sources(Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml"))),
                 ),
             )
 

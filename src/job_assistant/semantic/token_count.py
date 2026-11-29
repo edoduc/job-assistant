@@ -12,7 +12,7 @@ from hashlib import sha256
 import httpx
 
 from job_assistant.ingestion.llm import validate_ollama_url
-from job_assistant.semantic.settings import TaskSettings
+from job_assistant.semantic.settings import TaskSettings, provider_of
 
 _CACHE: OrderedDict[tuple[str, int, str], int] = OrderedDict()
 _CACHE_LIMIT = 256
@@ -42,6 +42,8 @@ async def count_tokens(text: str, settings: TaskSettings) -> int | None:
     """
     if not text:
         return 0
+    if provider_of(settings.model) != "ollama":
+        return None
     cached = _cached(settings.model, settings.num_ctx, text)
     if cached is not None:
         return cached
@@ -90,6 +92,8 @@ async def count_chat_tokens(
     prétend jamais connaître le compte lorsqu'il pourrait avoir été tronqué.
     """
     combined = "\0".join((system, user, repr(schema)))
+    if provider_of(settings.model) != "ollama":
+        return None
     cached = _cached(settings.model, settings.num_ctx, combined)
     if cached is not None:
         return cached

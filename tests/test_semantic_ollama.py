@@ -23,6 +23,10 @@ from job_assistant.persistence.llm_analysis import (
 )
 from job_assistant.persistence.models import Base, StoredJob, now_utc
 from job_assistant.semantic.ollama import analyze, validated_result
+from job_assistant.semantic.settings import TaskSettings
+
+SINGLE = TaskSettings(model="qwen2.5:3b", analysis_mode="single")
+STAGED = TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048, analysis_mode="staged")
 
 
 def search():
@@ -130,8 +134,6 @@ def test_collected_facts_take_precedence_and_llm_fills_the_gaps():
 
 
 def test_staged_analysis_never_truncates_offer_or_profile(monkeypatch):
-    from job_assistant.semantic.settings import TaskSettings
-
     calls = []
     facts = {
         "city": None,
@@ -162,7 +164,7 @@ def test_staged_analysis_never_truncates_offer_or_profile(monkeypatch):
         update={"description": "Build Python models. " + "remplissage " * 8000 + "FIN-OFFRE"}
     )
     person = Candidate(presentation="PRESENTATION " * 3000 + "FIN-PROFIL")
-    settings = TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048)
+    settings = STAGED
     asyncio.run(
         analyze(
             listing,
@@ -249,8 +251,9 @@ def test_ollama_payload_and_local_host(monkeypatch):
             offer(),
             candidate(),
             search(),
-            model="small",
+            model="qwen2.5:3b",
             base_url="http://host.docker.internal:11434",
+            settings=SINGLE,
         )
     )
     assert result["matched"] == ["Python"]
@@ -290,8 +293,6 @@ def test_staged_extraction_sends_french_prompt_and_stores_job_facts(monkeypatch)
             ),
         }
     )
-    from job_assistant.semantic.settings import TaskSettings
-
     result = asyncio.run(
         analyze(
             listing,
@@ -299,7 +300,7 @@ def test_staged_extraction_sends_french_prompt_and_stores_job_facts(monkeypatch)
             search(),
             model="qwen2.5:3b",
             base_url="http://host.docker.internal:11434",
-            settings=TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048),
+            settings=STAGED,
         )
     )
     assert len(requests) == 1
@@ -353,8 +354,9 @@ def test_truncated_json_retries_with_smaller_prompt(monkeypatch):
             offer(),
             candidate(),
             search(),
-            model="small",
+            model="qwen2.5:3b",
             base_url="http://host.docker.internal:11434",
+            settings=SINGLE,
         )
     )
     assert result["matched"] == ["Python"]
@@ -384,8 +386,9 @@ def test_truncated_json_twice_gives_readable_error(monkeypatch):
                 offer(),
                 candidate(),
                 search(),
-                model="small",
+                model="qwen2.5:3b",
                 base_url="http://host.docker.internal:11434",
+                settings=SINGLE,
             )
         )
     assert len(attempts) == 2
@@ -394,7 +397,14 @@ def test_truncated_json_twice_gives_readable_error(monkeypatch):
 def test_no_external_ollama():
     with pytest.raises(ValueError):
         asyncio.run(
-            analyze(offer(), candidate(), search(), model="small", base_url="https://example.com")
+            analyze(
+                offer(),
+                candidate(),
+                search(),
+                model="qwen2.5:3b",
+                base_url="https://example.com",
+                settings=SINGLE,
+            )
         )
 
 

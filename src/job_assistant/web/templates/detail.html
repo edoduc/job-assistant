@@ -68,7 +68,10 @@
         <h2>Prompt d'analyse</h2>
         <button type="button" class="secondary" id="analysis-prompt-close">Fermer</button>
       </div>
-      {% if saved_system_prompt is none %}
+      {% set staged = model_settings.analysis_mode == 'staged' %}
+      {% if saved_system_prompt is not none %}
+      <p class="muted small" role="note">Des prompts personnalisés sont enregistrés : l'analyse s'effectue en un seul appel avec les prompts ci-dessous. Rétablis le prompt d'origine pour revenir à la méthode choisie dans les paramètres.</p>
+      {% elif staged %}
       <section class="prompt-steps">
         <h3>Analyse par défaut en 3 étapes</h3>
         <p class="muted small">Chaque étape est un appel distinct au modèle. Ces prompts sont exactement ceux envoyés ; aux étapes 2 et 3, le repère entre chevrons est remplacé, à chaque appel, par une compétence ou une mission extraite à l'étape 1.</p>
@@ -84,15 +87,13 @@
         </details>
         {% endfor %}
       </section>
-      {% else %}
-      <p class="muted small" role="note">Des prompts personnalisés sont enregistrés : l'analyse s'effectue en un seul appel avec les prompts ci-dessous. Rétablis le prompt d'origine pour revenir aux trois étapes.</p>
       {% endif %}
-      <details class="prompt-custom"{% if saved_system_prompt is not none %} open{% endif %}>
-      <summary>Prompts personnalisés (analyse en un seul appel)</summary>
+      <details class="prompt-custom"{% if saved_system_prompt is not none or not staged %} open{% endif %}>
+      <summary>{% if staged %}Prompts personnalisés (analyse en un seul appel){% else %}Analyse en un seul appel : prompts envoyés{% endif %}</summary>
       <form action="/jobs/{{ stored.id }}/prompt" method="post" id="analysis-prompt-form"
             >
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <p class="muted small">Enregistrer des prompts personnalisés remplace l'analyse en 3 étapes par un seul appel avec ces deux prompts.</p>
+        <p class="muted small">{% if staged %}Enregistrer des prompts personnalisés remplace l'analyse en 3 étapes par un seul appel avec ces deux prompts.{% else %}Ces deux messages sont envoyés en un seul appel. Les modifier puis les enregistrer les fixe pour cette annonce ; « Rétablir le prompt d'origine » revient au prompt par défaut.{% endif %}</p>
         <label>Prompt système
           <textarea name="system_prompt" rows="9" required spellcheck="false">{{ saved_system_prompt if saved_system_prompt is not none else default_system_prompt }}</textarea>
         </label>

@@ -1,6 +1,14 @@
-# Analyse d'offres : pipeline en plusieurs étapes
+# Analyse d'offres : une étape ou trois étapes
 
-Le moteur par défaut (`semantic/ollama.py`) interroge l'instance Ollama **locale** en plusieurs appels. Le modèle juge lui-même la correspondance entre le profil et l'offre, par le sens et non par une comparaison de chaînes ; le code ne vérifie pas la pertinence de ses réponses.
+Le paramètre `analysis_mode` (Paramètres, liste **Méthode d'analyse des annonces**) choisit la méthode. Dans les deux cas, le modèle juge lui-même la correspondance entre le profil et l'offre, par le sens et non par une comparaison de chaînes ; le code ne vérifie pas la pertinence de ses réponses.
+
+## Méthode `single` (défaut) : un seul appel
+
+`semantic/ollama.py` envoie en un appel le prompt système `SYSTEM` et un message utilisateur contenant l'offre (métadonnées JSON et description complète), le profil complet, puis un court rappel final. La réponse suit le schéma `Response` : faits de l'offre, missions, compétences et aspirations avec justification puis évaluation. Il n'y a ni plafond de taille sur l'offre ou le profil, ni demande de citations exactes.
+
+## Méthode `staged` : trois étapes
+
+Le moteur interroge l'instance Ollama **locale** en plusieurs appels.
 
 1. **Extraction (un appel)** : lit l'annonce sans le CV et renvoie, en français, la ville, l'expérience minimale, le contrat, le télétravail, les missions, les compétences demandées et quelques commentaires.
 2. **Jugement des compétences (un appel par compétence)** : le profil complet est placé en tête du prompt (Ollama réutilise son cache entre les appels). Le modèle nomme l'élément du profil concerné, justifie, puis conclut `MATCH`, `GAP` ou `UNKNOWN`.
@@ -18,7 +26,7 @@ Si un jugement échoue deux fois, la compétence ou la mission concernée reste 
 
 ## Personnalisation des prompts
 
-La popup **Prompt** de la fiche liste chaque étape avec son prompt système et son prompt utilisateur en lecture seule, ainsi que le nombre exact de tokens de l'étape. Ce sont les textes réellement envoyés ; aux étapes 2 et 3, le repère entre chevrons est remplacé à chaque appel par la compétence ou la mission extraite à l'étape 1. **Enregistrer des prompts personnalisés** (volet « un seul appel ») active un mode monolithique pour cette annonce : un seul appel avec ces deux prompts. « Rétablir le prompt d'origine » réactive les étapes. Les étapes ne sont pas éditables individuellement.
+La popup **Prompt** de la fiche affiche les prompts de la méthode choisie. En mode `staged`, elle liste chaque étape avec son prompt système et son prompt utilisateur en lecture seule, ainsi que le nombre exact de tokens de l'étape : ce sont les textes réellement envoyés ; aux étapes 2 et 3, le repère entre chevrons est remplacé à chaque appel par la compétence ou la mission extraite à l'étape 1. En mode `single`, elle montre directement les deux messages de l'appel unique, éditables, avec la répartition des tokens. **Enregistrer des prompts personnalisés** impose l'appel unique pour cette annonce, quelle que soit la méthode ; « Rétablir le prompt d'origine » revient à la méthode des paramètres. Les étapes ne sont pas éditables individuellement.
 
 ## Import
 
