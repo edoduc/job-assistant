@@ -11,15 +11,12 @@ le prompt enregistré, ou le prompt construit automatiquement si aucun n'existe.
 
 ## Analyse et prompts
 
-Le comportement par défaut est décrit dans `analyse-pipeline-v3.md` : analyse en
-plusieurs étapes, jugement par le modèle, sans vérification des citations. Le
-prompt user du mode un seul appel contient la description de l'annonce, le JSON
-complet de ses métadonnées collectées (dont les objets et listes imbriqués) et
-les fiches du profil. Dans la fenêtre Prompt, chaque étape par défaut est
-montrée avec ses messages system et user tels qu'envoyés ; en mode personnalisé,
-les deux messages sont ceux de l'appel unique, pour la première tentative (une
-tentative de récupération automatique peut avoir un contenu user réduit si elle
-utilise le prompt par défaut).
+Le comportement par défaut est décrit dans `analyse-pipeline-v3.md` : un seul appel,
+jugement par le modèle, sans vérification des citations. Le prompt utilisateur contient
+le profil et l'offre dans des balises (`<profil_candidat>`, `<offre_emploi>`), sans le
+JSON des métadonnées collectées. Dans la fenêtre Prompt, les deux messages system et
+user sont montrés tels qu'envoyés, pour la première tentative (une tentative de
+récupération automatique préfixe le message user d'une demande de réponse plus courte).
 
 La qualité des extractions dépend du modèle local et du contexte. Ces changements
 ne garantissent pas qu'un modèle de 3 ou 4 milliards de paramètres remplisse

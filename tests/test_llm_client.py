@@ -8,12 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from test_staged_analysis import (
-    aspiration_judgement,
-    facts_response,
-    fixtures,
-    skill_judgement,
-)
+from test_semantic_ollama import candidate, offer, response, search
 
 from job_assistant.persistence.models import Base
 from job_assistant.semantic.llm_client import HF_CHAT_URL, LlmError, chat
@@ -172,82 +167,51 @@ def hf_reply(content):
     )
 
 
-def test_single_analysis_with_online_model_ignores_ollama_url(monkeypatch):
+def test_analysis_with_online_model_ignores_ollama_url(monkeypatch):
     calls = []
 
     async def fake_post(self, url, **kwargs):
         calls.append((url, kwargs))
-        return hf_reply(
-            {
-                **{k: v for k, v in facts_response().items() if k != "skills"},
-                "requirements": [
-                    {"skill": "Python", "justification": "Cité.", "assessment": "MATCH"}
-                ],
-                "aspirations": [],
-            }
-        )
+        return hf_reply(response())
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     result = asyncio.run(
         analyze(
-            *fixtures(),
+            offer(),
+            candidate(),
+            search(),
             model=HF.model,
             base_url="https://example.com",  # refusé pour Ollama, sans effet pour HF
-            settings=HF.model_copy(update={"analysis_mode": "single"}),
+            settings=HF,
         )
     )
     assert [url for url, _ in calls] == [HF_CHAT_URL]
-    assert calls[0][1]["json"]["model"] == "meta-llama/Llama-3.3-70B-Instruct"
-    assert result["matched"] == ["Python"]
+    body = calls[0][1]["json"]
+    assert body["model"] == "meta-llama/Llama-3.3-70B-Instruct"
+    assert body["response_format"]["json_schema"]["schema"]["required"][0] == "offer_facts"
+    assert result["technical_fit"]["matching_skills"] == ["Python : expériences en entreprise"]
 
 
-def test_staged_analysis_with_online_model(monkeypatch):
-    calls = []
-    answers = [
-        facts_response(),
-        skill_judgement("MATCH"),
-        skill_judgement("UNKNOWN", element=""),
-        aspiration_judgement(),
-    ]
-
-    async def fake_post(self, url, **kwargs):
-        calls.append(url)
-        return hf_reply(answers[len(calls) - 1])
-
-    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    result = asyncio.run(
-        analyze(
-            *fixtures(),
-            model=HF.model,
-            base_url="http://localhost:11434",
-            settings=HF.model_copy(update={"analysis_mode": "staged"}),
-        )
-    )
-    assert calls == [HF_CHAT_URL] * 4
-    assert result["matched"] == ["Python"]
-    assert result["diagnostics"]["stages"][0]["prompt_eval_count"] == 120
-
-
-def test_online_access_error_stops_staged_analysis_immediately(monkeypatch):
+def test_online_access_error_is_not_retried(monkeypatch):
     calls = []
 
     async def fake_post(self, url, **kwargs):
         calls.append(url)
-        if len(calls) == 1:
-            return hf_reply(facts_response())
         return httpx.Response(402, request=httpx.Request("POST", url), json={})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     with pytest.raises(LlmError, match="Crédits"):
         asyncio.run(
             analyze(
-                *fixtures(),
+                offer(),
+                candidate(),
+                search(),
                 model=HF.model,
                 base_url="http://localhost:11434",
-                settings=HF.model_copy(update={"analysis_mode": "staged"}),
+                settings=HF,
             )
         )
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 def test_token_counters_are_unavailable_for_online_models_without_network(monkeypatch):

@@ -50,26 +50,19 @@ Le bouton **Aperçu** affiche dans une seule fenêtre le contenu JSON conservé
 Il s'agit des données extraites et enregistrées par Job Assistant, pas du code
 HTML brut de la page externe, qui n'est pas conservé.
 
-Le bouton **Prompt** affiche les prompts de la méthode d'analyse choisie dans les
-Paramètres. Avec l'analyse **en trois étapes**, la fenêtre liste chaque étape
-(extraction des faits, puis un jugement par compétence et par mission) avec son
-prompt système et son prompt utilisateur en lecture seule, et le nombre exact de
-tokens de l'étape. Ce sont les textes réellement envoyés ; aux étapes 2 et 3, le
-repère entre chevrons est remplacé à chaque appel par la compétence ou la mission
-extraite à l'étape 1. Avec l'analyse **en une étape**, la fenêtre montre
-directement les deux prompts de l'appel unique, éditables. Le volet **Prompts
-personnalisés (analyse en un seul appel)** permet, en mode trois étapes, de
-remplacer ces étapes pour cette annonce par un seul appel avec deux prompts
-éditables ; **Rétablir le prompt d'origine** revient à la méthode des paramètres.
-Cette modification ne change ni le profil YAML ni les instructions par défaut.
-Les prompts demandent une réponse en français, quelle que soit la langue de
-l'annonce.
+Le bouton **Prompt** affiche les deux prompts de l'appel d'analyse (prompt système et
+prompt utilisateur contenant le profil et l'offre). Chacun s'affiche d'abord en
+**Aperçu**, avec le Markdown mis en forme (titres, gras, listes) ; **Modifier** donne
+accès au texte brut. **Enregistrer les
+modifications** les fixe pour cette annonce ; **Rétablir le prompt d'origine** revient
+au prompt par défaut. Cette modification ne change ni le profil YAML ni les
+instructions par défaut. Pour conserver la répartition des tokens, garder les balises
+`<profil_candidat>` et `<offre_emploi>` du prompt utilisateur. Les prompts demandent une
+réponse en français, quelle que soit la langue de l'annonce.
 
 Sous les boutons, une barre occupant la moitié de la largeur présente les tokens
 du profil, de l'annonce, des instructions et la réponse maximale réservée,
-définie dans les paramètres LLM. Avec les étapes par défaut, la barre montre
-l'étape la plus volumineuse (la mention est affichée au-dessus), chaque étape
-se comptant séparément car chaque appel est indépendant. Le comptage utilise Ollama et le tokenizer
+définie dans les paramètres LLM. Le comptage utilise Ollama et le tokenizer
 du modèle configuré, sans approximation par caractères. Le total du prompt
 conversationnel inclut son gabarit et les rôles. Le coût de cet encadrement
 est rattaché à « Instructions » pour que les segments et le total concordent.

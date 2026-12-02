@@ -14,12 +14,9 @@ model_windows:
   phi3:3.8b: [2048, 4096, 8192, 16384]
 llm:
   model: qwen2.5:3b
-  num_ctx: 4096
+  num_ctx: 16384
   temperature: 0.2
-  num_predict: 2048
+  num_predict: 4096
   keep_alive: 5m
   timeout_seconds: 180
   parallel: 1
-  # single : un seul appel (offre + profil) ; staged : faits de l'offre, puis un appel par
-  # compétence et par mission.
-  analysis_mode: single

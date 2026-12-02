@@ -17,20 +17,15 @@ def test_dual_scores_are_independent():
         presentation="Je souhaite développer des modèles Python en santé", skills=["Python"]
     )
     result = response()
-    result["aspirations"] = [
-        {
-            "point": "Construire des modèles Python",
-            "justification": "Objectif identique.",
-            "assessment": "MATCH",
-        }
-    ]
+    result["technical_fit"]["score"] = 90
+    result["career_fit"]["score"] = 55
     tested = validated_result(result, offer(), person, search())
-    assert tested["skills_score"] == 100
-    assert tested["aspirations_score"] == 100
-    result["aspirations"][0]["assessment"] = "UNKNOWN"
+    assert tested["skills_score"] == 90
+    assert tested["aspirations_score"] == 55
+    result["career_fit"]["score"] = None
     tested = validated_result(result, offer(), person, search())
     assert tested["aspirations_score"] is None
-    assert tested["skills_score"] == 100
+    assert tested["skills_score"] == 90
 
 
 def test_profile_is_never_truncated_inside_serialization():

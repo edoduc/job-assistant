@@ -137,8 +137,8 @@ Points d'attention :
 
 - **Coût** : les appels sont facturés sur les crédits du compte Hugging Face. Un compte
   gratuit n'inclut pas de crédits ; il faut un abonnement PRO (crédits mensuels
-  inclus) ou des crédits achetés. Une analyse coûte de l'ordre d'une fraction de
-  centime en une étape, et environ un centime en trois étapes (de nombreux appels).
+  inclus) ou des crédits achetés. Une analyse (un seul appel, réponse longue) coûte de
+  l'ordre d'une fraction de centime à quelques centimes selon le modèle.
   Crédits épuisés : l'analyse échoue avec le message « Crédits Hugging Face épuisés ».
 - **Confidentialité** : l'offre et le profil sont envoyés à Hugging Face et au
   fournisseur d'inférence qui sert le modèle. À ne pas utiliser si le profil contient
@@ -169,19 +169,18 @@ ou `documents` est accepté. La configuration `analysis` est prioritaire lors de
 la conversion ; à défaut, l'application utilise `cv_analysis`, puis
 `generation`, puis `documents`. Le fichier n'est réécrit qu'à l'enregistrement.
 
-### Méthode d'analyse des annonces
+### Analyse des annonces
 
-Le réglage `analysis_mode` (liste **Méthode d'analyse des annonces** dans
-Paramètres) choisit la façon dont une annonce est analysée :
-
-- `single` (défaut) : un seul appel avec l'offre et le profil ensemble ;
-- `staged` : extraction des faits de l'offre, puis un appel par compétence et par
-  mission pour juger le profil.
-
-Un `llm.yaml` sans cette clé utilise `single`. Le choix est figé au lancement de
-chaque analyse. Le bouton **Prompt** d'une fiche affiche les prompts de la méthode
-choisie ; des prompts personnalisés enregistrés pour une annonce imposent l'appel
-unique pour cette annonce. Voir `analyse-pipeline-v3.md`.
+Une annonce est analysée en un seul appel : le modèle joue le rôle d'un conseiller
+et renvoie un JSON en puces courtes (missions, compatibilité technique, compatibilité
+avec les envies, informations diverses, conclusion) ainsi que la ville, l'expérience,
+le contrat et le télétravail de l'offre. L'ancienne méthode en trois étapes et le
+réglage `analysis_mode` ont été supprimés ; la clé encore présente dans un `llm.yaml`
+est ignorée et disparaît à la prochaine sauvegarde. Régler la **réponse maximale** sur
+2048 tokens ou plus (davantage pour un modèle de raisonnement) et, pour un modèle
+Ollama, la **fenêtre de contexte** sur 16 384 tokens ou plus (tout le profil est
+envoyé). Le bouton **Prompt** d'une fiche affiche les deux prompts de l'appel avec
+une mise en forme Markdown et permet de les modifier. Voir `analyse-pipeline-v3.md`.
 
 Le bas de la page Profil affiche discrètement le modèle LLM, la fenêtre configurée
 et le nombre de tokens du profil enregistré. Le comptage ne dépend pas des

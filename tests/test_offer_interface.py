@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from test_semantic_ollama import response
+
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLevel
 from job_assistant.domain.job import JobOffer
@@ -34,7 +36,7 @@ def test_detail_has_polling_overlay_preview_and_context():
     assert "location.reload()" in js
 
 
-def test_llm_judgement_is_organised_into_matched_unknown_and_missing():
+def test_advisor_judgement_is_kept_and_feeds_job_fields_and_list_scores():
     offer = JobOffer(
         title="AI Engineer",
         company="Example",
@@ -58,45 +60,18 @@ def test_llm_judgement_is_organised_into_matched_unknown_and_missing():
         contract_types=[ContractType.CDI],
         seniority_levels=[SeniorityLevel.JUNIOR],
     )
-    result = validated_result(
-        {
-            "city": "Paris",
-            "experience_years": 3,
-            "contract_label": "CDI",
-            "remote_label": None,
-            "remote_days": None,
-            "missions": ["Développement Python"],
-            "requirements": [
-                {"skill": "Python", "justification": "Compétence listée.", "assessment": "MATCH"},
-                {"skill": "Robotique", "justification": "Rien de précis.", "assessment": "UNKNOWN"},
-                {"skill": "Java", "justification": "Non maîtrisé.", "assessment": "GAP"},
-            ],
-            "aspirations": [
-                {
-                    "point": "Missions en robotique",
-                    "justification": "Objectif robotique.",
-                    "assessment": "MATCH",
-                },
-                {
-                    "point": "Travail de nuit",
-                    "justification": "Non souhaité.",
-                    "assessment": "MISMATCH",
-                },
-            ],
-            "comments": ["CDI à Paris"],
-        },
-        offer,
-        candidate,
-        search,
-    )
-    assert result["missions"] == ["Développement Python"]
-    assert result["matched"] == ["Python"]
-    assert result["unverified"] == ["Robotique"]
-    assert result["missing"] == ["Java"]
-    assert result["aspiration_matches"] == ["Missions en robotique"]
-    assert result["aspiration_mismatches"] == ["Travail de nuit"]
-    assert result["comments"] == ["CDI à Paris"]
+    value = response(city="Paris", experience_years=3, contract_label="CDI")
+    value["technical_fit"]["transferable_skills"] = ["Robotique : stage en robots industriels"]
+    value["technical_fit"]["missing_skills"] = ["Java : non maîtrisé"]
+    result = validated_result(value, offer, candidate, search)
+    assert result["technical_fit"]["transferable_skills"] == [
+        "Robotique : stage en robots industriels"
+    ]
+    assert result["technical_fit"]["missing_skills"] == ["Java : non maîtrisé"]
+    assert result["missions"]["main_tasks"] == ["Développer des modèles Python"]
+    assert result["conclusion"]["recommended_cv_title"] == "Ingénieur IA"
+    assert "offer_facts" not in result
     assert result["experience_years"] == 3
     assert result["city"] == "Paris"
-    assert result["skills_score"] == 33
-    assert result["aspirations_score"] == 50
+    assert result["skills_score"] == 80
+    assert result["aspirations_score"] == 60

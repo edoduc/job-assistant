@@ -86,7 +86,7 @@ def test_save_prompt_no_analysis_then_analyze_with_saved_and_reset(tmp_path, mon
     db.dispose()
 
 
-def test_prompt_contains_structured_nested_collected_metadata():
+def test_collected_facts_and_llm_facts_are_kept_with_the_new_result_shape():
     listing = offer().model_copy(
         update={
             "location_text": "Lyon",
@@ -95,11 +95,9 @@ def test_prompt_contains_structured_nested_collected_metadata():
         }
     )
     user = _make_prompt(listing, Candidate(presentation="Je veux faire de l'IA."), retry=False)
-    assert '"extraction_evidence"' in user
-    assert '"experience_requirements"' in user
-    assert "Contrat: CDI" in user
+    assert "Localisation : Lyon" in user
     result = validated_result(
-        {**response(), "city": "Lyon", "experience_years": 5, "contract_label": "CDI"},
+        response(city="Lyon", experience_years=5, contract_label="CDI"),
         listing,
         Candidate(presentation="Je veux faire de l'IA."),
         search(),
@@ -134,29 +132,18 @@ def test_manual_form_contains_optional_city_and_contract():
     assert re.search(r'<select[^>]*name="contract"[^>]*>\s*<option[^>]*value=""', paste_form)
 
 
-def test_aspiration_judged_by_the_model_gives_a_score():
+def test_career_fit_judged_by_the_model_gives_the_aspirations_score():
     listing = offer().model_copy(
         update={
             "description": "Développement de systèmes embarqués innovants pour la robotique.",
         }
     )
-    data = validated_result(
-        {
-            **response(),
-            "aspirations": [
-                {
-                    "point": "Systèmes embarqués pour la robotique",
-                    "justification": "Son expérience en robots industriels converge.",
-                    "assessment": "MATCH",
-                }
-            ],
-        },
-        listing,
-        Candidate(presentation="Objectif : robotique"),
-        search(),
-    )
-    assert data["aspirations_score"] == 100
-    assert data["aspiration_matches"] == ["Systèmes embarqués pour la robotique"]
+    value = response()
+    value["career_fit"]["score"] = 85
+    person = Candidate(presentation="Objectif : robotique")
+    data = validated_result(value, listing, person, search())
+    assert data["aspirations_score"] == 85
+    assert data["career_fit"]["score"] == 85
     assert "français" in SYSTEM
 
 

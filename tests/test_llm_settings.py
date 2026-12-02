@@ -36,7 +36,7 @@ def test_model_windows_and_validation():
     with pytest.raises(ValidationError):
         TaskSettings(model="mistral:7b", num_ctx=8192, num_predict=8193)
     # Les anciens llm.yaml ont seulement les modèles historiques.
-    legacy = LlmSettings(model_windows={"qwen2.5:3b": [4096]})
+    legacy = LlmSettings(model_windows={"qwen2.5:3b": [16384]})
     assert legacy.model_windows["gemma3:4b"][-1] == 32768
     assert legacy.model_windows["llama3.2:3b"][-1] == 32768
     assert TaskSettings(model="phi3:3.8b", num_ctx=4096)
@@ -84,8 +84,8 @@ def test_settings_page_and_post(tmp_path, monkeypatch):
     with TestClient(app) as client:
         html = client.get("/settings").text
         assert "Modèle LLM" in html
-        assert "Méthode d'analyse des annonces" in html
-        assert 'value="single" selected' in html
+        assert "Méthode d'analyse des annonces" not in html
+        assert 'name="analysis_mode"' not in html
         assert "un modèle" in html.lower()
         assert "non installé" in html
         assert "settings.js" in html
@@ -112,21 +112,16 @@ def test_settings_page_and_post(tmp_path, monkeypatch):
         )
         assert load_settings().llm.model == "llama3.2:1b"
         assert load_settings().llm.parallel == 2
-        assert load_settings().llm.analysis_mode == "single"
-        client.post(
-            "/settings",
-            data={**form, "analysis_mode": "staged", "csrf_token": app.state.csrf_token},
-        )
-        assert load_settings().llm.analysis_mode == "staged"
-        client.post("/settings", data={**form, "csrf_token": app.state.csrf_token})
-        assert load_settings().llm.analysis_mode == "staged"
+        # L'ancien champ du formulaire est ignoré sans erreur.
         assert (
             client.post(
                 "/settings",
-                data={**form, "analysis_mode": "magic", "csrf_token": app.state.csrf_token},
+                data={**form, "analysis_mode": "staged", "csrf_token": app.state.csrf_token},
+                follow_redirects=False,
             ).status_code
-            == 422
+            == 303
         )
+        assert "analysis_mode" not in (tmp_path / "llm.yaml").read_text(encoding="utf-8")
         assert (
             client.post(
                 "/settings",

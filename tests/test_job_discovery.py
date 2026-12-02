@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from test_semantic_ollama import response
 
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.enums import ContractType
@@ -37,17 +38,13 @@ def sample_offer(source="demo"):
 
 def test_llm_fields_are_stored_without_quote_verification():
     offer = sample_offer()
-    raw = {
-        "city": "Paris",
-        "experience_years": 5,
-        "contract_label": "CDI",
-        "remote_label": "HYBRID",
-        "remote_days": 2,
-        "missions": [],
-        "requirements": [],
-        "aspirations": [],
-        "comments": [],
-    }
+    raw = response(
+        city="Paris",
+        experience_years=5,
+        contract_label="CDI",
+        remote_label="HYBRID",
+        remote_days=2,
+    )
     search = SearchProfile(
         id="test",
         name="Test",
@@ -63,7 +60,7 @@ def test_llm_fields_are_stored_without_quote_verification():
     assert result["contract_label"] == "CDI"
     assert result["remote_label"] == "HYBRID"
     assert result["remote_days"] == 2
-    raw.update({"city": None, "remote_label": None, "remote_days": None})
+    raw["offer_facts"].update({"city": None, "remote_label": None, "remote_days": None})
     result = validated_result(raw, offer, Candidate(), search)
     assert "city" not in result
     assert "remote_days" not in result
@@ -86,17 +83,7 @@ def test_collected_experience_requirement_is_kept_when_llm_gives_none():
         contract_types=["CDI"],
         seniority_levels=["SENIOR"],
     )
-    raw = {
-        "city": None,
-        "experience_years": None,
-        "contract_label": None,
-        "remote_label": "ONSITE",
-        "remote_days": None,
-        "missions": [],
-        "requirements": [],
-        "aspirations": [],
-        "comments": [],
-    }
+    raw = response(remote_label="ONSITE")
     result = validated_result(raw, offer, Candidate(), search)
     assert result["experience_years"] == 7
     assert result["remote_label"] == "ONSITE"
@@ -112,9 +99,6 @@ def test_offer_facts_schema_requires_all_keys():
         "contract_label",
         "remote_label",
         "remote_days",
-        "missions",
-        "skills",
-        "comments",
     } <= required
 
 

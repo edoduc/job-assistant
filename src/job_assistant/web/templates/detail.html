@@ -29,9 +29,72 @@
     {% if semantic_activity and semantic_activity.status == 'FAILED' %}
       <p class="muted" role="alert">Dernière analyse échouée : {{ semantic_activity.error }}</p>
     {% endif %}
-    {% if semantic and semantic.status == 'SUCCESS' and semantic.result %}
-    {% if semantic.result.get("diagnostics") %}<details><summary>Diagnostic de l’analyse</summary><pre class="offer-raw-data">{{ semantic.result.diagnostics | tojson(indent=2) }}</pre></details>{% endif %}
+    {% macro bullets(items) %}{% if items %}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}{% endmacro %}
+    {% macro group(title, items, tone='') %}{% if items %}<h4 class="analysis-sub {{ tone }}">{{ title }}</h4>{{ bullets(items) }}{% endif %}{% endmacro %}
+    {% macro score_card(label, value) %}<div class="score-card"><span>{{ label }}</span><strong class="score-value">{{ (value|string + '/100') if value is not none else 'Non évalué' }}</strong>{% if value is not none %}<div class="score-bar"><span style="width: {{ value }}%"></span></div>{% endif %}</div>{% endmacro %}
+    {% set labels = {
+      'recommendation': {'strongly_recommended': 'Fortement recommandée', 'recommended': 'Recommandée', 'conditional': 'Envisageable sous conditions', 'low_priority': 'Peu prioritaire', 'not_recommended': 'Déconseillée'},
+      'tone': {'strongly_recommended': 'good', 'recommended': 'good', 'conditional': 'warn', 'low_priority': 'bad', 'not_recommended': 'bad'},
+      'confidence': {'low': 'faible', 'medium': 'moyenne', 'high': 'élevée'}
+    } %}
+    {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
+      {% set r = semantic.result %}
+      {% set m = r.missions %}
+      {% set tf = r.technical_fit %}
+      {% set cf = r.career_fit %}
+      {% set info = r.additional_information %}
+      {% set concl = r.conclusion %}
       <p class="muted small">Modèle : {{ semantic.model }}</p>
+      <div class="analysis-scores">
+        {{ score_card('Compatibilité technique', tf.score) }}
+        {{ score_card('Compatibilité aspirations', cf.score) }}
+      </div>
+      {% if m.values()|select|list %}
+      <h3>1. Missions</h3>
+      {{ group('Nature du poste', m.job_nature) }}
+      {{ group('Contexte', m.context) }}
+      {{ group('Objectifs', m.objectives) }}
+      {{ group('Missions principales', m.main_tasks) }}
+      {{ group('Technologies', m.technologies) }}
+      {{ group('Tâches potentielles (déduites du contexte)', m.potential_tasks) }}
+      {% endif %}
+      {% if tf.matching_skills or tf.transferable_skills or tf.differentiating_strengths or tf.missing_skills or tf.unconfirmed_skills or tf.blocking_requirements %}
+      <h3>2. Compatibilité avec ton profil technique</h3>
+      {{ group('Correspondances directes', tf.matching_skills, 'good') }}
+      {{ group('Compétences transférables', tf.transferable_skills, 'good') }}
+      {{ group('Atouts différenciants', tf.differentiating_strengths, 'good') }}
+      {{ group('Compétences manquantes', tf.missing_skills, 'warn') }}
+      {{ group('À confirmer', tf.unconfirmed_skills, 'warn') }}
+      {{ group('Prérequis bloquants', tf.blocking_requirements, 'bad') }}
+      {% endif %}
+      {% if cf.positive_aspects or cf.negative_aspects or cf.learning_opportunities or cf.career_perspectives %}
+      <h3>3. Compatibilité avec tes envies</h3>
+      {{ group('Aspects positifs', cf.positive_aspects, 'good') }}
+      {{ group('Points de vigilance', cf.negative_aspects, 'warn') }}
+      {{ group('Apprentissages possibles', cf.learning_opportunities) }}
+      {{ group("Perspectives d'évolution", cf.career_perspectives) }}
+      {% endif %}
+      {% set facts = [('Entreprise', info.company), ('Secteur', info.industry), ('Localisation', info.location), ('Contrat', info.contract_type), ('Durée du contrat', info.contract_duration), ('Début attendu', info.start_date), ('Rémunération', info.salary), ('Télétravail', info.remote_work)] %}
+      {% if facts|map(attribute='1')|select|list or info.benefits or info.constraints or info.questions_for_recruiter %}
+      <h3>4. Informations diverses</h3>
+      {% if facts|map(attribute='1')|select|list %}<ul>{% for label, value in facts if value %}<li><strong>{{ label }} :</strong> {{ value }}</li>{% endfor %}</ul>{% endif %}
+      {{ group('Avantages', info.benefits) }}
+      {{ group('Contraintes', info.constraints) }}
+      {{ group('Questions au recruteur', info.questions_for_recruiter) }}
+      {% endif %}
+      {% if concl.recommendation or concl.main_arguments or concl.points_of_caution or concl.recommended_cv_title or concl.experiences_to_highlight or concl.projects_to_highlight or concl.skills_to_highlight %}
+      <h3>5. Conclusion et recommandation</h3>
+      {% if concl.recommendation %}<p><span class="reco-badge {{ labels.tone.get(concl.recommendation, '') }}">{{ labels.recommendation.get(concl.recommendation, concl.recommendation) }}</span>{% if concl.confidence %} <span class="muted small">Confiance : {{ labels.confidence.get(concl.confidence, concl.confidence) }}</span>{% endif %}</p>{% endif %}
+      {{ group('Arguments principaux', concl.main_arguments) }}
+      {{ group('Points de vigilance', concl.points_of_caution, 'warn') }}
+      {% if concl.recommended_cv_title %}<h4 class="analysis-sub">Titre de CV suggéré</h4><p>{{ concl.recommended_cv_title }}</p>{% endif %}
+      {{ group('Expériences à valoriser', concl.experiences_to_highlight) }}
+      {{ group('Projets à valoriser', concl.projects_to_highlight) }}
+      {{ group('Compétences à mettre en avant', concl.skills_to_highlight) }}
+      {% endif %}
+    {% elif semantic and semantic.status == 'SUCCESS' and semantic.result %}
+    {% if semantic.result.get("diagnostics") %}<details><summary>Diagnostic de l’analyse</summary><pre class="offer-raw-data">{{ semantic.result.diagnostics | tojson(indent=2) }}</pre></details>{% endif %}
+      <p class="muted small">Modèle : {{ semantic.model }} · analyse au format précédent : relance l'analyse pour obtenir le nouveau format.</p>
       <div class="profile-columns semantic-scores">
         <div class="panel padded"><strong>Compatibilité compétences</strong><p><strong>{{ (semantic.result.skills_score|string + '/100') if semantic.result.skills_score is not none else 'Non évaluée' }}</strong></p></div>
         <div class="panel padded"><strong>Adéquation aux aspirations</strong><p><strong>{{ (semantic.result.aspirations_score|string + '/100') if semantic.result.aspirations_score is not none else 'Non évaluée' }}</strong></p></div>
@@ -68,38 +131,37 @@
         <h2>Prompt d'analyse</h2>
         <button type="button" class="secondary" id="analysis-prompt-close">Fermer</button>
       </div>
-      {% set staged = model_settings.analysis_mode == 'staged' %}
       {% if saved_system_prompt is not none %}
-      <p class="muted small" role="note">Des prompts personnalisés sont enregistrés : l'analyse s'effectue en un seul appel avec les prompts ci-dessous. Rétablis le prompt d'origine pour revenir à la méthode choisie dans les paramètres.</p>
-      {% elif staged %}
-      <section class="prompt-steps">
-        <h3>Analyse par défaut en 3 étapes</h3>
-        <p class="muted small">Chaque étape est un appel distinct au modèle. Ces prompts sont exactement ceux envoyés ; aux étapes 2 et 3, le repère entre chevrons est remplacé, à chaque appel, par une compétence ou une mission extraite à l'étape 1.</p>
-        {% for step in analysis_steps %}
-        <details class="prompt-step"{% if loop.first %} open{% endif %}>
-          <summary>{{ step.title }} · <span data-step-tokens="{{ loop.index0 }}">…</span></summary>
-          <label>Prompt système
-            <textarea readonly rows="8" spellcheck="false">{{ step.system }}</textarea>
-          </label>
-          <label>Prompt utilisateur
-            <textarea readonly rows="10" spellcheck="false">{{ step.user }}</textarea>
-          </label>
-        </details>
-        {% endfor %}
-      </section>
+      <p class="muted small" role="note">Des prompts personnalisés sont enregistrés pour cette annonce : l'analyse utilise les prompts ci-dessous. Rétablis le prompt d'origine pour revenir au prompt par défaut.</p>
       {% endif %}
-      <details class="prompt-custom"{% if saved_system_prompt is not none or not staged %} open{% endif %}>
-      <summary>{% if staged %}Prompts personnalisés (analyse en un seul appel){% else %}Analyse en un seul appel : prompts envoyés{% endif %}</summary>
+      <details class="prompt-custom" open>
+      <summary>Analyse en un seul appel : prompts envoyés</summary>
       <form action="/jobs/{{ stored.id }}/prompt" method="post" id="analysis-prompt-form"
             >
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <p class="muted small">{% if staged %}Enregistrer des prompts personnalisés remplace l'analyse en 3 étapes par un seul appel avec ces deux prompts.{% else %}Ces deux messages sont envoyés en un seul appel. Les modifier puis les enregistrer les fixe pour cette annonce ; « Rétablir le prompt d'origine » revient au prompt par défaut.{% endif %}</p>
-        <label>Prompt système
-          <textarea name="system_prompt" rows="9" required spellcheck="false">{{ saved_system_prompt if saved_system_prompt is not none else default_system_prompt }}</textarea>
-        </label>
-        <label>Prompt utilisateur (annonce et profil)
-          <textarea name="user_prompt" rows="18" required spellcheck="false">{{ saved_user_prompt if saved_user_prompt is not none else default_user_prompt }}</textarea>
-        </label>
+        <p class="muted small">Ces deux messages sont envoyés en un seul appel. Le Markdown est mis en forme dans l'aperçu ; « Modifier » affiche le texte brut. Les modifier puis les enregistrer les fixe pour cette annonce ; « Rétablir le prompt d'origine » revient au prompt par défaut.</p>
+        <div class="md-field" data-md-field>
+          <div class="md-toolbar">
+            <label for="prompt-system">Prompt système</label>
+            <span class="md-tabs" data-md-tabs hidden>
+              <button type="button" class="secondary md-tab" data-md-mode="preview">Aperçu</button>
+              <button type="button" class="secondary md-tab" data-md-mode="edit">Modifier</button>
+            </span>
+          </div>
+          <div class="md-preview" data-md-preview hidden></div>
+          <textarea id="prompt-system" name="system_prompt" rows="14" required spellcheck="false">{{ saved_system_prompt if saved_system_prompt is not none else default_system_prompt }}</textarea>
+        </div>
+        <div class="md-field" data-md-field>
+          <div class="md-toolbar">
+            <label for="prompt-user">Prompt utilisateur (annonce et profil)</label>
+            <span class="md-tabs" data-md-tabs hidden>
+              <button type="button" class="secondary md-tab" data-md-mode="preview">Aperçu</button>
+              <button type="button" class="secondary md-tab" data-md-mode="edit">Modifier</button>
+            </span>
+          </div>
+          <div class="md-preview" data-md-preview hidden></div>
+          <textarea id="prompt-user" name="user_prompt" rows="18" required spellcheck="false">{{ saved_user_prompt if saved_user_prompt is not none else default_user_prompt }}</textarea>
+        </div>
 
         <div class="profile-form-actions">
           <button type="submit" id="analysis-prompt-save" disabled>Enregistrer les modifications</button>

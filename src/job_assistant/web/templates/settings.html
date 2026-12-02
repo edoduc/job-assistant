@@ -52,14 +52,7 @@
     <label>Générations simultanées
       <select name="parallel"><option value="1" {% if entry.parallel == 1 %}selected{% endif %}>1</option><option value="2" {% if entry.parallel == 2 %}selected{% endif %}>2</option></select>
     </label>
-    <label>Méthode d'analyse des annonces
-      <select name="analysis_mode">
-      {% for value, label in analysis_mode_labels.items() %}
-        <option value="{{ value }}" {% if entry.analysis_mode == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-      </select>
-    </label>
-    <p class="muted small">Une seule étape envoie l'offre et le profil ensemble ; trois étapes découpent le travail en appels plus courts, mais plus nombreux. Le bouton Prompt de chaque fiche affiche les prompts de la méthode choisie.</p>
+    <p class="muted small">L'analyse d'une annonce envoie tout le profil et produit un JSON structuré : prévoir une réponse maximale d'au moins 2048 tokens (davantage pour un modèle de raisonnement) et, pour un modèle Ollama, une fenêtre de contexte d'au moins 16 384 tokens.</p>
     <button type="submit" {% if not installed and not online_available %}disabled{% endif %}>Enregistrer les paramètres</button>
   </form>
 </section>

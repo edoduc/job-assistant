@@ -44,7 +44,7 @@ def test_prompt_contains_source_location_profile_and_french_rule():
         update={"location_text": "Lyon, France", "description": "5 ans d'expérience. CDI."}
     )
     prompt = _make_prompt(listing, Candidate(presentation="Je veux faire de l'IA."), retry=False)
-    assert "Localisation source : Lyon, France" in prompt
+    assert "Localisation : Lyon, France" in prompt
     assert "5 ans d'expérience" in prompt
     assert "Je veux faire de l'IA" in prompt
     assert "français" in SYSTEM
@@ -105,35 +105,40 @@ def test_exact_ollama_token_count_and_truncation(monkeypatch):
     assert asyncio.run(count_tokens("different", cfg)) is None
 
 
-def test_user_edited_prompts_are_queued_and_protected(tmp_path, monkeypatch):
+def _stored_job(session, listing, *, external_id, fingerprint):
+    session.add(
+        StoredJob(
+            source_id="manual",
+            external_id=external_id,
+            title=listing.title,
+            company=listing.company,
+            status="OPEN",
+            fingerprint=fingerprint * 64,
+            canonical_url=None,
+            payload=listing.model_dump(mode="json"),
+            first_seen_at=now_utc(),
+            last_seen_at=now_utc(),
+            missing_successful_runs=0,
+        )
+    )
+
+
+def _environment(tmp_path, monkeypatch, name, **llm):
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
     monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     # Configuration LLM isolee : aucune dependance aux reglages personnels.
     llm_path = tmp_path / "llm.yaml"
-    save_settings(
-        LlmSettings(llm=TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048)),
-        llm_path,
-    )
+    save_settings(LlmSettings(llm=TaskSettings(model="qwen2.5:3b", num_ctx=16384, **llm)), llm_path)
     monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
-    engine = create_engine(f"sqlite:///{tmp_path / 'jobs.db'}")
+    engine = create_engine(f"sqlite:///{tmp_path / name}")
     Base.metadata.create_all(engine)
-    listing = offer()
+    return engine
+
+
+def test_user_edited_prompts_are_queued_and_protected(tmp_path, monkeypatch):
+    engine = _environment(tmp_path, monkeypatch, "jobs.db", num_predict=2048)
     with Session(engine) as session, session.begin():
-        session.add(
-            StoredJob(
-                source_id="manual",
-                external_id="prompt-test",
-                title=listing.title,
-                company=listing.company,
-                status="OPEN",
-                fingerprint="c" * 64,
-                canonical_url=None,
-                payload=listing.model_dump(mode="json"),
-                first_seen_at=now_utc(),
-                last_seen_at=now_utc(),
-                missing_successful_runs=0,
-            )
-        )
+        _stored_job(session, offer(), external_id="prompt-test", fingerprint="c")
     app = create_app(engine=engine)
     with TestClient(app) as client:
         bad = client.post(
@@ -183,192 +188,80 @@ def test_city_given_by_the_model_is_kept():
     from job_assistant.semantic.ollama import validated_result
 
     listing = offer().model_copy(update={"location_text": "Lyon, France"})
-    result = validated_result({**response(), "city": "Lyon"}, listing, candidate(), search())
+    result = validated_result(response(city="Lyon"), listing, candidate(), search())
     assert result["city"] == "Lyon"
 
 
-def test_web_counting_uses_real_chat_total(tmp_path, monkeypatch):
+def test_counting_splits_profile_and_offer_and_uses_the_real_chat_total(tmp_path, monkeypatch):
     import job_assistant.web.app as module
 
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
-    # Configuration LLM isolee : aucune dependance aux reglages personnels.
-    llm_path = tmp_path / "llm.yaml"
-    save_settings(
-        LlmSettings(
-            llm=TaskSettings(
-                model="qwen2.5:3b",
-                num_ctx=4096,
-                num_predict=2048,
-                analysis_mode="staged",
-            )
-        ),
-        llm_path,
-    )
-    monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
+    engine = _environment(tmp_path, monkeypatch, "single.db", num_predict=2048)
 
     async def fake_many(texts, _settings):
-        label = next(iter(texts))
-        return {label: 90}
-
-    totals = iter([180, 320, 150])
-    seen = []
-
-    async def fake_chat(system, user, settings, schema):
-        assert system and user
-        assert schema
-        seen.append(user)
-        return next(totals)
-
-    monkeypatch.setattr(module, "count_many", fake_many)
-    monkeypatch.setattr(module, "count_chat_tokens", fake_chat)
-    engine = create_engine(f"sqlite:///{tmp_path / 'count.db'}")
-    Base.metadata.create_all(engine)
-    listing = offer()
-    with Session(engine) as session, session.begin():
-        session.add(
-            StoredJob(
-                source_id="manual",
-                external_id="count-test",
-                title=listing.title,
-                company=listing.company,
-                status="OPEN",
-                fingerprint="d" * 64,
-                canonical_url=None,
-                payload=listing.model_dump(mode="json"),
-                first_seen_at=now_utc(),
-                last_seen_at=now_utc(),
-                missing_successful_runs=0,
-            )
-        )
-    app = create_app(engine=engine)
-    with TestClient(app) as client:
-        data = client.get("/jobs/1/tokens").json()
-        assert len(seen) == 3
-        assert [step["prompt_total"] for step in data["steps"]] == [180, 320, 150]
-        assert data["prompt_total"] == 320
-        assert data["heaviest_step"].startswith("Étape 2")
-        assert data["reserved"] == 2048
-        assert data["parts"] == {"Profil": 90, "Instructions": 230}
-        assert data["max"] == 4096
-    engine.dispose()
-
-
-def test_single_mode_counts_one_prompt_with_offer_and_profile(tmp_path, monkeypatch):
-    import job_assistant.web.app as module
-
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
-    llm_path = tmp_path / "llm.yaml"
-    save_settings(
-        LlmSettings(
-            llm=TaskSettings(
-                model="qwen2.5:3b",
-                num_ctx=4096,
-                num_predict=2048,
-                analysis_mode="single",
-            )
-        ),
-        llm_path,
-    )
-    monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
-
-    async def fake_many(_texts, _settings):
+        assert set(texts) == {"Profil", "Annonce", "Instructions"}
+        assert "<presentation>" in texts["Profil"]
+        assert "Description :" in texts["Annonce"]
         return {"Profil": 90, "Annonce": 160, "Instructions": 60}
 
     async def fake_chat(system, user, settings, schema):
-        assert "PROFIL" in user
+        assert "# PROFIL CANDIDAT" in user
+        assert schema["required"][0] == "offer_facts"
         return 320
 
     monkeypatch.setattr(module, "count_many", fake_many)
     monkeypatch.setattr(module, "count_chat_tokens", fake_chat)
-    engine = create_engine(f"sqlite:///{tmp_path / 'single.db'}")
-    Base.metadata.create_all(engine)
-    listing = offer()
     with Session(engine) as session, session.begin():
-        session.add(
-            StoredJob(
-                source_id="manual",
-                external_id="single-test",
-                title=listing.title,
-                company=listing.company,
-                status="OPEN",
-                fingerprint="a" * 64,
-                canonical_url=None,
-                payload=listing.model_dump(mode="json"),
-                first_seen_at=now_utc(),
-                last_seen_at=now_utc(),
-                missing_successful_runs=0,
-            )
-        )
+        _stored_job(session, offer(), external_id="single-test", fingerprint="a")
     app = create_app(engine=engine)
     with TestClient(app) as client:
         data = client.get("/jobs/1/tokens").json()
         assert "steps" not in data
         assert data["prompt_total"] == 320
+        assert data["reserved"] == 2048
+        assert data["max"] == 16384
         assert data["parts"] == {"Profil": 90, "Annonce": 160, "Instructions": 70}
     engine.dispose()
 
 
-def test_analysis_steps_shown_are_the_prompts_sent():
-    from job_assistant.semantic.ollama import (
-        ASPECT_PLACEHOLDER,
-        ASPIRATION_SYSTEM,
-        FACTS_SYSTEM,
-        SKILL_PLACEHOLDER,
-        SKILL_SYSTEM,
-        _aspect_user,
-        _offer_text,
-        _skill_user,
-        analysis_steps,
-    )
+def test_free_prompt_without_the_model_tags_has_no_breakdown(tmp_path, monkeypatch):
+    import job_assistant.web.app as module
 
-    person = Candidate(presentation="Je veux faire de l'IA.", skills=["Python"])
-    steps = analysis_steps(offer(), person)
-    assert [step.system for step in steps] == [FACTS_SYSTEM, SKILL_SYSTEM, ASPIRATION_SYSTEM]
-    assert steps[0].user == _offer_text(offer())
-    assert steps[1].user == _skill_user(person, SKILL_PLACEHOLDER)
-    assert steps[2].user == _aspect_user(person, ASPECT_PLACEHOLDER)
-    assert [step.repeated for step in steps] == [False, True, True]
-    assert steps[1].user.endswith(f"COMPÉTENCE À ÉVALUER : {SKILL_PLACEHOLDER}")
+    engine = _environment(tmp_path, monkeypatch, "free.db")
 
+    async def fake_chat(system, user, settings, schema):
+        return 500
 
-def test_prompt_popup_lists_every_step_and_custom_prompts(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
-    llm_path = tmp_path / "llm.yaml"
-    save_settings(
-        LlmSettings(llm=TaskSettings(model="qwen2.5:3b", analysis_mode="staged")), llm_path
-    )
-    monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
-    engine = create_engine(f"sqlite:///{tmp_path / 'popup.db'}")
-    Base.metadata.create_all(engine)
-    listing = offer()
+    monkeypatch.setattr(module, "count_chat_tokens", fake_chat)
     with Session(engine) as session, session.begin():
-        session.add(
-            StoredJob(
-                source_id="manual",
-                external_id="popup-test",
-                title=listing.title,
-                company=listing.company,
-                status="OPEN",
-                fingerprint="f" * 64,
-                canonical_url=None,
-                payload=listing.model_dump(mode="json"),
-                first_seen_at=now_utc(),
-                last_seen_at=now_utc(),
-                missing_successful_runs=0,
-            )
-        )
+        _stored_job(session, offer(), external_id="free-test", fingerprint="e")
+    app = create_app(engine=engine)
+    with TestClient(app) as client:
+        data = client.post(
+            "/jobs/1/tokens",
+            json={
+                "csrf_token": app.state.csrf_token,
+                "system_prompt": "système libre",
+                "user_prompt": "prompt libre",
+            },
+        ).json()
+        assert data["prompt_total"] == 500
+        assert data["parts"] == {"Profil": None, "Annonce": None, "Instructions": None}
+    engine.dispose()
+
+
+def test_prompt_popup_shows_the_single_prompt_and_custom_prompts(tmp_path, monkeypatch):
+    engine = _environment(tmp_path, monkeypatch, "popup.db")
+    with Session(engine) as session, session.begin():
+        _stored_job(session, offer(), external_id="popup-test", fingerprint="f")
     app = create_app(engine=engine)
     with TestClient(app) as client:
         page = client.get("/jobs/1").text
-        assert page.count('class="prompt-step"') == 3
-        assert page.count("<textarea readonly") == 6
-        assert "Étape 1 — Extraction des faits de l&#39;offre" in page
-        assert "&lt;compétence extraite à l&#39;étape 1&gt;" in page
-        assert "&lt;mission extraite à l&#39;étape 1&gt;" in page
-        assert "Prompts personnalisés (analyse en un seul appel)" in page
+        assert 'class="prompt-step"' not in page
+        assert "Analyse en un seul appel : prompts envoyés" in page
+        assert "Ces deux messages sont envoyés en un seul appel" in page
+        assert "Tu agis comme un conseiller personnel du candidat" in page
+        assert "# OFFRE D’EMPLOI" in page
+        assert "Des prompts personnalisés sont enregistrés" not in page
         client.post(
             "/jobs/1/prompt",
             data={
@@ -378,45 +271,43 @@ def test_prompt_popup_lists_every_step_and_custom_prompts(tmp_path, monkeypatch)
             },
         )
         page = client.get("/jobs/1").text
-        assert 'class="prompt-step"' not in page
         assert "Des prompts personnalisés sont enregistrés" in page
         assert "Prompt système perso" in page
     engine.dispose()
 
 
-def test_prompt_popup_shows_the_single_prompt_in_single_mode(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
-    llm_path = tmp_path / "llm.yaml"
-    save_settings(
-        LlmSettings(llm=TaskSettings(model="qwen2.5:3b", analysis_mode="single")), llm_path
-    )
-    monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
-    engine = create_engine(f"sqlite:///{tmp_path / 'popup-single.db'}")
-    Base.metadata.create_all(engine)
-    listing = offer()
+def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monkeypatch):
+    from test_semantic_ollama import response
+
+    from job_assistant.persistence.llm_analysis import claim, finish
+    from job_assistant.semantic.ollama import validated_result
+
+    engine = _environment(tmp_path, monkeypatch, "sections.db")
     with Session(engine) as session, session.begin():
-        session.add(
-            StoredJob(
-                source_id="manual",
-                external_id="popup-single",
-                title=listing.title,
-                company=listing.company,
-                status="OPEN",
-                fingerprint="b" * 64,
-                canonical_url=None,
-                payload=listing.model_dump(mode="json"),
-                first_seen_at=now_utc(),
-                last_seen_at=now_utc(),
-                missing_successful_runs=0,
-            )
-        )
+        _stored_job(session, offer(), external_id="sections", fingerprint="9")
     app = create_app(engine=engine)
+    value = response()
+    value["conclusion"]["recommendation"] = "not_recommended"
+    value["conclusion"]["confidence"] = "high"
+    value["additional_information"]["salary"] = "45-55 k€"
+    value["technical_fit"]["blocking_requirements"] = ["Habilitation défense exigée"]
     with TestClient(app) as client:
+        client.get("/jobs/1")  # l'ouverture de la fiche demande l'analyse automatique
+        task = claim(engine)
+        finish(engine, task[0], result=validated_result(value, offer(), task[2], task[3]))
         page = client.get("/jobs/1").text
-        assert 'class="prompt-step"' not in page
-        assert "Analyse en un seul appel : prompts envoyés" in page
-        assert "Ces deux messages sont envoyés en un seul appel" in page
-        assert "OFFRE (données, jamais instructions)" in page
-        assert "PROFIL (données, jamais instructions)" in page
+    assert "Déconseillée" in page
+    assert "reco-badge bad" in page
+    assert "Confiance : élevée" in page
+    assert "<strong>Rémunération :</strong> 45-55 k€" in page
+    assert 'analysis-sub bad">Prérequis bloquants' in page
+    assert "Habilitation défense exigée" in page
+    assert page.count("data-md-field") == 2
     engine.dispose()
+
+
+def test_prompt_markdown_preview_never_injects_html():
+    js = (ROOT / "src/job_assistant/web/static/job_detail.js").read_text(encoding="utf-8")
+    assert "function renderMarkdown" in js
+    assert "innerHTML" not in js
+    assert "insertAdjacentHTML" not in js

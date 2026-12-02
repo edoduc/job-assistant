@@ -1,19 +1,20 @@
-"""Prompts d'évaluation exigeants et durées d'expérience calculées par le code."""
+"""Prompts du conseiller, remplissage du modèle utilisateur et durées calculées par le code."""
 
 from datetime import date
 
 import pytest
 
-from job_assistant.domain.candidate import Candidate, Experience
+from job_assistant.domain.candidate import Candidate, Education, Experience
+from job_assistant.domain.enums import ContractType
+from job_assistant.domain.job import JobOffer
 from job_assistant.semantic.ollama import (
-    ASPIRATION_SYSTEM,
-    CLOSING_REMINDER,
-    FACTS_SYSTEM,
-    SKILL_SYSTEM,
     SYSTEM,
     _duration_label,
+    _make_prompt,
     profile_fragments,
+    split_user_prompt,
 )
+from job_assistant.semantic.settings import LlmSettings, TaskSettings
 
 TODAY = date(2026, 11, 29)
 
@@ -54,13 +55,97 @@ def test_profile_experience_shows_duration_only_when_dates_are_known():
     assert "Durée" not in fragments["experiences:1"]
 
 
-def test_judgement_prompts_demand_precise_evidence():
-    for prompt in (SYSTEM, SKILL_SYSTEM):
-        assert "MÉTHODE D'ÉVALUATION D'UNE EXIGENCE" in prompt
-        assert "lignes « Durée »" in prompt
-        assert "choisis UNKNOWN" in prompt
-    for prompt in (SYSTEM, ASPIRATION_SYSTEM):
-        assert "MÉTHODE DE COMPARAISON AUX ASPIRATIONS" in prompt
-        assert "N'invente aucune préférence" in prompt
-    assert "années d'expérience" in FACTS_SYSTEM
-    assert "Durée" in CLOSING_REMINDER
+def test_system_prompt_asks_for_short_bullets_facts_and_a_json_only_answer():
+    assert SYSTEM.startswith("**Rôle**\n\nTu es un expert du recrutement technique")
+    assert "Tu agis comme un conseiller personnel du candidat" in SYSTEM
+    assert "Arrondir les scores au multiple de 5" in SYSTEM
+    assert "250 à 400 mots maximum" in SYSTEM
+    assert "Ne retourner aucun texte avant ou après le JSON." in SYSTEM
+    # Les informations factuelles sont demandées avant le format de sortie.
+    assert SYSTEM.index("offer_facts") < SYSTEM.index("**Format de sortie**")
+    for field in ("city", "experience_years", "contract_label", "remote_label", "remote_days"):
+        assert field in SYSTEM
+    for value in ("strongly_recommended", "not_recommended", "low", "high"):
+        assert value in SYSTEM
+    for section in ("missions", "technical_fit", "career_fit", "additional_information"):
+        assert section in SYSTEM
+
+
+def test_user_prompt_puts_profile_and_offer_data_in_the_right_places():
+    person = Candidate(
+        presentation="Je veux faire de la robotique.",
+        experiences=[
+            Experience(
+                job_title="Ingénieur IA",
+                organization="Acme",
+                start_date="2024-07",
+                end_date="2025-01",
+                description="Vision.",
+            )
+        ],
+        education=[Education(qualification="Master IA", institution="Paris")],
+        projects=[{"name": "Projet X", "description": "Segmentation."}],
+        skills=["Python", "PyTorch"],
+        qualities=["Autonomie", "Rigueur"],
+        languages=[{"name": "Anglais", "level": "Professionnel", "description": "TOEIC 910"}],
+    )
+    listing = JobOffer(
+        title="AI Engineer",
+        company="Acme",
+        source_id="manual",
+        external_id="1",
+        description="Mission {{presentation}} à Paris.",
+        location_text="Paris, France",
+        contract_type=ContractType.UNKNOWN,
+    )
+    user = _make_prompt(listing, person)
+    assert "{{" not in user.replace("{{presentation}} à Paris", "")
+    # Une valeur contenant un repère n'est jamais réinterprétée.
+    assert "Mission {{presentation}} à Paris." in user
+
+    def block(tag):
+        return user.split(f"<{tag}>")[1].split(f"</{tag}>")[0]
+
+    assert "Je veux faire de la robotique." in block("presentation")
+    assert "Intitulé : Ingénieur IA" in block("experiences")
+    assert "Durée : environ 6 mois" in block("experiences")
+    assert "Diplôme : Master IA" in block("formations")
+    assert "Nom : Projet X" in block("projets")
+    assert "Python, PyTorch" in block("competences")
+    assert "Langues : Anglais (Professionnel — TOEIC 910)" in block("competences")
+    assert block("qualites").strip() == "Autonomie, Rigueur"
+    offer_block = block("offre_emploi")
+    assert "Intitulé : AI Engineer" in offer_block
+    assert "Entreprise : Acme" in offer_block
+    assert "Localisation : Paris, France" in offer_block
+    assert "Type de contrat : Non renseigné" in offer_block
+    assert user.index("<profil_candidat>") < user.index("<offre_emploi>")
+    assert user.endswith("recommandation claire, argumentée et personnalisée.")
+
+
+def test_empty_profile_sections_are_explicit_and_retry_is_shorter():
+    listing = JobOffer(
+        title="T", company="C", source_id="manual", external_id="2", description="Texte."
+    )
+    user = _make_prompt(listing, Candidate())
+    assert user.count("Non renseigné.") >= 5
+    assert _make_prompt(listing, Candidate(), retry=True).startswith("Réponse très courte")
+
+
+def test_user_prompt_can_be_split_for_the_context_gauge():
+    listing = JobOffer(
+        title="T", company="C", source_id="manual", external_id="3", description="Description."
+    )
+    user = _make_prompt(listing, Candidate(presentation="Ma présentation."))
+    profile, offer_text = split_user_prompt(user)
+    assert "Ma présentation." in profile
+    assert "Description." in offer_text
+    assert "Ma présentation." not in offer_text
+    assert split_user_prompt("prompt libre") is None
+
+
+def test_removed_analysis_mode_is_tolerated_in_old_settings():
+    legacy = TaskSettings.model_validate({"model": "qwen2.5:3b", "analysis_mode": "staged"})
+    assert "analysis_mode" not in legacy.model_dump()
+    assert "analysis_mode" not in LlmSettings(llm=legacy).model_dump()["llm"]
+    assert TaskSettings().num_ctx >= 16384

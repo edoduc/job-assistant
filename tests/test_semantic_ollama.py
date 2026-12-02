@@ -25,8 +25,7 @@ from job_assistant.persistence.models import Base, StoredJob, now_utc
 from job_assistant.semantic.ollama import analyze, validated_result
 from job_assistant.semantic.settings import TaskSettings
 
-SINGLE = TaskSettings(model="qwen2.5:3b", analysis_mode="single")
-STAGED = TaskSettings(model="qwen2.5:3b", num_ctx=4096, num_predict=2048, analysis_mode="staged")
+SINGLE = TaskSettings(model="qwen2.5:3b")
 
 
 def search():
@@ -61,71 +60,134 @@ def candidate():
     )
 
 
-def response():
+def response(**facts):
+    """Réponse complète conforme au schéma ; les faits de l'offre sont surchargeables."""
     return {
-        "city": None,
-        "experience_years": None,
-        "contract_label": None,
-        "remote_label": None,
-        "remote_days": None,
-        "missions": ["Développer des modèles Python"],
-        "requirements": [
-            {
-                "skill": "Python",
-                "justification": "Le profil cite Python.",
-                "assessment": "MATCH",
-            }
-        ],
-        "aspirations": [],
-        "comments": [],
+        "offer_facts": {
+            "city": None,
+            "experience_years": None,
+            "contract_label": None,
+            "remote_label": None,
+            "remote_days": None,
+            **facts,
+        },
+        "missions": {
+            "context": ["Équipe data qui industrialise des modèles."],
+            "objectives": ["Livrer des pipelines ML"],
+            "main_tasks": ["Développer des modèles Python"],
+            "technologies": ["Python"],
+            "potential_tasks": [],
+            "job_nature": ["Développement logiciel et ML"],
+        },
+        "technical_fit": {
+            "score": 78,
+            "matching_skills": ["Python : expériences en entreprise"],
+            "transferable_skills": [],
+            "differentiating_strengths": ["Python en production"],
+            "missing_skills": [],
+            "unconfirmed_skills": [],
+            "blocking_requirements": [],
+        },
+        "career_fit": {
+            "score": 62,
+            "positive_aspects": ["Modèles en production"],
+            "negative_aspects": [],
+            "learning_opportunities": [],
+            "career_perspectives": [],
+        },
+        "additional_information": {
+            "company": "Acme",
+            "industry": None,
+            "location": "Paris",
+            "contract_type": "CDI",
+            "contract_duration": None,
+            "start_date": None,
+            "salary": None,
+            "remote_work": None,
+            "benefits": [],
+            "constraints": [],
+            "questions_for_recruiter": ["Quelle part de recherche ?"],
+        },
+        "conclusion": {
+            "recommendation": "recommended",
+            "confidence": "medium",
+            "main_arguments": ["Bon compromis technique."],
+            "points_of_caution": [],
+            "recommended_cv_title": "Ingénieur IA",
+            "experiences_to_highlight": [],
+            "projects_to_highlight": [],
+            "skills_to_highlight": ["Python"],
+        },
     }
 
 
-def test_llm_judgement_is_kept_and_score_bounded():
-    result = validated_result(response(), offer(), candidate(), search())
-    assert result["matched"] == ["Python"]
-    assert result["score"] <= 100
-    assert result["score"] >= result["rules_score"]
-    assert result["missions"] == ["Développer des modèles Python"]
-    assert result["requirements"][0]["justification"] == "Le profil cite Python."
-
-
-def test_skill_matched_by_meaning_needs_no_literal_quote():
+def test_llm_judgement_is_kept_and_scores_are_rounded_to_five():
     value = response()
-    value["requirements"] = [
-        {
-            "skill": "Apprentissage automatique",
-            "justification": "Le projet de classification d'images démontre cette compétence.",
-            "assessment": "MATCH",
-        }
-    ]
+    value["technical_fit"]["score"] = 78
+    value["career_fit"]["score"] = 62
     result = validated_result(value, offer(), candidate(), search())
-    assert result["matched"] == ["Apprentissage automatique"]
-    assert result["skills_score"] == 100
+    assert result["technical_fit"]["score"] == 80
+    assert result["career_fit"]["score"] == 60
+    assert result["skills_score"] == 80
+    assert result["aspirations_score"] == 60
+    assert result["score"] == 80
+    assert result["missions"]["main_tasks"] == ["Développer des modèles Python"]
+    assert result["technical_fit"]["matching_skills"] == ["Python : expériences en entreprise"]
+    assert result["conclusion"]["recommendation"] == "recommended"
+    assert result["additional_information"]["location"] == "Paris"
+    assert "offer_facts" not in result
 
 
-def test_unknown_requirements_give_no_score_and_no_bonus():
+def test_missing_scores_fall_back_to_rules_without_inventing_one():
     value = response()
-    value["requirements"][0]["assessment"] = "UNKNOWN"
+    value["technical_fit"]["score"] = None
+    value["career_fit"]["score"] = None
+    value["conclusion"]["recommendation"] = None
+    value["conclusion"]["confidence"] = None
     result = validated_result(value, offer(), candidate(), search())
-    assert result["unverified"] == ["Python"]
-    assert result["matched"] == []
     assert result["skills_score"] is None
+    assert result["aspirations_score"] is None
     assert result["score"] == result["rules_score"]
+    assert result["conclusion"]["recommendation"] is None
 
 
-def test_invalid_assessment_value_is_rejected():
+def test_invalid_enum_score_or_shape_is_rejected():
     value = response()
-    value["requirements"][0]["assessment"] = "probably matched"
+    value["conclusion"]["recommendation"] = "maybe"
+    with pytest.raises(ValidationError):
+        validated_result(value, offer(), candidate(), search())
+    value = response()
+    value["technical_fit"]["score"] = 120
+    with pytest.raises(ValidationError):
+        validated_result(value, offer(), candidate(), search())
+    value = response()
+    del value["conclusion"]
+    with pytest.raises(ValidationError):
+        validated_result(value, offer(), candidate(), search())
+    value = response()
+    value["missions"]["context"] = ["point"] * 11
+    with pytest.raises(ValidationError):
+        validated_result(value, offer(), candidate(), search())
+    value = response()
+    value["additional_information"]["salary"] = None
+    del value["additional_information"]["company"]
     with pytest.raises(ValidationError):
         validated_result(value, offer(), candidate(), search())
 
 
-def test_collected_facts_take_precedence_and_llm_fills_the_gaps():
+def test_blocking_or_unconfirmed_skills_send_the_offer_to_review():
+    clean = validated_result(response(), offer(), candidate(), search())["compatibility"]
+    assert clean != "INCOMPATIBLE"
     value = response()
-    value.update(
-        {"city": "Lyon", "experience_years": 5, "contract_label": "FREELANCE", "remote_days": 2}
-    )
+    value["technical_fit"]["blocking_requirements"] = ["5 ans d'expérience en ML"]
+    assert validated_result(value, offer(), candidate(), search())["compatibility"] == "REVIEW"
+    value = response()
+    value["technical_fit"]["unconfirmed_skills"] = ["MongoDB : pratique non renseignée"]
+    assert validated_result(value, offer(), candidate(), search())["compatibility"] == "REVIEW"
+
+
+def test_collected_facts_take_precedence_and_llm_fills_the_gaps():
+    value = response(city="Lyon", experience_years=5, contract_label="FREELANCE", remote_days=2)
     result = validated_result(value, offer(), candidate(), search())
     assert result["contract_label"] == "CDI"
     assert result["city"] == "Lyon"
@@ -133,30 +195,15 @@ def test_collected_facts_take_precedence_and_llm_fills_the_gaps():
     assert result["remote_days"] == 2
 
 
-def test_staged_analysis_never_truncates_offer_or_profile(monkeypatch):
+def test_single_call_sends_the_whole_offer_and_profile(monkeypatch):
     calls = []
-    facts = {
-        "city": None,
-        "experience_years": None,
-        "contract_label": None,
-        "remote_label": None,
-        "remote_days": None,
-        "missions": [],
-        "skills": ["Python"],
-        "comments": [],
-    }
 
     async def fake_post(self, url, **kwargs):
         calls.append(kwargs["json"])
-        content = (
-            facts
-            if len(calls) == 1
-            else {"element_du_profil": "", "justification": "Rien.", "assessment": "UNKNOWN"}
-        )
         return httpx.Response(
             200,
             request=httpx.Request("POST", url),
-            json={"message": {"content": __import__("json").dumps(content)}},
+            json={"message": {"content": __import__("json").dumps(response())}},
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
@@ -164,7 +211,6 @@ def test_staged_analysis_never_truncates_offer_or_profile(monkeypatch):
         update={"description": "Build Python models. " + "remplissage " * 8000 + "FIN-OFFRE"}
     )
     person = Candidate(presentation="PRESENTATION " * 3000 + "FIN-PROFIL")
-    settings = STAGED
     asyncio.run(
         analyze(
             listing,
@@ -172,17 +218,18 @@ def test_staged_analysis_never_truncates_offer_or_profile(monkeypatch):
             search(),
             model="qwen2.5:3b",
             base_url="http://host.docker.internal:11434",
-            settings=settings,
+            settings=SINGLE,
         )
     )
-    assert "FIN-OFFRE" in calls[0]["messages"][1]["content"]
-    assert "FIN-PROFIL" in calls[1]["messages"][1]["content"]
-    assert [call["options"]["num_predict"] for call in calls] == [2048, 2048]
+    assert len(calls) == 1
+    user = calls[0]["messages"][1]["content"]
+    assert "FIN-OFFRE" in user
+    assert "FIN-PROFIL" in user
+    assert calls[0]["options"]["num_predict"] == SINGLE.num_predict
 
 
-def test_collected_contract_is_not_overridden_by_staged_llm_guess():
-    value = response()
-    value["contract_label"] = "FREELANCE"
+def test_collected_contract_is_not_overridden_by_llm_guess():
+    value = response(contract_label="FREELANCE")
     assert validated_result(value, offer(), candidate(), search())["contract_label"] == "CDI"
 
 
@@ -238,7 +285,15 @@ def test_ollama_payload_and_local_host(monkeypatch):
         assert url == "http://host.docker.internal:11434/api/chat"
         assert kwargs["json"]["options"]["temperature"] == 0.2
         schema = kwargs["json"]["format"]
-        assert schema["properties"]["requirements"]["type"] == "array"
+        assert schema["properties"]["technical_fit"]["$ref"].endswith("TechnicalFit")
+        assert {
+            "offer_facts",
+            "missions",
+            "technical_fit",
+            "career_fit",
+            "additional_information",
+            "conclusion",
+        } == set(schema["required"])
         return httpx.Response(
             200,
             request=httpx.Request("POST", url),
@@ -256,21 +311,12 @@ def test_ollama_payload_and_local_host(monkeypatch):
             settings=SINGLE,
         )
     )
-    assert result["matched"] == ["Python"]
+    assert result["technical_fit"]["matching_skills"] == ["Python : expériences en entreprise"]
 
 
-def test_staged_extraction_sends_french_prompt_and_stores_job_facts(monkeypatch):
+def test_extraction_is_requested_in_french_and_job_facts_are_returned(monkeypatch):
     requests = []
-    facts = {
-        "city": "Paris",
-        "experience_years": 7,
-        "contract_label": "CDI",
-        "remote_label": "ONSITE",
-        "remote_days": None,
-        "missions": [],
-        "skills": [],
-        "comments": ["Poste à Paris ou Bordeaux"],
-    }
+    facts = response(city="Paris", experience_years=7, contract_label="CDI", remote_label="ONSITE")
 
     async def fake_post(self, url, **kwargs):
         requests.append(kwargs["json"])
@@ -300,29 +346,21 @@ def test_staged_extraction_sends_french_prompt_and_stores_job_facts(monkeypatch)
             search(),
             model="qwen2.5:3b",
             base_url="http://host.docker.internal:11434",
-            settings=STAGED,
+            settings=SINGLE,
         )
     )
     assert len(requests) == 1
     payload = requests[0]
-    assert "Réponds TOUJOURS en français" in payload["messages"][0]["content"]
-    assert "Paris, France" in payload["messages"][1]["content"]
-    assert "7+ years" in payload["messages"][1]["content"]
-    assert {
-        "city",
-        "experience_years",
-        "contract_label",
-        "remote_label",
-        "remote_days",
-        "missions",
-        "skills",
-    } <= set(payload["format"]["required"])
+    system, user = (message["content"] for message in payload["messages"])
+    assert "Tu agis comme un conseiller personnel du candidat" in system
+    assert "offer_facts" in system
+    assert "Paris, France" in user
+    assert "7+ years" in user
     assert result["city"] == "Paris"
     assert result["experience_years"] == 7
     assert result["contract_label"] == "CDI"
     assert result["remote_label"] == "ONSITE"
     assert "remote_days" not in result
-    assert result["comments"] == ["Poste à Paris ou Bordeaux"]
 
 
 def test_truncated_json_retries_with_smaller_prompt(monkeypatch):
@@ -359,7 +397,7 @@ def test_truncated_json_retries_with_smaller_prompt(monkeypatch):
             settings=SINGLE,
         )
     )
-    assert result["matched"] == ["Python"]
+    assert result["technical_fit"]["matching_skills"] == ["Python : expériences en entreprise"]
     assert len(requests) == 2
     assert requests[1]["options"]["num_predict"] == requests[0]["options"]["num_predict"]
     assert "Réponse très courte" in requests[1]["messages"][1]["content"]
@@ -484,7 +522,16 @@ def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):
         assert task is not None
         result = validated_result(response(), job, task[2], task[3])
         finish(engine, task[0], result=result)
-        assert "Compatibilité compétences" in client.get("/jobs/1").text
+        page = client.get("/jobs/1").text
+        assert "Compatibilité technique" in page
+        assert "Compatibilité aspirations" in page
+        assert "Recommandée" in page
+        assert "1. Missions" in page
+        assert "Développer des modèles Python" in page
+        assert "Correspondances directes" in page
+        # Les tableaux vides et les champs null sont masqués.
+        assert "analysis-sub bad" not in page
+        assert "<strong>Rémunération :</strong>" not in page
         assert (
             "Annonces" in client.get("/ranking?min_score=0").text
             or client.get("/ranking?min_score=0").status_code == 200

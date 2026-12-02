@@ -57,22 +57,25 @@ def hf_model_id(model: str) -> str:
 
 
 _LOCK = RLock()
-ANALYSIS_MODE_LABELS = {
-    "single": "En une étape — un seul appel avec l'offre et le profil",
-    "staged": "En trois étapes — faits de l'offre, puis un jugement par compétence et par mission",
-}
 
 
 class TaskSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model: str = "qwen2.5:3b"
-    num_ctx: int = 4096
+    num_ctx: int = 16384
     temperature: float = Field(default=0.2, ge=0, le=1)
     num_predict: int = Field(default=2048, ge=256, le=8192)
     keep_alive: str = "5m"
     timeout_seconds: int = Field(default=180, ge=30, le=1200)
     parallel: int = Field(default=1, ge=1, le=2)
-    analysis_mode: Literal["single", "staged"] = "single"
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_removed_analysis_mode(cls, data):
+        # L'ancien réglage « une ou trois étapes » reste présent dans llm.yaml et en base.
+        if isinstance(data, dict) and "analysis_mode" in data:
+            return {key: value for key, value in data.items() if key != "analysis_mode"}
+        return data
 
     @model_validator(mode="after")
     def valid_parameters(self):

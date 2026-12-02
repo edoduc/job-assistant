@@ -57,6 +57,81 @@ document.getElementById('analysis-prompt-close')?.addEventListener('click', () =
 });
 promptFields.forEach((field) => field.addEventListener('input', syncPromptSave));
 
+// Rendu Markdown minimal et sûr : le texte est toujours inséré comme texte, jamais comme HTML.
+function appendInline(parent, text) {
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
+  let last = 0;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > last) parent.append(text.slice(last, match.index));
+    const token = match[0];
+    const node = document.createElement(
+      token.startsWith('**') ? 'strong' : token.startsWith('`') ? 'code' : 'em');
+    node.textContent = token.startsWith('**') ? token.slice(2, -2) : token.slice(1, -1);
+    parent.append(node);
+    last = pattern.lastIndex;
+  }
+  if (last < text.length) parent.append(text.slice(last));
+}
+
+function renderMarkdown(source, target) {
+  target.replaceChildren();
+  let list = null;
+  let paragraph = null;
+  for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trimEnd();
+    if (!line.trim()) { list = null; paragraph = null; continue; }
+    let found;
+    if ((found = /^(#{1,6})\s+(.*)$/.exec(line))) {
+      list = null; paragraph = null;
+      const heading = document.createElement(`h${Math.min(6, found[1].length + 2)}`);
+      appendInline(heading, found[2]);
+      target.append(heading);
+    } else if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+      list = null; paragraph = null;
+      target.append(document.createElement('hr'));
+    } else if ((found = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(line))) {
+      const type = found[1] ? 'UL' : 'OL';
+      if (!list || list.tagName !== type) {
+        list = document.createElement(type.toLowerCase());
+        target.append(list);
+      }
+      paragraph = null;
+      const item = document.createElement('li');
+      appendInline(item, found[3]);
+      list.append(item);
+    } else {
+      list = null;
+      if (!paragraph) {
+        paragraph = document.createElement('p');
+        target.append(paragraph);
+      } else {
+        paragraph.append(document.createElement('br'));
+      }
+      appendInline(paragraph, line);
+    }
+  }
+}
+
+document.querySelectorAll('[data-md-field]').forEach((field) => {
+  const area = field.querySelector('textarea');
+  const preview = field.querySelector('[data-md-preview]');
+  const tabs = field.querySelector('[data-md-tabs]');
+  const buttons = [...field.querySelectorAll('[data-md-mode]')];
+  if (!area || !preview || !tabs) return;
+  function show(mode) {
+    const editing = mode === 'edit';
+    if (!editing) renderMarkdown(area.value, preview);
+    area.hidden = !editing;
+    preview.hidden = editing;
+    buttons.forEach((button) =>
+      button.setAttribute('aria-pressed', String(button.dataset.mdMode === mode)));
+  }
+  buttons.forEach((button) => button.addEventListener('click', () => show(button.dataset.mdMode)));
+  tabs.hidden = false;
+  show('preview');
+});
+
 // Les chiffres viennent du tokenizer du modèle, jamais de la longueur du texte.
 const context = document.getElementById('analysis-context');
 async function refreshContext(edited = false) {
@@ -84,17 +159,8 @@ async function refreshContext(edited = false) {
     const response = await fetch(endpoint, options);
     if (!response.ok) throw new Error('Comptage indisponible');
     const data = await response.json();
-    document.querySelectorAll('[data-step-tokens]').forEach((element) => {
-      const step = data.steps?.[Number(element.dataset.stepTokens)];
-      element.textContent = step && Number.isInteger(step.prompt_total)
-        ? `${step.prompt_total.toLocaleString('fr-FR')} tokens` : '—';
-    });
     const caption = document.getElementById('analysis-context-caption');
-    if (caption) {
-      caption.textContent = data.heaviest_step
-        ? `Fenêtre de contexte : ${data.max} tokens · jauge : ${data.heaviest_step.split(' (')[0]}`
-        : `Fenêtre de contexte : ${data.max} tokens`;
-    }
+    if (caption) caption.textContent = `Fenêtre de contexte : ${data.max} tokens`;
     legend.replaceChildren();
     const values = [
       ['Profil', data.parts.Profil, 'context-1'],
@@ -103,8 +169,6 @@ async function refreshContext(edited = false) {
       ['Réponse réservée', data.reserved, 'context-4']
     ];
     for (const [label, amount, css] of values) {
-      // Une étape sans annonce ou sans profil ne renvoie pas la rubrique correspondante.
-      if (amount === undefined) continue;
       const valid = Number.isInteger(amount) && amount >= 0;
       const line = document.createElement('span');
       line.className = css;
