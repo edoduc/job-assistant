@@ -8,6 +8,7 @@ from job_assistant.domain.candidate import Candidate, Education, Experience
 from job_assistant.domain.enums import ContractType
 from job_assistant.domain.job import JobOffer
 from job_assistant.semantic.ollama import (
+    RETRY_PREFIX,
     SYSTEM,
     _duration_label,
     _make_prompt,
@@ -71,6 +72,21 @@ def test_system_prompt_asks_for_short_bullets_facts_and_a_json_only_answer():
         assert section in SYSTEM
 
 
+def test_french_output_is_required_whatever_the_offer_language():
+    assert "Tous les textes du JSON" in SYSTEM
+    assert "même lorsque l’offre est rédigée en anglais" in SYSTEM
+    assert "en français" in RETRY_PREFIX
+    listing = JobOffer(
+        title="AI Engineer",
+        company="Acme",
+        source_id="manual",
+        external_id="7",
+        description="You will build ML pipelines.",
+    )
+    assert "en français" in _make_prompt(listing, Candidate())
+    assert _make_prompt(listing, Candidate(), retry=True).startswith(RETRY_PREFIX)
+
+
 def test_user_prompt_puts_profile_and_offer_data_in_the_right_places():
     person = Candidate(
         presentation="Je veux faire de la robotique.",
@@ -120,7 +136,8 @@ def test_user_prompt_puts_profile_and_offer_data_in_the_right_places():
     assert "Localisation : Paris, France" in offer_block
     assert "Type de contrat : Non renseigné" in offer_block
     assert user.index("<profil_candidat>") < user.index("<offre_emploi>")
-    assert user.endswith("recommandation claire, argumentée et personnalisée.")
+    assert user.endswith("même si l’offre est rédigée en anglais ou dans une autre langue.")
+    assert "Donne-moi une recommandation claire, argumentée et personnalisée." in user
 
 
 def test_empty_profile_sections_are_explicit_and_retry_is_shorter():

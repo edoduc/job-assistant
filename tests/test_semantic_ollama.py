@@ -312,6 +312,7 @@ def test_ollama_payload_and_local_host(monkeypatch):
         )
     )
     assert result["technical_fit"]["matching_skills"] == ["Python : expériences en entreprise"]
+    assert result["analysis_seconds"] >= 0
 
 
 def test_extraction_is_requested_in_french_and_job_facts_are_returned(monkeypatch):

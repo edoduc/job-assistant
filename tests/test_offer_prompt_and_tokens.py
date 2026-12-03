@@ -292,10 +292,14 @@ def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monk
     value["additional_information"]["salary"] = "45-55 k€"
     value["technical_fit"]["blocking_requirements"] = ["Habilitation défense exigée"]
     with TestClient(app) as client:
-        client.get("/jobs/1")  # l'ouverture de la fiche demande l'analyse automatique
+        # l'ouverture de la fiche demande l'analyse automatique
+        client.get("/jobs/1")
         task = claim(engine)
-        finish(engine, task[0], result=validated_result(value, offer(), task[2], task[3]))
+        result = validated_result(value, offer(), task[2], task[3])
+        result["analysis_seconds"] = 42.4
+        finish(engine, task[0], result=result)
         page = client.get("/jobs/1").text
+    assert "Durée d’analyse : 42 secondes" in page
     assert "Déconseillée" in page
     assert "reco-badge bad" in page
     assert "Confiance : élevée" in page

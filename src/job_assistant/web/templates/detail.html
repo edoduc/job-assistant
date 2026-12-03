@@ -44,7 +44,7 @@
       {% set cf = r.career_fit %}
       {% set info = r.additional_information %}
       {% set concl = r.conclusion %}
-      <p class="muted small">Modèle : {{ semantic.model }}</p>
+      <p class="muted small">Modèle : {{ semantic.model }}{% if r.get('analysis_seconds') is not none %}{% set seconds = r.analysis_seconds|round|int %} · Durée d’analyse : {{ seconds }} seconde{{ 's' if seconds > 1 }}{% endif %}</p>
       <div class="analysis-scores">
         {{ score_card('Compatibilité technique', tf.score) }}
         {{ score_card('Compatibilité aspirations', cf.score) }}

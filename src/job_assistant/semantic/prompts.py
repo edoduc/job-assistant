@@ -139,7 +139,7 @@ En cas d’informations insuffisantes, signaler l’incertitude sans pénaliser 
 
 **Règles rédactionnelles**
 
-- Répondre en français.
+- Répondre toujours en français, même lorsque l’offre est rédigée en anglais ou dans une autre langue : traduire son contenu au lieu de le recopier. Ne conserver en langue d’origine que les noms propres, acronymes, intitulés de technologies et citations indispensables.
 - Être concis, synthétique, objectif et direct.
 - Utiliser exclusivement des formulations courtes destinées à être affichées sous forme de bullet points.
 - Privilégier les groupes nominaux, mots-clés contextualisés et formulations à l’infinitif.
@@ -183,6 +183,8 @@ Chaque élément textuel des tableaux doit correspondre à un bullet point auton
 Ne retourner aucun texte avant ou après le JSON.
 
 Utiliser des tableaux vides en l’absence d’éléments pertinents et null pour les valeurs scalaires non renseignées.
+
+Tous les textes du JSON (puces, entreprise, secteur, localisation, titre de CV, etc.) sont rédigés en français, quelle que soit la langue de l’offre.
 
 Les cinq sections de la méthode correspondent aux champs missions (1), technical_fit (2), career_fit (3), additional_information (4) et conclusion (5).
 
@@ -246,8 +248,11 @@ Accorde une attention particulière aux compétences transférables issues de me
 
 Ne cherche pas systématiquement à justifier une candidature.
 
-Donne-moi une recommandation claire, argumentée et personnalisée."""
+Donne-moi une recommandation claire, argumentée et personnalisée.
+
+Rédige toute l’analyse en français, même si l’offre est rédigée en anglais ou dans une autre langue."""
 
 RETRY_PREFIX = (
-    "Réponse très courte : 3 éléments au maximum par liste, JSON complet avec toutes les clés.\n\n"
+    "Réponse très courte : 3 éléments au maximum par liste, JSON complet avec toutes les clés, "
+    "en français.\n\n"
 )

@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+import time
 from datetime import date
 from typing import Annotated, Literal
 
@@ -351,6 +352,7 @@ async def analyze(
     if not model.strip():
         raise ValueError("Aucun modèle LLM défini")
     async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+        started = time.perf_counter()
         for attempt in range(2):
             retry = attempt == 1
             reply = await chat(
@@ -376,6 +378,7 @@ async def analyze(
                         "Le modèle n'a extrait aucune information exploitable. "
                         "Augmente la fenêtre de contexte ou réessaie l'analyse."
                     )
+                result["analysis_seconds"] = round(time.perf_counter() - started, 1)
                 return result
             except (json.JSONDecodeError, ValidationError, ValueError) as exc:
                 # HTTP 200 ne garantit ni un JSON complet ni un schéma respecté.
