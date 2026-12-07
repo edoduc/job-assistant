@@ -124,6 +124,9 @@
         <button type="submit">{{ 'Réanalyser' if semantic else 'Analyser' }}</button>
       </form>
       <button type="button" class="secondary" id="analysis-prompt-open">Prompt</button>
+      {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
+      <button type="button" id="cv-open">Générer le CV</button>
+      {% endif %}
     </div>
     <p class="muted small analysis-model-summary">Modèle : {{ model_settings.model }} | Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</p>
     <dialog id="analysis-prompt-dialog" class="offer-preview prompt-dialog">
@@ -191,6 +194,49 @@
       
     </div>
   </div>
+  {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
+  <dialog id="cv-language-dialog" class="offer-preview cv-language">
+    <h2>Générer le CV</h2>
+    <p class="muted small">Choisis la langue du CV. Seules tes données professionnelles, l'annonce et son analyse sont envoyées au modèle : nom, contacts, photo et loisirs restent en local.</p>
+    <div class="cv-language-actions">
+      <button type="button" data-cv-language="fr">Français</button>
+      <button type="button" data-cv-language="en">English</button>
+      <button type="button" class="secondary" id="cv-language-cancel">Annuler</button>
+    </div>
+  </dialog>
+  <dialog id="cv-dialog" class="offer-preview cv-dialog" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}">
+    <div class="offer-preview-header">
+      <h2 id="cv-title">CV personnalisé</h2>
+      <span class="cv-status" id="cv-status" role="status"></span>
+    </div>
+    <div class="cv-loading" id="cv-loading" hidden>
+      <span class="analysis-spinner" aria-hidden="true"></span>
+      <span id="cv-loading-text">Génération du CV en cours…</span>
+      <button type="button" class="secondary" id="cv-cancel">Annuler</button>
+    </div>
+    <ul class="cv-messages" id="cv-messages" hidden></ul>
+    <div class="cv-workspace" id="cv-workspace" hidden>
+      <div class="md-field">
+        <label for="cv-source">Code LaTeX (modifiable)</label>
+        <textarea id="cv-source" spellcheck="false" rows="30"></textarea>
+      </div>
+      <div class="md-field">
+        <span class="cv-preview-title">Aperçu PDF</span>
+        <iframe id="cv-preview" title="Aperçu du CV"></iframe>
+        <p class="muted small" id="cv-preview-note"></p>
+      </div>
+    </div>
+    <details id="cv-details" hidden><summary>Détails de la compilation</summary><pre class="offer-raw-data" id="cv-log"></pre></details>
+    <div class="cv-actions">
+      <button type="button" id="cv-recompile" disabled>Recompiler</button>
+      <button type="button" id="cv-save-tex" disabled>Enregistrer le LaTeX</button>
+      <button type="button" id="cv-save-zip" disabled>LaTeX + photo (ZIP)</button>
+      <button type="button" id="cv-save-pdf" disabled>Enregistrer le PDF</button>
+      <button type="button" class="secondary" id="cv-close">Fermer</button>
+    </div>
+  </dialog>
+  <script src="{{ url_for('static', path='/cv.js') }}" defer></script>
+  {% endif %}
   <script src="{{ url_for('static', path='/job_detail.js') }}" defer></script>
 </section>
 </div>

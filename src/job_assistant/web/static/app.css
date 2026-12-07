@@ -214,3 +214,19 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .offer-raw-data{max-height:65vh}
 .profile-token-count{font-size:.69rem;color:#8490a2;font-weight:400;margin-left:.5rem}
 @media(max-width:780px){.context-breakdown{width:100%}}
+
+/* Génération du CV : modale LaTeX et aperçu PDF. */
+.cv-dialog{width:min(1400px,97vw);max-height:94vh}
+.cv-language{width:min(520px,92vw)}
+.cv-language-actions,.cv-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+.cv-status{font-size:.85rem;font-weight:650;color:#53617a}
+.cv-status.ok{color:#23703d}.cv-status.ko{color:#a03024}
+.cv-loading{display:flex;align-items:center;gap:.8rem;margin:1rem 0}
+.cv-messages{margin:.6rem 0;padding-left:1.2rem;font-size:.85rem}
+.cv-messages .ko{color:#a03024}
+.cv-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;margin-top:.8rem}
+.cv-workspace[hidden],.cv-loading[hidden],.cv-messages[hidden]{display:none}
+#cv-source{width:100%;min-height:68vh;font-family:ui-monospace,Consolas,monospace;font-size:.74rem;line-height:1.4;white-space:pre;overflow:auto;tab-size:2}
+#cv-preview{width:100%;height:68vh;border:1px solid #d5ddeb;border-radius:.5rem;background:#f8fafd}
+.cv-preview-title{font-weight:650}
+@media(max-width:900px){.cv-workspace{grid-template-columns:1fr}}

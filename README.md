@@ -13,6 +13,7 @@ L’application associe une interface web, un moteur de règles explicable et, d
 | Classement | Scores explicables, prise en compte des compétences, des contraintes et de l’expérience |
 | Analyse IA | Conseiller en un appel : missions, adéquation du profil, intérêt du poste et recommandation, avec Ollama local ou un modèle Hugging Face (facultatif) |
 | Profil | Parcours, projets, compétences, qualités, formations et liens ; import ponctuel PDF/DOCX |
+| CV personnalisé | CV LaTeX d’une page A4 (français ou anglais) généré pour une offre analysée, modifiable, avec aperçu et export PDF ; données personnelles jamais envoyées au LLM |
 | Alertes | Notifications locales pour les nouvelles offres pertinentes |
 | Données | Historique des collectes, annonces et analyses PostgreSQL ; profil en YAML |
 
@@ -52,6 +53,7 @@ La collecte automatique est désactivée par défaut dans l’interface ; le ser
 - [Installation et démarrage](docs/installation.md) — environnements, migrations et services Docker.
 - [Guide utilisateur](docs/guide-utilisateur.md) — parcours complet dans l’application et CLI.
 - [Configuration](docs/configuration.md) — recherches, profil, sources et paramètres Ollama.
+- [Génération du CV](docs/generation-cv.md) — CV LaTeX personnalisé, confidentialité, compilation isolée.
 - [Sources et import d’offres](docs/sources-et-import.md) — connecteurs, couverture et limites de l’import.
 - [Architecture technique](docs/architecture.md) — modules Python, données, workers et technologies.
 - [Exploitation et sauvegardes](docs/exploitation.md) — redémarrage, sauvegarde, dépannage et confidentialité.

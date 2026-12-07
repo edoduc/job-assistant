@@ -1,0 +1,46 @@
+# Service de compilation LaTeX des CV : TeX Live + outils minimaux, sans accès réseau à l'exécution.
+# Image volontairement séparée de l'application : aucun secret, aucune base de données.
+FROM python:3.12-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+# Paquets requis par les modèles : babel FR/EN, T1, TeX Gyre Heros, microtype, TikZ, graphicx,
+# enumitem, hyperref, tabularx, glyphtounicode ; fontawesome5 est ajouté depuis CTAN.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-pictures \
+        texlive-fonts-recommended texlive-lang-french tex-gyre \
+        ca-certificates wget unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# L'archive CTAN n'est pas au format TDS : réorganisation vers TEXMFLOCAL.
+RUN wget -q -O /tmp/fontawesome5.zip https://mirrors.ctan.org/fonts/fontawesome5.zip \
+    && unzip -q /tmp/fontawesome5.zip -d /tmp \
+    && root=/usr/local/share/texmf \
+    && mkdir -p $root/tex/latex $root/fonts/enc/dvips $root/fonts/map/dvips \
+        $root/fonts/opentype/public $root/fonts/tfm/public $root/fonts/type1/public \
+    && cp -r /tmp/fontawesome5/tex $root/tex/latex/fontawesome5 \
+    && cp -r /tmp/fontawesome5/enc $root/fonts/enc/dvips/fontawesome5 \
+    && cp -r /tmp/fontawesome5/map $root/fonts/map/dvips/fontawesome5 \
+    && cp -r /tmp/fontawesome5/opentype $root/fonts/opentype/public/fontawesome5 \
+    && cp -r /tmp/fontawesome5/tfm $root/fonts/tfm/public/fontawesome5 \
+    && cp -r /tmp/fontawesome5/type1 $root/fonts/type1/public/fontawesome5 \
+    && mktexlsr \
+    && updmap-sys --enable Map=fontawesome5.map \
+    && kpsewhich fontawesome5.sty ufontawesomefree0.fd FontAwesome5Free-Solid.pfb \
+    && rm -rf /tmp/fontawesome5 /tmp/fontawesome5.zip
+
+RUN pip install --no-cache-dir "pypdf>=5.0,<7" \
+    && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin cv
+
+WORKDIR /app
+COPY src/job_assistant/__init__.py ./job_assistant/__init__.py
+COPY src/job_assistant/cv/__init__.py ./job_assistant/cv/__init__.py
+COPY src/job_assistant/cv/compiler.py ./job_assistant/cv/compiler.py
+COPY src/job_assistant/cv/compile_worker.py ./job_assistant/cv/compile_worker.py
+
+USER 10001
+CMD ["python", "-m", "job_assistant.cv.compile_worker", "--jobs-dir", "/jobs"]

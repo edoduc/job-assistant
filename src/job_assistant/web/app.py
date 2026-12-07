@@ -63,6 +63,7 @@ from job_assistant.semantic.ollama import (
 )
 from job_assistant.semantic.settings import load_settings, provider_of
 from job_assistant.semantic.token_count import count_chat_tokens, count_many
+from job_assistant.web.cv_routes import install_cv_routes
 from job_assistant.web.profile_routes import install_profile_routes
 from job_assistant.web.settings_routes import install_settings_routes
 
@@ -826,5 +827,6 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
 
     install_profile_routes(app, engine, render)
+    install_cv_routes(app, engine, _candidate)
     install_settings_routes(app, render)
     return app

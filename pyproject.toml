@@ -31,6 +31,7 @@ job-assistant = "job_assistant.cli:main"
 job-assistant-web = "job_assistant.web.server:main"
 job-assistant-scheduler = "job_assistant.automation.scheduler:main"
 job-assistant-llm-worker = "job_assistant.semantic.worker:main"
+job-assistant-cv-compiler = "job_assistant.cv.compile_worker:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -53,3 +54,4 @@ strict = true
 
 [tool.setuptools.package-data]
 "job_assistant.web" = ["templates/*.html", "static/*.css", "static/*.js"]
+"job_assistant.cv" = ["templates/*.tex", "cv_content.schema.json"]

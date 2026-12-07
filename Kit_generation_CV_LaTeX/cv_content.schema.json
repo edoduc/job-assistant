@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Generated CV content",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 95
+    },
+    "subtitle": {
+      "type": "string",
+      "maxLength": 110
+    },
+    "profile": {
+      "type": "string",
+      "maxLength": 440
+    },
+    "experiences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 95
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 70
+          },
+          "dates": {
+            "type": "string",
+            "maxLength": 65
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 175
+            },
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "source_ref",
+          "role",
+          "company",
+          "dates",
+          "bullets"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 5
+    },
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "degree": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "institution": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "dates": {
+            "type": "string",
+            "maxLength": 65
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "source_ref",
+          "degree",
+          "institution",
+          "dates",
+          "details"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 3
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "maxLength": 45
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 70
+            },
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "category",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 8
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 175
+          }
+        },
+        "required": [
+          "source_ref",
+          "title",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 3
+    },
+    "qualities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 55
+      },
+      "maxItems": 5
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "maxLength": 35
+          },
+          "level": {
+            "type": "string",
+            "maxLength": 85
+          }
+        },
+        "required": [
+          "language",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 4
+    }
+  },
+  "required": [
+    "title",
+    "subtitle",
+    "profile",
+    "experiences",
+    "education",
+    "skills",
+    "projects",
+    "qualities",
+    "languages"
+  ],
+  "additionalProperties": false
+}
