@@ -14,6 +14,9 @@ htmlcov/
 /data/
 /config/profile.yaml
 /config/llm.yaml
+# Données personnelles du CV (nom, contacts, photo) : jamais versionnées
+/config/personal.yaml
+/config/assets/
 # /config/searches.yaml
 # /config/sources.yaml
 /config/sources.local.yaml

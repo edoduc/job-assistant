@@ -353,7 +353,10 @@ async def read_offer_url(url: str) -> JobOffer:
                 if response.is_redirect:
                     raise ImportError("Page redirigée : fournir l'URL finale officielle")
                 if response.status_code != 200:
-                    raise ImportError(f"Le site refuse l'accès (HTTP {response.status_code})")
+                    site = (urlsplit(normalized).hostname or "").removeprefix("www.")
+                    raise ImportError(
+                        f"Le site {site} refuse l'accès (HTTP {response.status_code})"
+                    )
                 if "text/html" not in response.headers.get("content-type", "").lower():
                     raise ImportError("Le lien ne renvoie pas une page HTML")
                 data = bytearray()

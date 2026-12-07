@@ -84,6 +84,9 @@ utiliser pour les nouveaux profils.
 | `LLM_CONFIG_PATH` | Fichier YAML des paramètres Ollama (`config/llm.yaml`) |
 | `OLLAMA_BASE_URL` | Serveur Ollama sur Windows, accessible au web et au worker Docker |
 | `HF_TOKEN` | Jeton Hugging Face (facultatif), pour les modèles en ligne ; défini dans `.env`, transmis au web et au worker |
+| `PERSONAL_CONFIG_PATH` | Données personnelles du CV (`config/personal.yaml`), jamais envoyées au LLM — voir [Génération du CV](generation-cv.md) |
+| `CV_COMPILER_MODE` | `service` (conteneur `latex-compiler`, recommandé) ou `local` (avec `CV_ALLOW_LOCAL_COMPILE=1`) |
+| `CV_JOBS_DIR` | Dossier d'échange avec le service de compilation (`/jobs` dans Compose) |
 
 Les paramètres exacts injectés à chaque service sont visibles dans `compose.yaml`. Ne pas committer `.env`, les CV ou le profil personnel.
 

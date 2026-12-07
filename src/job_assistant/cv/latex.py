@@ -1,0 +1,274 @@
+"""Rendu LaTeX déterministe : échappement caractère par caractère et remplissage du modèle."""
+
+import re
+import unicodedata
+from importlib import resources
+from urllib.parse import quote
+
+from job_assistant.cv.personal import PersonalData
+from job_assistant.cv.schema import CvContent
+
+_MARKER = re.compile(r"^%%CV:([A-Z_]+)%%$")
+_SPECIAL = {
+    "\\": r"\textbackslash{}",
+    "{": r"\{",
+    "}": r"\}",
+    "%": r"\%",
+    "$": r"\$",
+    "&": r"\&",
+    "#": r"\#",
+    "_": r"\_",
+    "^": r"\textasciicircum{}",
+    "~": r"\textasciitilde{}",
+}
+_TYPOGRAPHY = {
+    "\u2018": "`",
+    "\u2019": "'",
+    "\u201a": ",",
+    "\u201c": "``",
+    "\u201d": "''",
+    "\u201e": ",,",
+    "\u2010": "-",
+    "\u2011": "-",
+    "\u2012": "--",
+    "\u2013": "--",
+    "\u2014": "---",
+    "\u2212": "-",
+    "\u2026": r"\ldots{}",
+    "\u00a0": "~",
+    "\u202f": "~",
+    "\u2009": " ",
+    "\u2022": r"\textbullet{}",
+    "\u20ac": r"\texteuro{}",
+    "\u2192": r"\textrightarrow{}",
+    "\u2264": r"\ensuremath{\leq}",
+    "\u2265": r"\ensuremath{\geq}",
+}
+_LABEL_DROP = frozenset("\u00ad")
+
+
+class RenderError(ValueError):
+    """Le modèle LaTeX ou une valeur à injecter est inutilisable."""
+
+
+def _supported(char: str) -> bool:
+    code = ord(char)
+    return (
+        0x20 <= code <= 0x7E
+        or (0xA1 <= code <= 0xFF and char not in _LABEL_DROP)
+        or (0x100 <= code <= 0x17F)
+    )
+
+
+def escape_tex(text: str) -> str:
+    """Échappe un texte libre pour pdfLaTeX (T1/UTF-8) ; les caractères inconnus sont écartés."""
+    text = re.sub(r"[ \t\r\n\f\v]+", " ", unicodedata.normalize("NFC", text))
+    out: list[str] = []
+    for char in text:
+        if char in _SPECIAL:
+            out.append(_SPECIAL[char])
+        elif char in _TYPOGRAPHY:
+            out.append(_TYPOGRAPHY[char])
+        elif _supported(char):
+            out.append(char)
+    return "".join(out).strip()
+
+
+def escape_url(url: str) -> str:
+    """Cible de lien : schéma https/mailto/tel imposé, autres caractères encodés puis échappés."""
+    if not re.match(r"(?i)(https://|mailto:|tel:)", url):
+        raise RenderError("Schéma de lien non autorisé (https, mailto ou tel uniquement).")
+    if any(ord(char) <= 32 or ord(char) == 127 for char in url):
+        raise RenderError("Lien invalide : espaces ou caractères de contrôle.")
+    encoded = quote(url, safe=":/?=&.-_@+,;%").replace("~", "%7E")
+    return encoded.replace("%", r"\%").replace("&", r"\&").replace("_", r"\_")
+
+
+def _shorten(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    for separator in (",", " "):
+        position = cut.rfind(separator)
+        if position >= limit // 2:
+            return cut[:position].strip()
+    return cut.strip()
+
+
+def _contact(icon: str, body: str) -> str:
+    return rf"\contact{{{icon}}}{{{body}}}"
+
+
+def _link(url: str, label: str) -> str:
+    return rf"\href{{{escape_url(url)}}}{{{escape_tex(label)}}}"
+
+
+def render_contacts(personal: PersonalData, language: str, abbreviate: int = 0) -> str:
+    contact = personal.config.contact
+    lines = []
+    if contact.phone_display:
+        shown = _shorten(contact.phone_display, 20) if abbreviate else contact.phone_display
+        body = _link(contact.phone_uri, shown) if contact.phone_uri else escape_tex(shown)
+        lines.append(_contact(r"\faPhone", body))
+    location = personal.location(language)
+    if location:
+        if abbreviate >= 2:
+            location = re.split(r"[,(]", location, maxsplit=1)[0].strip() or location
+        elif abbreviate:
+            location = _shorten(location, 32)
+        lines.append(_contact(r"\faMapMarker*", escape_tex(location)))
+    if contact.email:
+        lines.append(_contact(r"\faEnvelope", _link(f"mailto:{contact.email}", contact.email)))
+    for icon, link, default in (
+        (r"\faLinkedin", contact.linkedin, "LinkedIn"),
+        (r"\faGithub", contact.github, "GitHub"),
+    ):
+        if link.url:
+            label = link.label or default
+            shown = _shorten(label, 16) if abbreviate else label
+            lines.append(_contact(icon, _link(link.url, shown)))
+    return "\n".join(lines)
+
+
+def _personal_fragment(personal: PersonalData, language: str, abbreviate: int) -> str:
+    contacts = render_contacts(personal, language, abbreviate)
+    interests = ", ".join(escape_tex(item) for item in personal.interests(language))
+    parts = [
+        rf"\renewcommand{{\cvName}}{{{escape_tex(personal.config.name)}}}",
+        r"\renewcommand{\cvContacts}{%" + ("\n" + contacts if contacts else "") + "\n}",
+        rf"\renewcommand{{\cvInterests}}{{{interests}}}",
+    ]
+    return "\n".join(parts)
+
+
+def _experiences_fragment(content: CvContent) -> str:
+    blocks = []
+    for item in content.experiences:
+        header = rf"\cventry{{{escape_tex(item.role)}}}{{{escape_tex(item.company)}}}"
+        header += rf"{{{escape_tex(item.dates)}}}"
+        lines = [header]
+        bullets = [escape_tex(bullet) for bullet in item.bullets if escape_tex(bullet)]
+        if bullets:
+            lines.append(r"\begin{itemize}")
+            lines += [rf"\item\relax {bullet}" for bullet in bullets]
+            lines.append(r"\end{itemize}")
+        blocks.append("\n".join(lines))
+    return "\n".join(blocks)
+
+
+def _education_fragment(content: CvContent) -> str:
+    lines = []
+    for item in content.education:
+        title = f"{escape_tex(item.degree)} -- {escape_tex(item.institution)}"
+        lines.append(
+            rf"\education{{{title}}}{{{escape_tex(item.dates)}}}{{{escape_tex(item.details)}}}"
+        )
+    return "\n".join(lines)
+
+
+def split_skills(content: CvContent) -> tuple[list, list]:
+    """Deux colonnes de longueurs proches, ordre conservé, catégories jamais coupées."""
+    skills = content.skills
+    if len(skills) < 2:
+        return list(skills), []
+    sizes = [len(item.category) + len(", ".join(item.items)) + 30 for item in skills]
+    total = sum(sizes)
+    best = min(range(1, len(skills)), key=lambda k: abs(total - 2 * sum(sizes[:k])))
+    return list(skills[:best]), list(skills[best:])
+
+
+def _skills_fragment(skills: list, language: str) -> str:
+    colon = " :" if language == "fr" else ":"
+    lines = []
+    for item in skills:
+        label = escape_tex(item.category) + colon
+        values = ", ".join(value for value in (escape_tex(text) for text in item.items) if value)
+        lines.append(rf"\skill{{{label}}}{{{values}}}")
+    return "\n".join(lines)
+
+
+def _projects_fragment(content: CvContent, language: str) -> str:
+    colon = " :" if language == "fr" else ":"
+    return "\n".join(
+        rf"\project{{{escape_tex(item.title)}{colon}}}{{{escape_tex(item.description)}}}"
+        for item in content.projects
+    )
+
+
+def _languages_fragment(content: CvContent) -> str:
+    parts = []
+    for item in content.languages:
+        name, level = escape_tex(item.language), escape_tex(item.level)
+        parts.append(f"{name} ({level})" if level else name)
+    return ", ".join(parts)
+
+
+def build_fragments(
+    content: CvContent,
+    personal: PersonalData,
+    language: str,
+    density: int = 0,
+    abbreviate: int = 0,
+) -> dict[str, str]:
+    if density not in (0, 1, 2):
+        raise RenderError("Densité invalide")
+    left, right = split_skills(content)
+    return {
+        "PERSONAL": _personal_fragment(personal, language, abbreviate),
+        "TITLE": escape_tex(content.title),
+        "SUBTITLE": escape_tex(content.subtitle),
+        "DENSITY": rf"\renewcommand{{\cvDensity}}{{{int(density)}}}",
+        "PROFILE": escape_tex(content.profile),
+        "EXPERIENCES": _experiences_fragment(content),
+        "EDUCATION": _education_fragment(content),
+        "SKILLS_LEFT": _skills_fragment(left, language),
+        "SKILLS_RIGHT": _skills_fragment(right, language),
+        "PROJECTS": _projects_fragment(content, language),
+        "LANGUAGES": _languages_fragment(content),
+        "QUALITIES": ", ".join(escape_tex(item) for item in content.qualities if escape_tex(item)),
+    }
+
+
+def load_template(language: str) -> str:
+    if language not in ("fr", "en"):
+        raise RenderError("Langue non prise en charge")
+    resource = resources.files("job_assistant.cv").joinpath(
+        "templates", f"cv_template_{language}.tex"
+    )
+    return resource.read_text(encoding="utf-8")
+
+
+def fill_template(template: str, fragments: dict[str, str]) -> str:
+    """Remplace chaque marqueur (une ligne entière) une seule fois, sans réanalyser le résultat.
+
+    Un fragment vide supprime la ligne : une ligne blanche dans le corps d'une macro est une
+    erreur LaTeX, et une macro vide masque la section facultative.
+    """
+    seen: set[str] = set()
+    out: list[str] = []
+    for line in template.split("\n"):
+        match = _MARKER.match(line.strip())
+        if not match:
+            out.append(line)
+            continue
+        name = match.group(1)
+        if name not in fragments:
+            raise RenderError(f"Marqueur inconnu dans le modèle : {name}")
+        seen.add(name)
+        if fragments[name]:
+            out.append(fragments[name])
+    text = "\n".join(out)
+    if seen != set(fragments) or re.search(r"^%%CV:", text, re.MULTILINE):
+        raise RenderError("Les marqueurs du modèle ne correspondent pas aux fragments générés.")
+    return text
+
+
+def render_cv(
+    content: CvContent,
+    personal: PersonalData,
+    language: str,
+    density: int = 0,
+    abbreviate: int = 0,
+) -> str:
+    fragments = build_fragments(content, personal, language, density, abbreviate)
+    return fill_template(load_template(language), fragments)

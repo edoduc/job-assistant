@@ -1,0 +1,164 @@
+"""Données personnelles du CV : lues localement dans personal.yaml, jamais transmises au LLM."""
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+_EMAIL = re.compile(r"[^@\s{}\\%]+@[^@\s{}\\%]+\.[A-Za-z]{2,}")
+
+
+class PersonalError(ValueError):
+    """Fichier personnel absent ou invalide ; le message ne reprend jamais les valeurs saisies."""
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class _Link(_Strict):
+    url: str = Field(default="", max_length=300)
+    label: str = Field(default="", max_length=60)
+
+    @field_validator("url")
+    @classmethod
+    def https_only(cls, value: str) -> str:
+        if value and not value.startswith("https://"):
+            raise ValueError("une URL https:// est requise")
+        return value
+
+
+class _Location(_Strict):
+    fr: str = Field(default="", max_length=120)
+    en: str = Field(default="", max_length=120)
+
+
+class _Contact(_Strict):
+    phone_display: str = Field(default="", max_length=40)
+    phone_uri: str = Field(default="", max_length=40)
+    email: str = Field(default="", max_length=120)
+    location: _Location = Field(default_factory=_Location)
+    linkedin: _Link = Field(default_factory=_Link)
+    github: _Link = Field(default_factory=_Link)
+
+    @field_validator("phone_uri")
+    @classmethod
+    def tel_uri(cls, value: str) -> str:
+        if value and not re.fullmatch(r"tel:\+?[0-9]{6,15}", value):
+            raise ValueError("format attendu : tel:+33612345678")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def mail(cls, value: str) -> str:
+        if value and not _EMAIL.fullmatch(value):
+            raise ValueError("adresse e-mail invalide")
+        return value
+
+
+class _Interests(_Strict):
+    fr: list[str] = Field(default_factory=list, max_length=8)
+    en: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("fr", "en")
+    @classmethod
+    def short_items(cls, values: list[str]) -> list[str]:
+        if any(not isinstance(item, str) or len(item) > 40 for item in values):
+            raise ValueError("40 caractères au plus par centre d'intérêt")
+        return [item.strip() for item in values if item.strip()]
+
+
+class PersonalConfig(_Strict):
+    name: str = Field(min_length=1, max_length=120)
+    photo_path: str = Field(default="", max_length=260)
+    contact: _Contact = Field(default_factory=_Contact)
+    interests: _Interests = Field(default_factory=_Interests)
+
+
+@dataclass(frozen=True)
+class PersonalData:
+    config: PersonalConfig
+    photo: bytes | None = None
+    warnings: list[str] = field(default_factory=list)
+
+    def location(self, language: str) -> str:
+        location = self.config.contact.location
+        return (location.fr or location.en) if language == "fr" else (location.en or location.fr)
+
+    def interests(self, language: str) -> list[str]:
+        interests = self.config.interests
+        if language == "fr":
+            return interests.fr or interests.en
+        return interests.en or interests.fr
+
+    def private_values(self) -> list[str]:
+        """Valeurs qui ne doivent jamais apparaître dans une requête LLM."""
+        contact = self.config.contact
+        name = self.config.name
+        values = [name, contact.phone_display, contact.phone_uri, contact.email]
+        values += [contact.linkedin.url, contact.github.url]
+        values += [part for part in re.split(r"[\s,;/-]+", name) if len(part) >= 3]
+        if "@" in contact.email:
+            values.append(contact.email.split("@", 1)[0])
+        for link in (contact.linkedin.url, contact.github.url):
+            handle = link.rstrip("/").rsplit("/", 1)[-1]
+            if len(handle) >= 3:
+                values.append(handle)
+        for place in (contact.location.fr, contact.location.en):
+            if re.search(r"\d", place):  # adresse postale : un nom de ville seul reste autorisé
+                values.append(place)
+        return [value for value in dict.fromkeys(values) if value]
+
+
+def personal_path() -> Path:
+    return Path(os.getenv("PERSONAL_CONFIG_PATH", "config/personal.yaml"))
+
+
+def _describe(error: ValidationError) -> str:
+    # Jamais de valeur saisie dans le message : seulement le champ et la règle.
+    parts = []
+    for item in error.errors():
+        place = ".".join(str(step) for step in item["loc"]) or "fichier"
+        parts.append(f"{place} : {item['msg']}")
+    return "; ".join(parts[:5])
+
+
+def _read_photo(config: PersonalConfig, base: Path) -> tuple[bytes | None, list[str]]:
+    if not config.photo_path:
+        return None, ["Aucune photo configurée : le modèle affiche un pictogramme."]
+    candidate = (base / config.photo_path).resolve()
+    if base.resolve() not in candidate.parents:
+        raise PersonalError("photo_path doit désigner un fichier du dossier de configuration.")
+    if not candidate.is_file():
+        return None, ["Photo introuvable : le modèle affiche un pictogramme."]
+    if candidate.stat().st_size > MAX_PHOTO_BYTES:
+        raise PersonalError("La photo dépasse 5 Mo.")
+    data = candidate.read_bytes()
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise PersonalError("La photo doit être une image JPEG (converties en .jpg).")
+    return data, []
+
+
+def load_personal(path: Path | None = None) -> PersonalData:
+    path = path or personal_path()
+    if not path.is_file():
+        raise PersonalError(
+            "Fichier personnel introuvable : copier config/personal.example.yaml en "
+            "config/personal.yaml puis le renseigner."
+        )
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError, OSError):
+        raise PersonalError("personal.yaml n'est pas un YAML lisible.") from None
+    if not isinstance(raw, dict):
+        raise PersonalError("personal.yaml doit contenir un objet YAML.")
+    try:
+        config = PersonalConfig.model_validate(raw)
+    except ValidationError as error:
+        raise PersonalError(f"personal.yaml invalide — {_describe(error)}") from None
+    photo, warnings = _read_photo(config, path.resolve().parent)
+    return PersonalData(config=config, photo=photo, warnings=warnings)
