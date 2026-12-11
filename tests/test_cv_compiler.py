@@ -59,6 +59,8 @@ if mode == "header":
     log.append("Package cv Warning: CV_HEADER_OVERFLOW: title or subtitle too long")
 if mode == "contacts":
     log.append("Package cv Warning: CV_HEADER_OVERFLOW: contact details too long")
+if mode == "overfull-vbox":
+    log.append("Overfull " + chr(92) + "vbox (8.0pt too high) has occurred while output is active")
 if mode == "overfull":
     log.append(r"Overfull \hbox (12.3pt too wide) in paragraph at lines 1--2")
 Path("cv.log").write_text("\n".join(log), encoding="utf-8")
@@ -107,14 +109,18 @@ def test_inspect_log_extracts_findings() -> None:
         [
             "./cv.tex:12: Undefined control sequence.",
             "! LaTeX Error: nope.",
+            "Overfull " + chr(92) + "vbox (8.0pt too high) has occurred while output is active",
             r"Overfull \hbox (7.5pt too wide) in paragraph",
             r"Overfull \hbox (2.0pt too wide) in paragraph",
+            "CV_REMAINING_VERTICAL_PT:112.5pt",
             "Package cv Warning: CV_HEADER_OVERFLOW: title or subtitle too long",
         ]
     )
     findings = inspect_log(log)
     assert len(findings["errors"]) == 2
     assert findings["overfull_pt"] == 7.5
+    assert findings["overfull_vbox_pt"] == 8.0
+    assert findings["remaining_vertical_pt"] == 112.5
     assert findings["header_text_overflow"] is True
     assert findings["header_contacts_overflow"] is False
 
@@ -154,6 +160,7 @@ def test_local_compile_without_photo_and_cleanup(fake, tmp_path, monkeypatch) ->
         ("header", lambda r: r.header_text_overflow and r.header_overflow),
         ("contacts", lambda r: r.header_contacts_overflow),
         ("overfull", lambda r: r.overfull_pt == 12.3 and r.warnings),
+        ("overfull-vbox", lambda r: r.overfull_vbox_pt == 8.0 and r.warnings),
     ],
 )
 def test_conformity_failures_are_reported(fake, mode, check) -> None:

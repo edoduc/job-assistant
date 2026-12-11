@@ -75,7 +75,8 @@ class SafranConnector:
             raise SourceFetchError("Portail Safran indisponible") from exc
         if len(response.content) > 10_000_000:
             raise SourceFetchError("Réponse Safran trop volumineuse")
-        links = extract_safran_links(response.text)
+        source_html = response.content.decode("utf-8", errors="replace")
+        links = extract_safran_links(source_html)
         if not links:
             raise SourceFetchError("Aucune annonce Safran reconnue : structure HTML modifiée ?")
         return [
@@ -83,6 +84,9 @@ class SafranConnector:
                 source_id=self.source.id,
                 external_id=job_id,
                 payload={"title": title, "description": title, "url": url},
+                source_payload=source_html,
+                source_payload_kind="listing-html",
+                source_payload_shared=True,
             )
             for job_id, (title, url) in links.items()
         ]

@@ -16,6 +16,7 @@ from job_assistant.ingestion.extraction import (
     remote_from_text,
     seniority_from_title,
 )
+from job_assistant.ingestion.salary import salary_fields
 
 
 class _TextExtractor(HTMLParser):
@@ -131,6 +132,7 @@ def _greenhouse(raw: RawJob, source: SourceDefinition) -> JobOffer:
         title=title,
         company=source.organization,
         description=description,
+        **salary_fields(description),
         location_text=location or None,
         country_code=_country_from_explicit(location),
         remote_policy=remote,
@@ -188,6 +190,7 @@ def _lever(raw: RawJob, source: SourceDefinition) -> JobOffer:
         title=title,
         company=source.organization,
         description=description,
+        **salary_fields(description),
         location_text=location or None,
         country_code=_country_from_explicit(location),
         remote_policy=remote,
@@ -253,6 +256,7 @@ def _smartrecruiters(raw: RawJob, source: SourceDefinition) -> JobOffer:
         title=title,
         company=source.organization,
         description=description,
+        **salary_fields(description),
         location_text=location or None,
         country_code=country_code,
         remote_policy=remote,
@@ -288,6 +292,7 @@ def _talentsoft_rss(raw: RawJob, source: SourceDefinition) -> JobOffer:
         title=title,
         company=source.organization,
         description=description,
+        **salary_fields(description),
         country_code=None if source.provider == "public_portal" else source.country,
         remote_policy=remote,
         contract_type=contract,

@@ -30,6 +30,12 @@ def test_detail_has_polling_overlay_preview_and_context():
     assert 'id="analysis-overlay"' in template
     assert 'id="offer-preview"' in template
     assert 'class="context-bar"' in template
+    assert "tf.get('confidence')" in template
+    assert "cf.get('confidence')" in template
+    assert "Confiance globale" in template
+    assert "info.publication_date" in template
+    assert "info.languages" in template
+    assert "info.travel" in template
     assert "Synthèse de l'annonce" not in template
     js = (ROOT / "src/job_assistant/web/static/job_detail.js").read_text()
     assert "analysis-status" in js
@@ -61,6 +67,8 @@ def test_advisor_judgement_is_kept_and_feeds_job_fields_and_list_scores():
         seniority_levels=[SeniorityLevel.JUNIOR],
     )
     value = response(city="Paris", experience_years=3, contract_label="CDI")
+    value["offer_facts"]["city_evidence"] = "Paris"
+    value["offer_facts"]["experience_evidence"] = "3-5 ans d'expérience"
     value["technical_fit"]["transferable_skills"] = ["Robotique : stage en robots industriels"]
     value["technical_fit"]["missing_skills"] = ["Java : non maîtrisé"]
     result = validated_result(value, offer, candidate, search)

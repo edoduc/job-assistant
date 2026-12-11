@@ -21,46 +21,132 @@ from job_assistant.domain.candidate import (
 from job_assistant.domain.skills import Skill
 from job_assistant.persistence.profile_store import current_profile, save_profile
 from job_assistant.profile_cv import MAX_CV_BYTES, CvExtractionError, extract_cv_text
-from job_assistant.semantic.cv_import import analyze_cv
+from job_assistant.semantic.cv_import import CvImportPrivacyError, analyze_cv
 from job_assistant.semantic.ollama import profile_fragments, profile_text
 from job_assistant.semantic.profile_tokens import profile_token_info
-from job_assistant.semantic.settings import load_settings
+from job_assistant.semantic.settings import load_settings, provider_of
 from job_assistant.semantic.token_count import count_many
 
 _FIELDS = {
     "experiences": (
         Experience,
-        ("job_title", "organization", "url", "start_date", "end_date", "description"),
+        (
+            "id",
+            "job_title",
+            "organization",
+            "url",
+            "start_date",
+            "end_date",
+            "description",
+            "mandatory",
+            "include_by_default",
+            "experience_type",
+            "parent_experience",
+            "cv_priority",
+            "cv_highlights",
+        ),
     ),
     "education": (
         Education,
         (
+            "id",
             "qualification",
+            "qualification_en",
             "institution",
+            "institution_en",
             "url",
             "field_of_study",
+            "field_of_study_en",
             "start_date",
             "end_date",
             "description",
+            "description_en",
+            "status",
+            "cv_priority",
         ),
     ),
-    "projects": (Project, ("name", "url", "description")),
-    "languages": (Language, ("name", "level", "description")),
-    "skills": (Skill, ("name",)),
+    "projects": (Project, ("id", "name", "name_en", "url", "description", "cv_priority")),
+    "languages": (
+        Language,
+        (
+            "name",
+            "name_en",
+            "level",
+            "level_en",
+            "description",
+            "description_en",
+            "certification_name",
+            "certification_score",
+            "certification_max_score",
+        ),
+    ),
+    "skills": (Skill, ("id", "name", "category", "level", "years_practice", "evidence")),
     "qualities": (str, ("name",)),
     "urls": (ProfessionalLink, ("title", "url")),
 }
+_CV_IMPORT_FIELDS = {
+    "experiences": ("job_title", "organization", "url", "start_date", "end_date", "description"),
+    "education": (
+        "qualification",
+        "institution",
+        "url",
+        "field_of_study",
+        "start_date",
+        "end_date",
+        "description",
+    ),
+    "projects": ("name", "url", "description"),
+    "languages": ("name", "level", "description"),
+    "skills": ("name",),
+    "qualities": ("name",),
+    "urls": ("title", "url"),
+}
 
 
-def _item(kind: str, data: dict[str, str]):
-    model, fields = _FIELDS[kind]
-    cleaned = {key: (data.get(key) or "").strip() for key in fields}
+def _item(kind: str, data: dict[str, str], *, profile_fields: bool = True):
+    model, profile_field_names = _FIELDS[kind]
+    fields = profile_field_names if profile_fields else _CV_IMPORT_FIELDS[kind]
+    cleaned = {}
+    for key in fields:
+        raw = data.get(key)
+        if key == "cv_highlights":
+            cleaned[key] = [line.strip() for line in (raw or "").splitlines() if line.strip()]
+        elif key in {"mandatory", "include_by_default"}:
+            cleaned[key] = raw is not None and raw.casefold() in {"true", "1", "on", "yes"}
+        elif key in {"certification_score", "certification_max_score"}:
+            try:
+                cleaned[key] = int(raw) if raw else None
+            except ValueError as exc:
+                raise ValueError("Score de certification invalide") from exc
+        elif key == "years_practice":
+            try:
+                cleaned[key] = float(raw) if raw else None
+            except ValueError as exc:
+                raise ValueError("Années de pratique invalides") from exc
+        elif key == "level" and model is Skill:
+            cleaned[key] = raw.strip() if raw else None
+        elif key == "cv_priority":
+            cleaned[key] = (raw or "medium").strip()
+        elif key == "experience_type":
+            cleaned[key] = (raw or "employment").strip()
+        elif key == "status":
+            cleaned[key] = raw.strip() if raw else None
+        else:
+            cleaned[key] = (raw or "").strip() or None if key in {
+                "id",
+                "parent_experience",
+                "qualification_en",
+                "institution_en",
+                "name_en",
+                "level_en",
+                "certification_name",
+                "category",
+                "evidence",
+            } else (raw or "").strip()
     if model is str:
         if not cleaned["name"]:
             raise ValueError("Une qualité ne peut pas être vide")
         return cleaned["name"]
-    if model is Skill:
-        return Skill(name=cleaned["name"])
     return model.model_validate(cleaned)
 
 
@@ -85,7 +171,11 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
             "profile.html",
             title="Mon profil",
             candidate=profile(),
-            cv_model_name=load_settings().llm.model,
+            cv_model_name=load_settings().for_task("cv").model,
+            show_token_counter=(
+                app.state.features.token_counter
+                and provider_of(load_settings().for_task("analysis").model) == "ollama"
+            ),
         )
 
     @app.post("/profile/presentation")
@@ -117,9 +207,16 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
                 unique_names.append(name)
                 seen.add(key)
         try:
-            values = (
-                [Skill(name=name) for name in unique_names] if kind == "skills" else unique_names
-            )
+            if kind == "skills":
+                existing = {item.name.casefold(): item for item in profile().skills}
+                values = [
+                    existing[name.casefold()].model_copy(update={"name": name})
+                    if name.casefold() in existing
+                    else Skill(name=name)
+                    for name in unique_names
+                ]
+            else:
+                values = unique_names
             persist(profile(), **{kind: values})
         except (ValueError, ValidationError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -172,7 +269,7 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
     async def token_count():
         # Mesure uniquement après sauvegarde : lit le YAML, jamais les brouillons.
         saved_text = profile_text(profile())
-        configured = load_settings().llm
+        configured = load_settings().for_task("analysis")
         try:
             result = await profile_token_info(saved_text)
         except Exception:
@@ -191,7 +288,7 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         for group in ("experiences", "education", "projects", "languages", "urls"):
             items = [text for key, text in fragments.items() if key.startswith(group + ":")]
             fragments[group] = "\n".join(items)
-        counts = await count_many(fragments, load_settings().llm)
+        counts = await count_many(fragments, load_settings().for_task("analysis"))
         return JSONResponse({"counts": counts}, headers={"Cache-Control": "no-store"})
 
     @app.post("/profile/cv/upload", response_class=HTMLResponse)
@@ -211,6 +308,8 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         del content  # aucun fichier, texte ou analyse stocké sur disque / en BDD
         try:
             suggestions = await analyze_cv(text)
+        except CvImportPrivacyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(
                 status_code=502,
@@ -238,7 +337,7 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
             title="Importer un CV",
             suggestions=suggestions,
             candidate=existing,
-            kind_fields={kind: fields for kind, (_, fields) in _FIELDS.items()},
+            kind_fields=_CV_IMPORT_FIELDS,
         )
 
     @app.post("/profile/cv/accept")
@@ -262,7 +361,11 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
                     raise ValueError("Catégorie invalide")
                 obj = _item(
                     kind,
-                    {field: str(form.get(f"{index}_{field}", "")) for field in _FIELDS[kind][1]},
+                    {
+                        field: str(form.get(f"{index}_{field}", ""))
+                        for field in _CV_IMPORT_FIELDS[kind]
+                    },
+                    profile_fields=False,
                 )
                 values = list(data[kind])
                 existing = next(
@@ -276,7 +379,7 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
                         continue
                     old = values[existing]
                     merged = old.model_dump(mode="python")
-                    for field in _FIELDS[kind][1]:
+                    for field in _CV_IMPORT_FIELDS[kind]:
                         incoming = getattr(obj, field)
                         existing_value = getattr(old, field)
                         if field == "description":

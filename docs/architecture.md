@@ -35,16 +35,16 @@ Documents CV : data/profile-documents/ (dossier persistant sur l’hôte)
 
 ## Parcours d’une annonce
 
-1. Le connecteur récupère des données externes ; le normaliseur en déduit un objet métier.
+1. Le connecteur conserve le snapshot source disponible (`api-json`, entrée RSS XML, HTML ou brut indisponible) ; le normaliseur en déduit séparément un `JobOffer` canonique.
 2. Le filtre d’intitulé décide si la collecte peut enregistrer l’offre. L’import volontaire contourne **uniquement ce filtre de stockage**.
-3. Le dépôt SQL gère les identifiants externes, changements de contenu, événements et historique.
+3. Le dépôt SQL conserve séparément le snapshot source, le payload canonique, la provenance des six champs métier, les corrections manuelles, les identifiants externes, événements et historique.
 4. Le moteur de règles calcule la compatibilité et le score en tenant compte des recherches et du profil.
 5. Le worker Ollama (facultatif) produit un résultat sémantique validé par extraits littéraux ; le score reste borné par les règles objectives.
 6. Les notifications sont créées pour les offres nouvelles qui satisfont les critères d’alerte.
 
 ## Persistance
 
-Les migrations `0001` à `0007` définissent le schéma courant : offres, exécutions de collecte, événements, notifications, pilotage des collectes, anciennes données de suivi, versions du profil, documents CV, analyses LLM et métadonnées des annonces. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
+Les migrations `0001` à `0010` définissent le schéma courant : offres, exécutions de collecte, événements, notifications, pilotage des collectes, anciennes données de suivi, versions du profil, documents CV, analyses LLM, prompts, snapshots source et provenance des métadonnées. Les snapshots sont nullable pour les offres historiques et les connecteurs sans réponse brute individualisée ; les flux partagés sont stockés une seule fois et référencés par les annonces. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
 
 ## Contraintes de sécurité et de qualité
 
@@ -71,16 +71,20 @@ via `/api/generate` en mode `raw`, récupère la capacité maximale du modèle v
 Les anciennes tables de versions du profil et de CV restent présentes pour permettre
 l'export sécurisé des profils v1. Elles ne sont plus utilisées par la gestion
 courante du profil. L'outil `persistence/export_legacy_profile.py` assure l'export
-manuel vers un fichier YAML distinct.
+manuel vers un fichier YAML distinct. Le profil courant peut définir des IDs
+stables, expériences obligatoires ou transverses, formations bilingues, statut
+de formation, langues/certifications et compétences structurées. Ces faits fixes
+ne sont pas générés par le LLM CV.
 
 ## Enrichissement et rejet des annonces
 
-La migration `0007` ajoute aux offres la ville, les années d'expérience exigées,
-les conditions de contrat et de télétravail, les favoris, les dates de
-consultation et de génération de CV. Les analyses asynchrones réussies
-mettent à jour les informations explicitement attestées ; les valeurs absentes
-restent nulles. Les deux scores sont lus dans le dernier résultat sémantique
-réussi. La requête `/jobs` n'appelle pas Ollama.
+Les migrations `0007` à `0010` étendent la découverte, les prompts, les snapshots
+bruts, la provenance des métadonnées et la déduplication des snapshots partagés.
+Une analyse asynchrone peut compléter ou invalider
+une extraction uniquement avec une preuve exacte ; les valeurs source et
+corrections manuelles gardent la priorité. Les valeurs inconnues restent
+distinctes des valeurs négatives. Les deux scores sont lus dans le dernier
+résultat sémantique réussi. La requête `/jobs` n'appelle pas de LLM.
 
 Le statut `REJECTED` n'efface pas la ligne : l'identité source/externe reste
 enregistrée pour dédupliquer les collectes. `repository.save_collection` refuse

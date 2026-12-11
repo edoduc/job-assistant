@@ -1,5 +1,10 @@
 candidate:
   presentation: ""
+  # Experiences: optional stable id, mandatory/include_by_default and transverse parent.
+  # Education/languages: optional _en fields, status and certification_* fields.
+  # Skills may be strings or objects: {id, name, category, level, years_practice, evidence}.
+  # Each experience/project/education may define cv_priority: required|high|medium|low.
+  # Experiences may define cv_highlights: ["résultat exact", "métrique"].
   experiences: []
   education: []
   projects: []

@@ -91,7 +91,9 @@ def test_collected_facts_and_llm_facts_are_kept_with_the_new_result_shape():
         update={
             "location_text": "Lyon",
             "extraction_evidence": {"contract": "Contrat: CDI", "location": "Lyon"},
-            "experience_requirements": [{"min_years": 5, "evidence": "5 ans d'expérience"}],
+            "experience_requirements": [
+                {"min_years": 5, "mandatory": True, "evidence": "5 ans d'expérience"}
+            ],
         }
     )
     user = _make_prompt(listing, Candidate(presentation="Je veux faire de l'IA."), retry=False)
@@ -119,17 +121,15 @@ def test_new_models_and_legacy_settings_are_compatible():
     assert ollama_model_name("llama3.2:3b") == "llama3.2"
 
 
-def test_manual_form_contains_optional_city_and_contract():
+def test_manual_form_contains_city_and_not_contract():
     template = (ROOT / "src/job_assistant/web/templates/jobs.html").read_text()
-    import re
-
     url_form = template.split('action="/jobs/import"')[1].split("</form>")[0]
     paste_form = template.split('action="/jobs/import/paste"')[1].split("</form>")[0]
     assert 'name="city"' not in url_form
     assert 'name="contract"' not in url_form
     assert 'name="url"' in url_form
     assert 'name="city"' in paste_form
-    assert re.search(r'<select[^>]*name="contract"[^>]*>\s*<option[^>]*value=""', paste_form)
+    assert 'name="contract"' not in paste_form
 
 
 def test_career_fit_judged_by_the_model_gives_the_aspirations_score():

@@ -9,16 +9,11 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="container bar-inner"><a class="brand" href="/" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
+    <div class="container bar-inner"><a class="brand" href="{{ features.home or '/' }}" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
       <nav aria-label="Navigation principale">
-        <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Tableau de bord</a>
-        <a href="/profile" {% if request.url.path.startswith("/profile") %}aria-current="page"{% endif %}>Profil</a>
-        <a href="/jobs" {% if request.url.path.startswith('/jobs') %}aria-current="page"{% endif %}>Annonces</a>
-        <a href="/duplicates" {% if request.url.path == '/duplicates' %}aria-current="page"{% endif %}>Doublons</a>
-        <a href="/ranking" {% if request.url.path == '/ranking' %}aria-current="page"{% endif %}>Classement</a>
-        <a href="/notifications" {% if request.url.path == "/notifications" %}aria-current="page"{% endif %}>Notifications</a>
-        <a href="/runs" {% if request.url.path == '/runs' %}aria-current="page"{% endif %}>Collectes</a>
-        <a href="/settings" {% if request.url.path.startswith("/settings") %}aria-current="page"{% endif %}>Paramètres</a>
+        {% for key, url, label in navigation if features.tabs[key] %}
+        <a href="{{ url }}" {% if request.url.path == url or (url != '/' and request.url.path.startswith(url + '/')) %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
       </nav>
     </div>
   </header>
@@ -26,6 +21,6 @@
     <div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>
     {% block content %}{% endblock %}
   </main>
-  <footer class="container footer">Job Assistant v1.1.0 (développement) · Application locale · Aucune candidature envoyée automatiquement</footer>
+  <footer class="container footer">Job Assistant v{{ app_version }}</footer>
 </body>
 </html>

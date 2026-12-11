@@ -69,6 +69,32 @@ def test_preferred_years_not_mandatory() -> None:
 def test_no_years_in_team_bio() -> None:
     item = offer(description="Our team has 10 years of experience.")
     assert item.seniority == SeniorityLevel.UNKNOWN
+    assert item.experience_requirements == []
+    assert extract_experience("We are a team with 10 years of experience.") == []
+
+
+def test_company_history_is_not_a_candidate_experience_requirement() -> None:
+    assert extract_experience("Fort de plus de 130 ans d’expérience, GE Vernova développe...") == []
+    assert extract_experience("Notre entreprise compte 30 ans d’expérience sur le marché.") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "minimum", "maximum"),
+    [
+        ("Between 3 and 5 years of experience in Data Science.", 3, 5),
+        ("From 3 to 5 years of experience in Data Science.", 3, 5),
+        ("Entre 3 et 5 ans d’expérience en Data Science.", 3, 5),
+        ("De 3 à 5 ans d’expérience en Data Science.", 3, 5),
+        ("At least 2 years of experience in Python.", 2, None),
+        ("Minimum de 2 années d'expérience en Python.", 2, None),
+        ("5 years or more of experience in Python.", 5, None),
+        ("5 ans ou plus d'expérience en Python.", 5, None),
+    ],
+)
+def test_experience_ranges_keep_both_bounds(text, minimum, maximum) -> None:
+    requirements = extract_experience(text)
+    assert len(requirements) == 1
+    assert (requirements[0].min_years, requirements[0].max_years) == (minimum, maximum)
 
 
 def test_title_senior_beats_experience() -> None:

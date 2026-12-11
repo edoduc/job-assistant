@@ -38,7 +38,13 @@ class LeverConnector:
                     continue
                 seen_ids.add(identifier)
                 collected.append(
-                    RawJob(source_id=self.source.id, external_id=identifier, payload=item)
+                    RawJob(
+                        source_id=self.source.id,
+                        external_id=identifier,
+                        payload=item,
+                        source_payload=item,
+                        source_payload_kind="api-json",
+                    )
                 )
             if len(payload) < self.PAGE_SIZE:
                 return collected

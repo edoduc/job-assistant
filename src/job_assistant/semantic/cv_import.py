@@ -7,6 +7,8 @@ import os
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from job_assistant.cv.personal import PersonalError, load_personal
+from job_assistant.cv.privacy import sanitize_text
 from job_assistant.domain.candidate import _month
 from job_assistant.ingestion.llm import validate_ollama_url
 from job_assistant.semantic.llm_client import chat
@@ -27,6 +29,10 @@ class CvProposals(BaseModel):
 
 logger = logging.getLogger(__name__)
 
+
+class CvImportPrivacyError(ValueError):
+    """L'import en ligne ne peut pas garantir le filtrage des données privées."""
+
 KINDS = {"experiences", "education", "projects", "languages", "skills", "qualities", "urls"}
 
 SYSTEM = """Extrais du CV les informations professionnelles explicites, sans invention.
@@ -46,8 +52,21 @@ Réponse concise, au plus 30 propositions. Priorité aux expériences, formation
 
 
 async def analyze_cv(text: str) -> list[dict]:
-    settings = load_settings().llm
+    settings = load_settings().for_task("cv")
     model = settings.model
+    local = provider_of(model) == "ollama"
+    try:
+        personal = load_personal(include_photo=False)
+    except PersonalError:
+        personal = None
+    if not local and personal is None:
+        raise CvImportPrivacyError(
+            "Crée config/personal.yaml pour filtrer le nom avant un import CV "
+            "avec un fournisseur en ligne."
+        )
+    text = sanitize_text(text, personal)[0]
+    if not text:
+        raise CvImportPrivacyError("Le texte du CV est vide après filtrage des données privées.")
     url = (
         validate_ollama_url(os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
         + "/api/chat"

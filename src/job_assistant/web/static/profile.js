@@ -63,6 +63,7 @@
       if (status) status.hidden = false;
     });
   }
+  if (!document.getElementById('profile-llm-tokens')) return;
   fetch('/profile/fragment-tokens', {cache: 'no-store'})
     .then((response) => {
       if (!response.ok) throw new Error('Comptage indisponible');

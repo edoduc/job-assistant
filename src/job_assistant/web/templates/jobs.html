@@ -13,11 +13,10 @@
     <form action="/jobs/import/paste" method="post" class="import-job-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>URL officielle<input name="url" type="url" required maxlength="2048" pattern="https://.*"></label>
-      <label>Intitulé<input name="title" required maxlength="500"></label>
-      <label>Entreprise<input name="company" required maxlength="300"></label>
-      <label>Ville (facultatif)<input name="city" maxlength="150"></label>
-      <label>Contrat (facultatif)<select name="contract"><option value="">À déterminer</option>{% for val in ['CDI','CDD','FREELANCE','INTERNSHIP'] %}<option value="{{ val }}">{{ val }}</option>{% endfor %}</select></label>
-      <label>Description<textarea name="description" required minlength="80" maxlength="30000" rows="7"></textarea></label>
+      <label>Intitulé<input name="title" placeholder="-" maxlength="500"></label>
+      <label>Entreprise<input name="company" placeholder="-" maxlength="300"></label>
+      <label>Ville (facultatif)<input name="city" placeholder="-" maxlength="150"></label>
+      <label class="manual-description">Description<textarea name="description" required minlength="80" maxlength="30000" rows="7"></textarea></label>
       <button type="submit">Ajouter et analyser</button>
     </form>
   </details>
@@ -28,8 +27,8 @@
     <label>Intitulé<input name="title" value="{{ title_filter }}" maxlength="150"></label>
     <label>Entreprise<input name="company" value="{{ company_filter }}" maxlength="150"></label>
     <label>Lieu<input name="city" value="{{ city_filter }}" maxlength="150"></label>
-    <label>Contrat<select name="contract"><option value="">Tous</option>{% for val in ['CDI','CDD','FREELANCE','INTERNSHIP'] %}<option value="{{ val }}" {% if contract == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
-    <label>Télétravail<select name="remote"><option value="">Tous</option>{% for val in ['REMOTE','HYBRID','ONSITE'] %}<option value="{{ val }}" {% if remote == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
+    <label>Contrat<select name="contract"><option value="">Tous</option>{% for val, label in [('CDI','CDI'),('CDD','CDD'),('INTERIM','Intérim')] %}<option value="{{ val }}" {% if contract == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Télétravail<select name="remote"><option value="">Tous</option>{% for val in range(6) %}<option value="{{ val }}" {% if remote == val|string %}selected{% endif %}>{{ val }} {{ 'jour' if val == 1 else 'jours' }}/semaine</option>{% endfor %}</select></label>
     <label class="filter-small">Trier<select name="sort"><option value="recent">Plus récentes</option><option value="skills" {% if sort=='skills' %}selected{% endif %}>Score compétences</option><option value="aspirations" {% if sort=='aspirations' %}selected{% endif %}>Score aspirations</option></select></label>
     <label class="filter-tiny">Par page<select name="page_size">{% for val in [10,25,50,100] %}<option value="{{ val }}" {% if page_size == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
   </div>
@@ -45,12 +44,12 @@
 {% for row in rows %}{% set job = row.stored %}{% set result = row.result %}
 <tr>
 <td><form method="post" action="/jobs/{{ job.id }}/favorite" class="favorite-toggle"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="favorite-star" aria-label="{{ 'Retirer des favoris' if job.favorite else 'Ajouter aux favoris' }}" aria-pressed="{{ 'true' if job.favorite else 'false' }}">{{ '★' if job.favorite else '☆' }}</button></form></td>
-<td><a href="/jobs/{{ job.id }}">{{ job.title }}</a>{% if job.status == 'REJECTED' %} <span class="tag">Rejetée</span>{% endif %}</td>
-<td>{{ job.company }}</td>
-<td>{{ job.city or '—' }}</td>
-<td>{{ (job.experience_years|string + ' ans') if job.experience_years is not none else '—' }}</td>
-<td>{{ job.contract_label or '—' }}</td>
-<td>{{ (job.remote_days|string + ' j/sem.') if job.remote_days is not none else (job.remote_label or '—') }}</td>
+<td><a href="/jobs/{{ job.id }}">{{ row.metadata_display.title }}</a>{% if job.status == 'REJECTED' %} <span class="tag">Rejetée</span>{% endif %}</td>
+<td>{{ row.metadata_display.company }}</td>
+<td>{{ row.metadata_display.location }}</td>
+<td>{{ row.metadata_display.experience }}</td>
+<td>{{ row.metadata_display.contract }}</td>
+<td>{{ row.metadata_display.telework }}</td>
 <td class="score-pair">{{ result.get('skills_score') if result.get('skills_score') is not none else '—' }} / {{ result.get('aspirations_score') if result.get('aspirations_score') is not none else '—' }}</td>
 <td>{{ job.opened_at.strftime('%d/%m/%Y') if job.opened_at else '—' }}</td>
 <td>{{ job.cv_generated_at.strftime('%d/%m/%Y') if job.cv_generated_at else '—' }}</td>

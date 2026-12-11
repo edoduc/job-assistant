@@ -6,6 +6,7 @@ from importlib import resources
 from urllib.parse import quote
 
 from job_assistant.cv.personal import PersonalData
+from job_assistant.cv.reference import display_label
 from job_assistant.cv.schema import CvContent
 
 _MARKER = re.compile(r"^%%CV:([A-Z_]+)%%$")
@@ -61,7 +62,7 @@ def _supported(char: str) -> bool:
 
 
 def escape_tex(text: str) -> str:
-    """Échappe un texte libre pour pdfLaTeX (T1/UTF-8) ; les caractères inconnus sont écartés."""
+    """Échappe le texte pour pdfLaTeX et refuse les caractères imprimables non pris en charge."""
     text = re.sub(r"[ \t\r\n\f\v]+", " ", unicodedata.normalize("NFC", text))
     out: list[str] = []
     for char in text:
@@ -71,6 +72,10 @@ def escape_tex(text: str) -> str:
             out.append(_TYPOGRAPHY[char])
         elif _supported(char):
             out.append(char)
+        elif char.isprintable():
+            raise RenderError(
+                f"Caractère U+{ord(char):04X} non pris en charge par le rendu PDF."
+            )
     return "".join(out).strip()
 
 
@@ -82,17 +87,6 @@ def escape_url(url: str) -> str:
         raise RenderError("Lien invalide : espaces ou caractères de contrôle.")
     encoded = quote(url, safe=":/?=&.-_@+,;%").replace("~", "%7E")
     return encoded.replace("%", r"\%").replace("&", r"\&").replace("_", r"\_")
-
-
-def _shorten(text: str, limit: int) -> str:
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
-    for separator in (",", " "):
-        position = cut.rfind(separator)
-        if position >= limit // 2:
-            return cut[:position].strip()
-    return cut.strip()
 
 
 def _contact(icon: str, body: str) -> str:
@@ -107,15 +101,11 @@ def render_contacts(personal: PersonalData, language: str, abbreviate: int = 0) 
     contact = personal.config.contact
     lines = []
     if contact.phone_display:
-        shown = _shorten(contact.phone_display, 20) if abbreviate else contact.phone_display
+        shown = contact.phone_display
         body = _link(contact.phone_uri, shown) if contact.phone_uri else escape_tex(shown)
         lines.append(_contact(r"\faPhone", body))
     location = personal.location(language)
     if location:
-        if abbreviate >= 2:
-            location = re.split(r"[,(]", location, maxsplit=1)[0].strip() or location
-        elif abbreviate:
-            location = _shorten(location, 32)
         lines.append(_contact(r"\faMapMarker*", escape_tex(location)))
     if contact.email:
         lines.append(_contact(r"\faEnvelope", _link(f"mailto:{contact.email}", contact.email)))
@@ -125,8 +115,7 @@ def render_contacts(personal: PersonalData, language: str, abbreviate: int = 0) 
     ):
         if link.url:
             label = link.label or default
-            shown = _shorten(label, 16) if abbreviate else label
-            lines.append(_contact(icon, _link(link.url, shown)))
+            lines.append(_contact(icon, _link(link.url, label)))
     return "\n".join(lines)
 
 
@@ -182,7 +171,9 @@ def _skills_fragment(skills: list, language: str) -> str:
     lines = []
     for item in skills:
         label = escape_tex(item.category) + colon
-        values = ", ".join(value for value in (escape_tex(text) for text in item.items) if value)
+        values = ", ".join(
+            escape_tex(display_label(text, language)) for text in item.items if text.strip()
+        )
         lines.append(rf"\skill{{{label}}}{{{values}}}")
     return "\n".join(lines)
 
@@ -193,6 +184,14 @@ def _projects_fragment(content: CvContent, language: str) -> str:
         rf"\project{{{escape_tex(item.title)}{colon}}}{{{escape_tex(item.description)}}}"
         for item in content.projects
     )
+
+
+def _projects_link_fragment(personal: PersonalData, language: str) -> str:
+    url = personal.config.contact.github.url
+    if not url:
+        return ""
+    label = "More projects on GitHub" if language == "en" else "Autres projets sur GitHub"
+    return rf"\renewcommand{{\cvProjectsLink}}{{{_link(url, label)}}}"
 
 
 def _languages_fragment(content: CvContent) -> str:
@@ -224,8 +223,11 @@ def build_fragments(
         "SKILLS_LEFT": _skills_fragment(left, language),
         "SKILLS_RIGHT": _skills_fragment(right, language),
         "PROJECTS": _projects_fragment(content, language),
+        "PROJECTS_LINK": _projects_link_fragment(personal, language),
         "LANGUAGES": _languages_fragment(content),
-        "QUALITIES": ", ".join(escape_tex(item) for item in content.qualities if escape_tex(item)),
+        "QUALITIES": ", ".join(
+            escape_tex(display_label(item, language)) for item in content.qualities if item.strip()
+        ),
     }
 
 

@@ -33,7 +33,7 @@ _HYBRID = (
 )
 _REMOTE = (
     r"\b(?:fully|full|100\s*%)\s*(?:remote|teletravail)\b",
-    r"\b(?:remote[- ]first|remote[- ]only|work from anywhere)\b",
+    r"\b(?:remote[- ]only|work from anywhere)\b",
     r"\bteletravail\s+(?:integral|complet)\b",
 )
 _ONSITE = (
@@ -54,6 +54,19 @@ def remote_from_text(text: str) -> Extracted:
         )
         if _hits(text, patterns)
     ]
+    from job_assistant.ingestion.field_values import remote_days_from_text
+
+    days = remote_days_from_text(text)
+    if days is not None:
+        policy = (
+            RemotePolicy.ONSITE
+            if days == 0
+            else RemotePolicy.REMOTE
+            if days == 5
+            else RemotePolicy.HYBRID
+        )
+        if policy not in matches:
+            matches.append(policy)
     if len(matches) == 1:
         return Extracted(matches[0], "description : modalité explicite")
     if len(matches) > 1:
@@ -62,6 +75,14 @@ def remote_from_text(text: str) -> Extracted:
 
 
 _CONTRACTS: tuple[tuple[ContractType, tuple[str, ...]], ...] = (
+    (
+        ContractType.INTERIM,
+        (
+            r"\binterim\b",
+            r"\bcontrat de travail temporaire\b",
+            r"\btemporary agency (?:work|contract)\b",
+        ),
+    ),
     (ContractType.FREELANCE, (r"\bfreelance\b", r"\bindependent contractor\b")),
     (ContractType.INTERNSHIP, (r"\binternship\b", r"\bstage\b", r"\balternance\b")),
     (
@@ -76,7 +97,7 @@ _CONTRACTS: tuple[tuple[ContractType, tuple[str, ...]], ...] = (
         ContractType.CDI,
         (
             r"\bcdi\b",
-            r"\bpermanent (?:contract|position|employment)\b",
+            r"\bpermanent (?:contract|employment)\b",
             r"\bcontrat a duree indeterminee\b",
         ),
     ),

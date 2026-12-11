@@ -46,10 +46,37 @@ source de vérité** : chaque enregistrement ajoute, modifie ou supprime immédi
 entrée du fichier. Les informations ne sont pas stockées dans PostgreSQL.
 
 Sections : présentation professionnelle et objectifs, expériences, formations,
-projets, langues (nom, niveau, description), compétences, qualités professionnelles,
-liens (intitulé et URL). Les dates sont au format `AAAA-MM` (mois/année), et peuvent
-rester vides lorsque le mois n'est pas connu. L'exemple est
-`config/profile.example.yaml`.
+projets, langues, compétences, qualités professionnelles et liens (intitulé et URL).
+Les dates sont au format `AAAA-MM` (mois/année), et peuvent rester vides lorsque le
+mois n'est pas connu. L'exemple est `config/profile.example.yaml`.
+
+Chaque expérience, formation et projet peut définir `cv_priority` : `required`
+(doit apparaître dans le CV), `high`, `medium` (valeur par défaut) ou `low`
+(facultatif, retiré en premier si la page déborde). Le réglage est disponible dans
+l'éditeur de profil. Les anciennes entrées YAML sans ce champ restent valides.
+
+Chaque expérience accepte aussi un `id` stable, `mandatory`, `include_by_default`,
+`experience_type` (`employment` ou `transverse_assignment`) et
+`parent_experience`. Une mission transverse peut donc être exclue par défaut sans
+coder son nom dans l'application. Les anciennes expériences restent facultatives
+pour l'obligation et incluses par défaut.
+
+Dans une expérience, le champ facultatif `cv_highlights` permet d'indiquer jusqu'à
+cinq réalisations exactes à préserver, une par ligne dans l'éditeur. Elles doivent
+être reprises textuellement dans une puce du CV ; une réduction de page ne les retire
+pas. Éviter d'y saisir des coordonnées personnelles.
+
+Les formations acceptent `qualification_en`, `institution_en`,
+`field_of_study_en`, `description_en` et `status` (`completed` ou `in_progress`).
+Les langues acceptent `name_en`, `level_en`, `description_en`, ainsi que
+`certification_name`, `certification_score` et `certification_max_score`. Ces
+informations sont assemblées localement dans le CV et restent disponibles au LLM
+pour l'analyse de compatibilité.
+
+Les compétences historiques sous forme de chaînes restent valides. Une compétence
+peut désormais être un objet avec `id`, `name`, `category`, `level`,
+`years_practice` et `evidence`. Un ID stable est généré depuis le nom s'il manque ;
+aucun niveau de pratique n'est inféré.
 
 Le service `web` monte `./config` en **lecture/écriture** pour enregistrer le profil.
 `app` et `scheduler` conservent un accès en lecture seule. Protéger `profile.yaml` et
@@ -84,11 +111,61 @@ utiliser pour les nouveaux profils.
 | `LLM_CONFIG_PATH` | Fichier YAML des paramètres Ollama (`config/llm.yaml`) |
 | `OLLAMA_BASE_URL` | Serveur Ollama sur Windows, accessible au web et au worker Docker |
 | `HF_TOKEN` | Jeton Hugging Face (facultatif), pour les modèles en ligne ; défini dans `.env`, transmis au web et au worker |
+| `OPENAI_API_KEY` | Clé API OpenAI (facultative), transmise uniquement à `web` et `llm-worker` |
+| `LLM_DEBUG` | `0` (défaut) désactive les traces détaillées ; `1` les active pour l’analyse et les CV |
 | `PERSONAL_CONFIG_PATH` | Données personnelles du CV (`config/personal.yaml`), jamais envoyées au LLM — voir [Génération du CV](generation-cv.md) |
 | `CV_COMPILER_MODE` | `service` (conteneur `latex-compiler`, recommandé) ou `local` (avec `CV_ALLOW_LOCAL_COMPILE=1`) |
 | `CV_JOBS_DIR` | Dossier d'échange avec le service de compilation (`/jobs` dans Compose) |
 
 Les paramètres exacts injectés à chaque service sont visibles dans `compose.yaml`. Ne pas committer `.env`, les CV ou le profil personnel.
+
+### OpenAI — Responses API
+
+Ajouter la clé au fichier `.env` local (ne jamais la coller dans le YAML ou le code) :
+
+```dotenv
+OPENAI_API_KEY=...
+```
+
+Reconstruire/recréer uniquement les services consommateurs :
+
+```powershell
+docker compose build web llm-worker
+docker compose --profile llm up -d --no-deps --force-recreate web llm-worker
+```
+
+Dans **Paramètres → Modèles par tâche**, choisir séparément `gpt-6.2-sol`,
+`gpt-6.2-astra`, `gpt-6-luna` ou `gpt-6.1-terra` pour l’analyse et le CV.
+Effort : `low`, `medium`, `high`, `xhigh`
+ou `max` ; sortie : 4 096 à 128 000 tokens. Défaut OpenAI par tâche : `medium`
+et 32 768 tokens. Le sélecteur partagé reste un fallback rétrocompatible.
+
+Les appels utilisent la Responses API, Structured Outputs stricts et `store=False`.
+Le statut, les refus et les réponses incomplètes sont contrôlés ; les paramètres
+`temperature` et `top_p` ne sont pas envoyés aux modèles de raisonnement. La clé
+n'est pas enregistrée en base ni renvoyée au navigateur. `store=False` désactive le
+stockage de la réponse par l'API, mais ne garantit pas à lui seul l'absence de toute
+rétention fournisseur : consulter la politique de données du compte OpenAI.
+
+Les résultats gardent les modèles, versions de prompt/schéma, efforts, durées,
+tentatives, tokens (entrée/cache/sortie/raisonnement) et résultat de validation.
+Le coût en USD est une **estimation** aux tarifs Standard vérifiés le 2026-12-11
+(Luna : $0,10/$0,01/$0,50 ; Terra : $1/$0,05/$5 ; Sol : $2/$0,10/$10 ;
+Astra : $8/$0,40/$40 par million entrée/cache/sortie).
+Le cache-write, les paliers/tarifs particuliers et le montant réellement facturé
+peuvent différer. Les tokens de raisonnement sont inclus dans la sortie et ne sont
+pas facturés une seconde fois dans l'estimation.
+
+Le compteur précis de tokens local n'est disponible que pour Ollama. Les réponses
+OpenAI/Hugging Face sans usage retourné sont indiquées comme non disponibles ; aucun
+coût n'est inventé.
+
+`LLM_DEBUG=1` ajoute les prompts filtrés, réponses sans PII détectée, JSON validé,
+étapes de compaction et diagnostics de compilation. Les traces d'analyse sont
+conservées dans le résultat JSON de l'analyse en base ; les traces CV sont renvoyées
+dans la réponse web seulement. Les réponses brutes contenant des coordonnées sont
+masquées et la clé API n'est jamais incluse. Désactiver le mode (`LLM_DEBUG=0`)
+après le diagnostic.
 
 ## Paramètres Ollama
 
@@ -159,13 +236,16 @@ Llama 3.3 70B Instruct, Gemma 3 27B, DeepSeek V3.2, gpt-oss 120B et Qwen 2.5 72B
 Instruct. gpt-oss est un modèle de raisonnement : ses tokens de réflexion comptent dans
 la réponse maximale.
 
-### Modèle LLM unique
+### Modèles et réglages par tâche
 
-L’onglet **Paramètres** définit un seul modèle LLM et un seul ensemble de réglages
-pour l'analyse de CV, l'analyse d'annonces et la génération future de CV ou lettres.
-Le fichier `config/llm.yaml` est créé ou mis à jour lors de l’enregistrement.
-Les fenêtres de contexte autorisées selon le modèle sont définies dans
-`model_windows` (voir `config/llm.example.yaml`).
+L’onglet **Paramètres → Modèles par tâche** propose deux formulaires indépendants : analyse des offres et génération/import CV. Le menu déroulant pilote les paramètres affichés :
+
+- Ollama : contexte, température, durée de maintien en mémoire, limite de sortie, délai maximal.
+- Hugging Face : température, limite de sortie, délai maximal ; contexte du catalogue en lecture seule.
+- OpenAI : effort de raisonnement, limite de sortie, délai maximal ; contexte du catalogue en lecture seule.
+- Analyse des offres : nombre d'analyses simultanées, quel que soit le fournisseur.
+
+Les champs inutiles sont masqués et ignorés côté serveur. Les paramètres sont enregistrés dans `config/llm.yaml` (`analysis_model`, `cv_model`, `analysis_parameters`, `cv_parameters` et limites/efforts par tâche). Les réglages historiques `llm` restent le repli pour une tâche non configurée. Aucun fichier personnel n'est réécrit avant un enregistrement explicite.
 
 Un ancien `llm.yaml` avec les sections `analysis`, `cv_analysis`, `generation`
 ou `documents` est accepté. La configuration `analysis` est prioritaire lors de
@@ -188,3 +268,22 @@ une mise en forme Markdown et permet de les modifier. Voir `analyse-pipeline-v3.
 Le bas de la page Profil affiche discrètement le modèle LLM, la fenêtre configurée
 et le nombre de tokens du profil enregistré. Le comptage ne dépend pas des
 modifications non enregistrées.
+
+
+## Fonctionnalités web configurables
+
+Modifier `config/web_features.yaml` puis redémarrer le service `web` (`docker compose restart web`). Chaque valeur de `tabs` est indépendante. `false` retire les liens de navigation et bloque les routes GET/POST correspondantes (404), sans désactiver les services métier internes. Par exemple, `profile: false` interdit l'édition web du profil mais le profil reste accessible à l'analyse et à la génération de CV. Si le tableau de bord est masqué, l'accueil redirige vers les annonces ou le premier onglet actif. Si tous les onglets sont désactivés, l'accueil indique cette situation.
+
+- `prompt_editor: false` masque la boîte de dialogue Prompt et bloque son édition ; les prompts personnalisés déjà enregistrés restent utilisés. Réactiver l'éditeur pour les réinitialiser.
+- `token_counter: false` masque les compteurs d'entrée sur les fiches et le profil et bloque les routes de comptage. Même avec `true`, les graphiques sont masqués pour les fournisseurs distants dont le tokenizer n'est pas exposé. Les métriques réelles de consommation et coût fournies après un appel restent visibles.
+
+Toutes les options valent `true` par défaut en l'absence de fichier. `WEB_FEATURES_PATH` permet de choisir un autre fichier. Aucun changement de base de données ni de configuration LLM n'est requis.
+
+## Suppression d'une annonce
+
+Depuis la fiche, **Supprimer l'annonce** propose deux décisions distinctes :
+
+- **Rejeter** : conserver l'annonce, son analyse et son historique, mais l'exclure de la liste active et des réimportations automatiques. Restaurer depuis le filtre des annonces rejetées.
+- **Supprimer définitivement** : après confirmation explicite, supprimer transactionnellement l'annonce, ses analyses, décisions, notifications et événements. Les collectes globales et les snapshots partagés restent conservés ; un snapshot devenu orphelin lors de la suppression est supprimé. Une analyse en cours doit se terminer avant la suppression. Une demande encore en attente est supprimée avec l'annonce. Sans trace de rejet, une collecte future peut réimporter la même annonce.
+
+Les nouvelles analyses (prompt v9, schéma v4) sont plus succinctes : missions principales et technologies ; sections 2/3 inchangées ; informations complémentaires sans les six champs déjà visibles ; conclusion limitée à la recommandation, confiance et pour/contre. Les anciens résultats restent lisibles, sans migration ni nouvel appel automatique. Un prompt personnalisé sauvegardé peut encore comporter d'anciennes consignes : le réinitialiser si nécessaire.

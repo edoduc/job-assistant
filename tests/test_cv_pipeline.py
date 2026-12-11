@@ -11,16 +11,20 @@ from job_assistant.cv.pipeline import (
     build_cv,
     compact,
     describe,
-    shorten_header,
-    shorten_subtitle,
-    shorten_title,
 )
+from job_assistant.semantic.llm_client import LlmError
 
 PDF = b"%PDF-fake"
 
 
 def good() -> CompileResult:
     return CompileResult(ok=True, pages=1, a4=True, pdf=PDF)
+
+
+def roomy(remaining: float) -> CompileResult:
+    return CompileResult(
+        ok=True, pages=1, a4=True, pdf=PDF, remaining_vertical_pt=remaining
+    )
 
 
 def too_long() -> CompileResult:
@@ -77,6 +81,71 @@ def test_first_attempt_conform(personal) -> None:
     assert result.density == 0 and len(result.steps) == 1
 
 
+def test_underfilled_cv_adopts_fuller_content_when_it_still_fits(personal) -> None:
+    original = sample_content(profile="Court.")
+    fuller = original.model_copy(update={"profile": "Profil professionnel plus développé."})
+    compiler = Scripted(roomy(220), roomy(80))
+    calls = []
+
+    async def expand(content):
+        calls.append(content)
+        return fuller
+
+    result = build(original, personal, compiler, expand=expand)
+
+    assert result.conform
+    assert result.content == fuller
+    assert result.result.remaining_vertical_pt == 80
+    assert calls == [original]
+
+
+def test_underfill_expansion_failure_keeps_original_conforming_cv(personal) -> None:
+    original = sample_content(profile="Court.")
+    compiler = Scripted(roomy(220))
+
+    async def fail_expansion(_content):
+        raise LlmError("provider unavailable")
+
+    result = build(original, personal, compiler, expand=fail_expansion)
+
+    assert result.conform
+    assert result.content == original
+    assert result.result.remaining_vertical_pt == 220
+    assert len(compiler.sources) == 1
+
+
+def test_overflowing_expansion_keeps_original_conforming_cv(personal) -> None:
+    original = sample_content(profile="Court.")
+    fuller = original.model_copy(update={"profile": "Profil professionnel plus développé."})
+    compiler = Scripted(roomy(220), too_long())
+
+    async def expand(_content):
+        return fuller
+
+    result = build(original, personal, compiler, expand=expand)
+
+    assert result.conform
+    assert result.content == original
+    assert result.result.remaining_vertical_pt == 220
+    assert len(compiler.sources) == 2
+
+
+def test_unrenderable_expansion_keeps_original_conforming_cv(personal) -> None:
+    original = sample_content(profile="Court.")
+    fuller = original.model_copy(update={"profile": "Profil enrichi avec emoji 🎯."})
+    compiler = Scripted(roomy(220))
+
+    async def expand(_content):
+        return fuller
+
+    result = build(original, personal, compiler, expand=expand)
+
+    assert result.conform
+    assert result.content == original
+    assert result.result.remaining_vertical_pt == 220
+    assert len(compiler.sources) == 1
+
+
 def test_compiler_unavailable_still_returns_latex(personal) -> None:
     result = build(sample_content(), personal, Unavailable())
     assert not result.conform and result.result is None
@@ -114,22 +183,24 @@ def test_deterministic_reduction_removes_projects_first(personal) -> None:
     assert result.content.experiences == sample_content().experiences
 
 
-def test_header_overflow_shortens_title_then_subtitle(personal) -> None:
+def test_header_overflow_does_not_truncate_title_or_subtitle(personal) -> None:
     content = sample_content(
         title="Ingénieur IA - Vision par ordinateur et R&D", subtitle="A, B, C, D, E"
     )
     compiler = Scripted(header(text=True), good())
     result = build(content, personal, compiler)
     assert result.conform
-    assert result.content.title == "Ingénieur IA"
-    assert result.content.subtitle == "A, B, C"
-    assert result.steps[1].startswith("Bandeau abrégé (1)")
+    assert result.content.title == "Ingénieur IA - Vision par ordinateur et R&D"
+    assert result.content.subtitle == "A, B, C, D, E"
+    assert result.steps[1].startswith("Préréglage compact")
 
 
-def test_contacts_overflow_abbreviates_contacts(personal) -> None:
+def test_contacts_overflow_preserves_full_contact_text(personal) -> None:
     compiler = Scripted(header(contacts=True), good())
     result = build(sample_content(), personal, compiler)
     assert result.conform and len(compiler.sources) == 2
+    assert "Lyon, France" in result.tex
+    assert "LinkedIn" in result.tex
 
 
 def test_model_shortening_is_the_last_resort(personal) -> None:
@@ -144,7 +215,8 @@ def test_model_shortening_is_the_last_resort(personal) -> None:
     result = build(sample_content(), personal, compiler, shorten=shorten)
     assert not result.conform and "ne tient pas" in result.error
     assert len(calls) == 1
-    assert calls[0].projects == [] and calls[0].education[0].details == ""
+    assert calls[0].projects == []
+    assert calls[0].education[0].details == "Apprentissage profond"
     assert result.content == shorter
     assert result.result is not None and not result.result.ok
 
@@ -171,18 +243,78 @@ def test_compact_levels_are_cumulative_and_pure() -> None:
     original = content.model_dump()
     assert compact(content, 1).projects == []
     level4 = compact(content, 4)
-    assert level4.projects == [] and level4.education[0].details == ""
+    assert level4.projects == []
+    assert level4.education[0].details == "Apprentissage profond"
     assert all(len(item.bullets) <= 2 for item in level4.experiences)
     assert content.model_dump() == original
 
 
-def test_header_helpers() -> None:
-    assert shorten_title("Ingénieur IA : vision", 1) == "Ingénieur IA"
-    assert shorten_title("Court", 1) == "Court"
-    assert len(shorten_title("mot " * 40, 2)) <= 55
-    assert shorten_subtitle("A, B, C, D", 2) == "A, B"
-    content = sample_content(subtitle="A, B, C, D")
-    assert shorten_header(content, 2).subtitle == "A, B"
+def test_education_details_are_preserved_during_compaction() -> None:
+    content = sample_content(
+        education=[
+            {
+                **sample_content().education[0].model_dump(),
+                "priority": "low",
+            }
+        ]
+    )
+    assert compact(content, 4).education[0].degree == content.education[0].degree
+    assert compact(content, 4).education[0].details == content.education[0].details
+
+
+def test_compaction_uses_declared_priority_not_recency() -> None:
+    data = sample_content().model_dump()
+    high_experience = {
+        **data["experiences"][0],
+        "priority": "high",
+        "bullets": ["A", "B", "C", "D", "E"],
+    }
+    low_experience = {
+        **data["experiences"][0],
+        "source_ref": None,
+        "priority": "low",
+        "bullets": ["E", "F", "G"],
+    }
+    high_project = {**data["projects"][0], "priority": "high", "title": "Projet prioritaire"}
+    low_project = {
+        **data["projects"][0],
+        "source_ref": None,
+        "priority": "low",
+        "title": "Projet secondaire",
+    }
+    high_skill = {"category": "Vision", "items": ["OpenCV"], "priority": "high"}
+    low_skill = {"category": "Divers", "items": ["Outil secondaire"], "priority": "low"}
+    content = sample_content(
+        experiences=[high_experience, low_experience],
+        projects=[high_project, low_project],
+        skills=[low_skill, high_skill],
+    )
+
+    assert [item.title for item in compact(content, 1).projects] == ["Projet prioritaire"]
+    assert [item.category for item in compact(content, 2).skills] == ["Vision"]
+    reduced = compact(content, 3)
+    assert [len(item.bullets) for item in reduced.experiences] == [4, 1]
+    final = compact(content, 4)
+    assert [item.role for item in final.experiences] == [content.experiences[0].role]
+    assert len(final.experiences[0].bullets) == 3
+
+
+def test_compaction_preserves_protected_fact_in_later_bullet() -> None:
+    experience = {
+        **sample_content().experiences[0].model_dump(),
+        "priority": "high",
+        "bullets": ["A", "B", "C", "D", "Résultat mAP50 1,9 % à 19,1 %"],
+    }
+    content = sample_content(experiences=[experience])
+    protected = {"exp1": ("Résultat mAP50 1,9 % à 19,1 %",)}
+
+    reduced = compact(content, 4, protected)
+
+    assert reduced.experiences[0].bullets == [
+        "A",
+        "B",
+        "Résultat mAP50 1,9 % à 19,1 %",
+    ]
 
 
 def test_describe_messages() -> None:
@@ -191,3 +323,18 @@ def test_describe_messages() -> None:
     assert describe(broken()) == "erreur LaTeX"
     assert describe(CompileResult(ok=False)) == "aucun PDF produit"
     assert "titre trop long" in describe(header(text=True))
+    assert "contenu vertical trop long" in describe(
+        CompileResult(ok=False, pages=1, a4=True, pdf=PDF, overfull_vbox_pt=8.0)
+    )
+
+
+def test_required_experience_can_be_condensed_but_never_removed():
+    experience = {
+        **sample_content().experiences[0].model_dump(),
+        "priority": "required", "editorial_priority": "low",
+        "bullets": ["A", "B", "C", "Résultat mAP50 1,9 % à 19,1 % sur petits objets"],
+    }
+    content = sample_content(experiences=[experience])
+    reduced = compact(content, 4, {"exp1": ("Résultat mAP50 1,9 % à 19,1 %",)})
+    assert len(reduced.experiences) == 1
+    assert reduced.experiences[0].bullets == [experience["bullets"][-1]]

@@ -31,12 +31,19 @@ def candidate_data(candidate: Candidate) -> dict:
             {
                 k: getattr(item, k)
                 for k in (
+                    "id",
                     "job_title",
                     "organization",
                     "url",
                     "start_date",
                     "end_date",
                     "description",
+                    "mandatory",
+                    "include_by_default",
+                    "experience_type",
+                    "parent_experience",
+                    "cv_priority",
+                    "cv_highlights",
                 )
             }
             for item in candidate.experiences
@@ -45,23 +52,40 @@ def candidate_data(candidate: Candidate) -> dict:
             {
                 k: getattr(item, k)
                 for k in (
+                    "id",
                     "qualification",
+                    "qualification_en",
                     "institution",
+                    "institution_en",
                     "url",
                     "field_of_study",
+                    "field_of_study_en",
                     "start_date",
                     "end_date",
                     "description",
+                    "description_en",
+                    "status",
+                    "cv_priority",
                 )
             }
             for item in candidate.education
         ],
         "projects": [
-            {k: getattr(item, k) for k in ("name", "url", "description")}
+            {
+                k: getattr(item, k)
+                for k in (
+                    "id",
+                    "name",
+                    "name_en",
+                    "url",
+                    "description",
+                    "cv_priority",
+                )
+            }
             for item in candidate.projects
         ],
         "languages": [item.model_dump() for item in candidate.languages],
-        "skills": [item.name for item in candidate.skills],
+        "skills": [item.model_dump(mode="json", exclude_none=True) for item in candidate.skills],
         "qualities": candidate.qualities,
         "urls": [item.model_dump() for item in candidate.urls],
     }

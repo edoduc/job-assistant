@@ -45,6 +45,8 @@ services:
       LLM_CONFIG_PATH: /app/config/llm.yaml
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       HF_TOKEN: ${HF_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_DEBUG: ${LLM_DEBUG:-0}
       PERSONAL_CONFIG_PATH: /app/config/personal.yaml
       CV_COMPILER_MODE: service
       CV_JOBS_DIR: /jobs
@@ -85,6 +87,8 @@ services:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       HF_TOKEN: ${HF_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_DEBUG: ${LLM_DEBUG:-0}
       LLM_CONFIG_PATH: /app/config/llm.yaml
     volumes:
       - ./config:/app/config:ro

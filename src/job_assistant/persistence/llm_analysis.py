@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.job import JobOffer
 from job_assistant.domain.search import SearchProfile
+from job_assistant.persistence.job_metadata import field_metadata_for_offer, merge_analysis_fields
 from job_assistant.persistence.models import LlmJobAnalysis, StoredJob, now_utc
-
-PROMPT_VERSION = "v5-advisor-bullets"
+from job_assistant.persistence.repository import fingerprint, initial_job_fields
+from job_assistant.semantic.versions import ANALYSIS_PROMPT_VERSION, ANALYSIS_SCHEMA_VERSION
 
 
 def digest(data: object) -> str:
@@ -24,14 +25,22 @@ def digest(data: object) -> str:
     ).hexdigest()
 
 
-def cache_key(offer: JobOffer, candidate: Candidate, search: SearchProfile, model: str) -> str:
+def cache_key(
+    offer: JobOffer,
+    candidate: Candidate,
+    search: SearchProfile,
+    model: str,
+    prompts: dict[str, str] | None = None,
+) -> str:
     return digest(
         {
             "offer": offer.model_dump(mode="json"),
             "profile": candidate.model_dump(mode="json"),
             "search": search.model_dump(mode="json"),
             "model": model,
-            "prompt": PROMPT_VERSION,
+            "prompt": ANALYSIS_PROMPT_VERSION,
+            "prompt_overrides": prompts or {},
+            "schema": ANALYSIS_SCHEMA_VERSION,
         }
     )
 
@@ -81,7 +90,7 @@ def enqueue(
         if job is None:
             raise LookupError("Annonce introuvable")
         offer = JobOffer.model_validate(job.payload)
-        key = uuid.uuid4().hex if force else cache_key(offer, candidate, search, model)
+        key = uuid.uuid4().hex if force else cache_key(offer, candidate, search, model, prompts)
     with Session(engine) as session:
         existing = session.scalar(
             select(LlmJobAnalysis).where(
@@ -174,16 +183,38 @@ def finish(
         if result and not error:
             job = session.get(StoredJob, row.job_id)
             if job is not None and job.status != "REJECTED":
-                for field in (
-                    "city",
-                    "experience_years",
-                    "remote_days",
-                    "contract_label",
-                    "remote_label",
+                offer = JobOffer.model_validate(job.payload)
+                metadata = job.field_metadata or field_metadata_for_offer(offer)
+                offer, metadata = merge_analysis_fields(offer, metadata, result)
+                job.payload = offer.model_dump(mode="json")
+                job.field_metadata = metadata
+                job.title = offer.title
+                job.company = offer.company
+                job.fingerprint = fingerprint(offer)
+                derived = initial_job_fields(offer)
+                for field, metadata_field in (
+                    ("city", "location"),
+                    ("experience_years", "experience"),
+                    ("contract_label", "contract"),
+                    ("remote_label", "telework"),
                 ):
-                    value = result.get(field)
-                    if value is not None and value != "":
+                    state = metadata.get(metadata_field, {})
+                    if state.get("manual_override"):
+                        continue
+                    value = derived.get(field)
+                    if value is not None:
                         setattr(job, field, value)
+                    elif state.get("status") == "invalidated":
+                        setattr(job, field, None)
+                telework_state = metadata.get("telework", {})
+                if not telework_state.get("manual_override"):
+                    remote_days = derived.get("remote_days")
+                    if telework_state.get("status") in {"invalidated", "ambiguous"}:
+                        job.remote_days = None
+                    elif type(remote_days) is int:
+                        job.remote_days = remote_days
+                    elif type(result.get("remote_days")) is int and 0 <= result["remote_days"] <= 5:
+                        job.remote_days = result["remote_days"]
         row.error = error[:500] if error else None
         row.updated_at = now_utc()
 

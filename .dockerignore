@@ -10,3 +10,4 @@ __pycache__
 /data
 /config/profile.yaml
 /config/sources.local.yaml
+/config/cv_examples/

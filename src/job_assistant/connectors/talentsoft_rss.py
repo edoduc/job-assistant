@@ -122,6 +122,9 @@ class TalentsoftRSSConnector:
                         "url": url,
                         "published": published_iso,
                     },
+                    source_payload=response.content.decode("utf-8", errors="replace"),
+                    source_payload_kind="rss-xml-feed",
+                    source_payload_shared=True,
                 )
             )
         if items and not jobs:

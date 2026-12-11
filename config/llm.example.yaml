@@ -1,4 +1,5 @@
 # Paramètres du modèle LLM. Copier vers config/llm.yaml ou éditer via Paramètres.
+# Les modèles/efforts analyse et CV peuvent être configurés séparément dans l'interface.
 # Fenêtres proposées :
 # llama3.2:1b : 2048, 4096, 8192, 16384
 # qwen2.5:3b : 2048, 4096, 8192, 16384, 32768
@@ -20,3 +21,14 @@ llm:
   keep_alive: 5m
   timeout_seconds: 180
   parallel: 1
+
+# Facultatif : réglages propres aux tâches (valeurs absentes = héritage de llm).
+# Les formulaires web renseignent automatiquement ces sections.
+# analysis_parameters:
+#   num_ctx: 16384
+#   temperature: 0.2
+#   keep_alive: 5m
+#   timeout_seconds: 180
+#   parallel: 1
+# cv_parameters:
+#   timeout_seconds: 300

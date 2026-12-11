@@ -3,12 +3,14 @@
 import asyncio
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from cv_support import (
     EMAIL,
     NAME,
     content_data,
+    generation_data,
     sample_analysis,
     sample_candidate,
     sample_content,
@@ -24,8 +26,8 @@ from job_assistant.cv.generation import (
     generate_cv_content,
 )
 from job_assistant.cv.privacy import CvContext, PrivacyError, SourceRef, build_context
-from job_assistant.cv.prompts import CV_SHORTER_INSTRUCTION, CV_SYSTEM
-from job_assistant.cv.schema import CvContent
+from job_assistant.cv.prompts import CV_FULLER_INSTRUCTION, CV_SHORTER_INSTRUCTION, CV_SYSTEM
+from job_assistant.cv.schema import CvContent, CvGeneration
 from job_assistant.semantic.llm_client import ChatReply
 from job_assistant.semantic.settings import TaskSettings
 
@@ -67,31 +69,228 @@ def run(context, personal, language="fr", **kwargs):
 
 
 def test_generation_uses_dedicated_prompt_and_schema(monkeypatch, context, personal) -> None:
-    fake = FakeChat(content_data())
+    fake = FakeChat(generation_data())
     monkeypatch.setattr(generation, "chat", fake)
     content = run(context, personal)
     call = fake.calls[0]
     assert call["system"] == CV_SYSTEM
-    assert call["schema"] == CvContent.model_json_schema()
+    assert call["schema"] == generation.CvGeneration.model_json_schema()
+    assert "education" not in call["schema"]["properties"]
+    assert "languages" not in call["schema"]["properties"]
     assert call["url"] == "http://localhost:11434/api/chat"
     assert "AI Engineer" in call["user"]
     assert "Kubernetes" in call["user"]
     for secret in (NAME, EMAIL, "Dupont", "06 12", "linkedin.com"):
         assert secret not in call["user"]
     assert isinstance(content, CvContent)
+    assert content.education[0].degree == "Master IA"
+    assert content.education[0].dates == "2023 – 2025"
+    assert [item.language for item in content.languages] == ["Français"]
+
+
+def test_fixed_english_education_and_certified_language_are_assembled(monkeypatch, personal):
+    from job_assistant.domain.candidate import Candidate
+
+    candidate_data = sample_candidate().model_dump(mode="python")
+    candidate_data.update(
+        {
+            "education": [
+                {
+                    "id": "ml-engineer",
+                    "qualification": "Machine Learning Engineer en alternance",
+                    "qualification_en": "Machine Learning Engineer (Work-Study)",
+                    "institution": "DataScientest",
+                    "institution_en": "DataScientest",
+                    "start_date": "2026-01",
+                    "end_date": "2027-01",
+                    "description": "Formation en cours.",
+                    "description_en": "Professional certification training.",
+                    "status": "in_progress",
+                }
+            ],
+            "languages": [
+                {
+                    "name": "Anglais",
+                    "name_en": "English",
+                    "level": "Professionnel",
+                    "level_en": "Professional",
+                    "certification_name": "TOEIC",
+                    "certification_score": 910,
+                    "certification_max_score": 990,
+                }
+            ],
+        }
+    )
+    candidate = Candidate.model_validate(candidate_data)
+    fixed_context = build_context(candidate, sample_offer(), sample_analysis(), personal, "en")
+    monkeypatch.setattr(generation, "chat", FakeChat(generation_data()))
+
+    content = run(fixed_context, personal, language="en")
+
+    assert content.education[0].degree == "Machine Learning Engineer (Work-Study)"
+    assert content.education[0].dates == "2026 – in progress"
+    assert content.education[0].details == "Professional certification training."
+    assert [(item.language, item.level) for item in content.languages] == [
+        ("English", "Professional, TOEIC 910/990")
+    ]
+
+
+def test_cv_prompt_prioritizes_experiences_and_complementary_projects() -> None:
+    assert "développe les plus pertinentes" in CV_SYSTEM
+    assert "sans répéter une expérience ou son résultat" in CV_SYSTEM
+    assert "noms source" in CV_SYSTEM
+    assert "ne coupe jamais une chaîne" in CV_SHORTER_INSTRUCTION.lower()
+
+
+def test_schema_allows_priority_sized_content_and_matches_json_file() -> None:
+    schema = CvGeneration.model_json_schema()
+    experiences = schema["$defs"]["GeneratedExperience"]["properties"]
+    assert experiences["bullets"]["maxItems"] == 5
+    assert experiences["priority"]["default"] == "medium"
+    assert experiences["priority"]["enum"] == ["high", "medium", "low"]
+    assert schema["properties"]["experiences"]["maxItems"] == 12
+    assert "education" not in schema["properties"]
+    assert "languages" not in schema["properties"]
+    assert schema["properties"]["profile"]["maxLength"] == 1100
+    assert schema["properties"]["qualities"]["maxItems"] == 6
+    static_schema = json.loads(
+        (Path(__file__).resolve().parents[1] / "src/job_assistant/cv/cv_content.schema.json")
+        .read_text(encoding="utf-8")
+    )
+    static_experiences = static_schema["$defs"]["GeneratedExperience"]["properties"]
+    assert static_experiences["bullets"]["maxItems"] == 5
+    assert static_experiences["priority"]["default"] == "medium"
+    assert static_experiences["priority"]["enum"] == ["high", "medium", "low"]
+    assert static_schema["properties"]["experiences"]["maxItems"] == 12
+    assert "education" not in static_schema["properties"]
+    assert "languages" not in static_schema["properties"]
+    assert static_schema["properties"]["qualities"]["maxItems"] == 6
 
 
 def test_profile_facts_override_model_facts(monkeypatch, context, personal) -> None:
-    monkeypatch.setattr(generation, "chat", FakeChat(content_data()))
+    monkeypatch.setattr(generation, "chat", FakeChat(generation_data()))
     content = run(context, personal)
+    assert content.experiences[0].role == "Stagiaire développement"
     assert content.experiences[0].company == "Entreprise de démonstration"
     assert content.experiences[0].dates == "Févr. 2025 – Juil. 2025"
+    assert content.education[0].degree == "Master IA"
     assert content.education[0].institution == "Établissement fictif"
-    assert content.education[0].dates == "Sept. 2023 – Sept. 2025"
+    assert content.education[0].dates == "2023 – 2025"
+    assert content.projects[0].title == "Classification d'images"
+
+
+def test_required_source_cannot_be_omitted(monkeypatch, personal) -> None:
+    candidate = sample_candidate()
+    required_experience = candidate.experiences[0].model_copy(update={"cv_priority": "required"})
+    candidate = candidate.model_copy(update={"experiences": [required_experience]})
+    required_context = build_context(candidate, sample_offer(), sample_analysis(), personal, "fr")
+    assert required_context.payload["required_source_refs"] == ["exp1"]
+    assert required_context.payload["candidate_profile"]["experiences"][0]["cv_priority"] == "high"
+    omitted = generation_data()
+    omitted["experiences"] = []
+    fake = FakeChat(omitted, generation_data())
+    monkeypatch.setattr(generation, "chat", fake)
+
+    result = run(required_context, personal)
+
+    assert len(fake.calls) == 2
+    assert "toutes les expériences obligatoires du profil" in fake.calls[1]["user"]
+    assert result.experiences[0].source_ref == "exp1"
+    assert result.experiences[0].priority == "required"
+
+
+def test_optional_transverse_assignment_needs_internal_reason(monkeypatch, personal) -> None:
+    from job_assistant.domain.candidate import Experience
+
+    candidate = sample_candidate()
+    core = candidate.experiences[0].model_copy(
+        update={"id": "core", "mandatory": True, "cv_priority": "high"}
+    )
+    optional = Experience(
+        id="duty",
+        job_title="Duty Officer de rang 1",
+        organization="GTT",
+        start_date="2020-08",
+        end_date="2023-08",
+        description="Assistance d'urgence et analyse d'incidents maritimes.",
+        mandatory=False,
+        include_by_default=False,
+        experience_type="transverse_assignment",
+        parent_experience="core",
+    )
+    candidate = candidate.model_copy(update={"experiences": [core, optional]})
+    optional_context = build_context(candidate, sample_offer(), sample_analysis(), personal, "fr")
+    assert optional_context.payload["required_source_refs"] == ["core"]
+    assert optional_context.payload["optional_source_refs"] == ["duty"]
+    data = generation_data()
+    data["experiences"][0]["source_ref"] = "core"
+    data["experiences"].append(
+        {
+            "source_ref": "duty",
+            "priority": "medium",
+            "bullets": ["Assistance technique aux équipages de méthaniers."],
+        }
+    )
+    repaired = {
+        **data,
+        "experiences": [
+            data["experiences"][0],
+            {
+                **data["experiences"][1],
+                "selection_reason": "Valorise la gestion des risques maritimes.",
+            },
+        ],
+    }
+    fake = FakeChat(data, repaired)
+    monkeypatch.setattr(generation, "chat", fake)
+
+    content = run(optional_context, personal)
+
+    assert len(fake.calls) == 2
+    assert "mission transverse facultative exige une justification" in fake.calls[1]["user"]
+    assert [item.source_ref for item in content.experiences] == ["core", "duty"]
+    assert "selection_reason" not in json.dumps(content.model_dump())
+
+
+def test_project_target_is_advisory(monkeypatch, personal):
+    from job_assistant.domain.candidate import Candidate
+
+    candidate_data = sample_candidate().model_dump(mode="python")
+    candidate_data["projects"] = [
+        {
+            "id": f"project-{index}",
+            "name": f"Projet {index}",
+            "description": f"Faits projet {index}",
+        }
+        for index in range(1, 4)
+    ]
+    candidate = Candidate.model_validate(candidate_data)
+    project_context = build_context(candidate, sample_offer(), sample_analysis(), personal, "fr")
+    assert project_context.payload["project_selection_target"] == 3
+    too_few = generation_data()
+    too_few["projects"] = [{"source_ref": "project-1", "description": "Résumé factuel."}]
+    fake = FakeChat(too_few)
+    monkeypatch.setattr(generation, "chat", fake)
+    content = run(project_context, personal)
+    assert len(fake.calls) == 1
+    assert len(content.projects) == 1
+
+
+def test_profile_highlight_cannot_be_omitted(monkeypatch, context, personal) -> None:
+    omitted = generation_data()
+    omitted["experiences"][0]["bullets"] = ["Autre réalisation pertinente"]
+    fake = FakeChat(omitted, generation_data())
+    monkeypatch.setattr(generation, "chat", fake)
+
+    result = run(context, personal)
+
+    assert len(fake.calls) == 2
+    assert "réalisations marquées à préserver" in fake.calls[1]["user"]
+    assert "Prototype d'analyse d'images" in result.experiences[0].bullets
 
 
 def test_english_dates(monkeypatch, context, personal) -> None:
-    monkeypatch.setattr(generation, "chat", FakeChat(content_data()))
+    monkeypatch.setattr(generation, "chat", FakeChat(generation_data()))
     content = run(context, personal, language="en")
     assert content.experiences[0].dates == "Feb 2025 – Jul 2025"
 
@@ -124,16 +323,20 @@ def test_entries_follow_reverse_chronological_order() -> None:
 
 
 def test_invalid_json_triggers_one_repair(monkeypatch, context, personal) -> None:
-    fake = FakeChat("{pas du json", content_data())
+    fake = FakeChat("{pas du json", generation_data())
+    trace = {}
     monkeypatch.setattr(generation, "chat", fake)
-    assert run(context, personal).title == "Ingénieur IA"
+    assert run(context, personal, trace=trace).title == "Ingénieur IA"
     assert len(fake.calls) == 2
+    assert trace["llm_attempts"] == 2
+    assert trace["repair_attempts"] == 1
+    assert len(trace["llm_calls"]) == 2
     assert "problems" in fake.calls[1]["user"]
 
 
 def test_schema_violations_are_rejected(monkeypatch, context, personal) -> None:
-    too_long = {**content_data(), "title": "x" * 200}
-    extra = {**content_data(), "photo": "ignored"}
+    too_long = {**generation_data(), "title": "x" * 200}
+    extra = {**generation_data(), "photo": "ignored"}
     fake = FakeChat(too_long, extra)
     monkeypatch.setattr(generation, "chat", fake)
     with pytest.raises(CvGenerationError):
@@ -142,18 +345,51 @@ def test_schema_violations_are_rejected(monkeypatch, context, personal) -> None:
 
 
 def test_unknown_source_reference_is_rejected(monkeypatch, context, personal) -> None:
-    data = content_data()
+    data = generation_data()
     data["experiences"][0]["source_ref"] = "exp9"
-    fake = FakeChat(data, content_data())
+    fake = FakeChat(data, generation_data())
     monkeypatch.setattr(generation, "chat", fake)
     assert run(context, personal).experiences[0].source_ref == "exp1"
     assert "source_ref" in fake.calls[1]["user"]
 
 
+def test_duplicate_source_reference_is_rejected(monkeypatch, context, personal) -> None:
+    data = generation_data()
+    data["experiences"].append({**data["experiences"][0]})
+    fake = FakeChat(data, generation_data())
+    monkeypatch.setattr(generation, "chat", fake)
+    result = run(context, personal)
+    assert len(result.experiences) == 1
+    assert "même source ne peut être répétée" in fake.calls[1]["user"]
+
+
+def test_exact_skill_and_quality_duplicates_trigger_repair(monkeypatch, context, personal) -> None:
+    data = generation_data()
+    data["skills"][1]["items"] = ["Python"]
+    data["qualities"] = ["Rigueur", "rigueur"]
+    fake = FakeChat(data, generation_data())
+    monkeypatch.setattr(generation, "chat", fake)
+    run(context, personal)
+    assert "compétences exactes ne doivent pas être répétées" in fake.calls[1]["user"]
+    assert "qualités exactes ne doivent pas être répétées" in fake.calls[1]["user"]
+
+
+def test_project_already_named_in_experience_is_rejected(context, personal) -> None:
+    payload = json.loads(json.dumps(context.payload))
+    experience = payload["candidate_profile"]["experiences"][0]
+    experience["description"] += " Classification d'images"
+    duplicated_context = CvContext(payload, context.refs, context.removed)
+    content, problems = generation._parse(
+        json.dumps(generation_data()), duplicated_context, personal
+    )
+    assert content is None
+    assert "un projet déjà décrit dans une expérience doit être omis" in problems
+
+
 def test_model_cannot_return_personal_data(monkeypatch, context, personal) -> None:
-    leaking = content_data()
+    leaking = generation_data()
     leaking["profile"] = f"Écrire à {EMAIL}"
-    fake = FakeChat(leaking, content_data())
+    fake = FakeChat(leaking, generation_data())
     monkeypatch.setattr(generation, "chat", fake)
     content = run(context, personal)
     assert EMAIL not in content.profile
@@ -166,15 +402,18 @@ def test_model_cannot_return_personal_data(monkeypatch, context, personal) -> No
 
 
 def test_markup_added_by_the_model_is_removed(monkeypatch, context, personal) -> None:
-    data = content_data()
-    data["experiences"][0]["bullets"] = ["- **Prototype** d'analyse", "`Python` en production"]
+    data = generation_data()
+    data["experiences"][0]["bullets"] = [
+        "- **Prototype d'analyse d'images**",
+        "`Python` en production",
+    ]
     monkeypatch.setattr(generation, "chat", FakeChat(data))
     bullets = run(context, personal).experiences[0].bullets
-    assert bullets == ["Prototype d'analyse", "Python en production"]
+    assert bullets == ["Prototype d'analyse d'images", "Python en production"]
 
 
 def test_shorter_request_sends_previous_content(monkeypatch, context, personal) -> None:
-    fake = FakeChat(content_data())
+    fake = FakeChat(generation_data())
     monkeypatch.setattr(generation, "chat", fake)
     run(context, personal, density="shorter", previous=sample_content())
     user = fake.calls[0]["user"]
@@ -182,8 +421,20 @@ def test_shorter_request_sends_previous_content(monkeypatch, context, personal) 
     assert "previous_cv_content" in user
 
 
+def test_fuller_request_sends_only_previous_editorial_content(monkeypatch, context, personal):
+    fake = FakeChat(generation_data())
+    monkeypatch.setattr(generation, "chat", fake)
+    run(context, personal, density="fuller", previous=sample_content())
+    user = fake.calls[0]["user"]
+    assert CV_FULLER_INSTRUCTION in user
+    assert "previous_cv_content" in user
+    previous = user.split('"previous_cv_content": ', 1)[1]
+    assert '"education"' not in previous
+    assert '"languages"' not in previous
+
+
 def test_unsupported_language_and_blocked_payload(monkeypatch, context, personal) -> None:
-    fake = FakeChat(content_data())
+    fake = FakeChat(generation_data())
     monkeypatch.setattr(generation, "chat", fake)
     with pytest.raises(CvGenerationError):
         run(context, personal, language="de")

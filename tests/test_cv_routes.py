@@ -97,6 +97,9 @@ def generated(env, monkeypatch):
 
     async def fake_generate(context, language, personal, **kwargs):
         seen.append((context, language))
+        trace = kwargs.get("trace")
+        if trace is not None:
+            trace["llm_attempts"] = trace.get("llm_attempts", 0) + 1
         return sample_content()
 
     monkeypatch.setattr(cv_routes, "generate_cv_content", fake_generate)
@@ -131,6 +134,32 @@ def test_generate_returns_latex_and_pdf(generated) -> None:
     tex, photo = app.state.cv_compiler.calls[0]
     assert tex == data["tex"] and photo == JPEG
     assert data["has_photo"] is True
+    metadata = data["generation_metadata"]
+    assert metadata["prompt_version"] == "cv-v5-generalist-reference"
+    assert metadata["schema_version"] == "cv-content-v5-editorial-priority"
+    assert metadata["llm_attempts"] == 1 and metadata["repair_attempts"] == 0
+    assert metadata["compile_attempts"] == 1 and metadata["one_page_a4"] is True
+    assert metadata["candidature_cost_usd_estimate"] is None
+    assert metadata["candidature_cost_complete"] is False
+    assert len(metadata["profile_fingerprint"]) == 64
+    assert len(metadata["offer_fingerprint"]) == 64
+    assert len(metadata["analysis_fingerprint"]) == 64
+    assert "debug_trace" not in data
+
+
+def test_cv_debug_trace_is_opt_in_and_contains_pipeline_details(generated, monkeypatch) -> None:
+    http, app, _ = generated
+    monkeypatch.setenv("LLM_DEBUG", "1")
+    response = post(http, app, "/jobs/1/cv/generate", language="fr")
+    assert response.status_code == 200
+    data = response.json()
+    trace = data["generation_metadata"]["debug_trace"]
+    assert trace["filtered_context"]["job_offer"]["title"] == "AI Engineer"
+    assert trace["pipeline_steps"][0]["reason"] == "Rendu standard"
+    assert trace["compilation"]["pages"] == 1 and trace["compilation"]["a4"] is True
+    serialized = json.dumps(trace, ensure_ascii=False).lower()
+    assert EMAIL not in serialized
+    assert NAME.lower() not in serialized
 
 
 def test_llm_never_receives_personal_data(generated) -> None:
@@ -254,3 +283,12 @@ def test_safe_basename_is_ascii_only() -> None:
     name = cv_routes.safe_basename(7, offer, "fr")
     assert name.startswith("cv-7-") and name.endswith("-fr")
     assert name.isascii() and "/" not in name and ".." not in name and " " not in name
+
+
+def test_generation_still_works_with_profile_tab_disabled(generated):
+    http, app, seen = generated
+    app.state.features.tabs.profile = False
+    assert http.get("/profile").status_code == 404
+    result = post(http, app, "/jobs/1/cv/generate", language="fr")
+    assert result.status_code == 200 and result.json()["conform"]
+    assert seen

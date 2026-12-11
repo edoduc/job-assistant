@@ -6,7 +6,7 @@
 {% if rows %}<div class="table-wrap"><table>
 <thead><tr><th>Offre</th><th>Recherche</th><th>Score</th><th>Compatibilité</th><th>Suivi</th></tr></thead>
 <tbody>{% for notice, job in rows %}<tr>
-<td><a class="job-link" href="/jobs/{{ job.id }}">{{ job.title }}</a><br><span class="muted">{{ job.company }}</span></td>
+<td>{% if features.tabs.jobs %}<a class="job-link" href="/jobs/{{ job.id }}">{{ job.title }}</a>{% else %}{{ job.title }}{% endif %}<br><span class="muted">{{ job.company }}</span></td>
 <td>{{ notice.search_id }}</td><td>{{ notice.score }}/100</td><td>{{ notice.compatibility }}</td>
 <td>{% if notice.read_at %}<span class="muted">Lue</span>{% else %}
 <form action="/notifications/{{ notice.id }}/read" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Marquer lue</button></form>

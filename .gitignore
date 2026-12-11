@@ -22,3 +22,7 @@ htmlcov/
 /config/sources.local.yaml
 .DS_Store
 /backups/
+/config/cv_examples/
+/docs/CV_GENERATION_GUIDELINES.md
+/docs/JOB_ASSISTANT_CONTEXT.md
+/docs/PROFESSIONAL_PROFILE.md

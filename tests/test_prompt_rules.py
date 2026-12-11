@@ -60,7 +60,12 @@ def test_system_prompt_asks_for_short_bullets_facts_and_a_json_only_answer():
     assert SYSTEM.startswith("**Rôle**\n\nTu es un expert du recrutement technique")
     assert "Tu agis comme un conseiller personnel du candidat" in SYSTEM
     assert "Arrondir les scores au multiple de 5" in SYSTEM
-    assert "250 à 400 mots maximum" in SYSTEM
+    assert "ESN/conseil sans client ou mission identifié" in SYSTEM
+    assert "cumulatif ou alternatif" in SYSTEM
+    assert "Renseigner technical_fit.confidence et career_fit.confidence séparément" in SYSTEM
+    assert "75–85 : forte correspondance" in SYSTEM
+    assert "60–70 : bonne correspondance" in SYSTEM
+    assert "ne pas réduire la couverture des sections 2 et 3" in SYSTEM
     assert "Ne retourner aucun texte avant ou après le JSON." in SYSTEM
     # Les informations factuelles sont demandées avant le format de sortie.
     assert SYSTEM.index("offer_facts") < SYSTEM.index("**Format de sortie**")
@@ -159,6 +164,58 @@ def test_user_prompt_can_be_split_for_the_context_gauge():
     assert "Description." in offer_text
     assert "Ma présentation." not in offer_text
     assert split_user_prompt("prompt libre") is None
+
+
+def test_analysis_prompt_scrubs_personal_values_and_profile_urls(tmp_path, monkeypatch):
+    personal = tmp_path / "personal.yaml"
+    personal.write_text(
+        """
+name: "Jane Candidate"
+contact:
+  email: "jane.candidate@example.org"
+  phone_display: "06 12 34 56 78"
+  phone_uri: "tel:+33612345678"
+  linkedin:
+    url: "https://linkedin.example/jane-candidate"
+  github:
+    url: "https://github.example/jane-candidate"
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(personal))
+    person = Candidate(
+        presentation=(
+            "Jane Candidate, joindre jane.candidate@example.org ou 06 12 34 56 78. "
+            "Compétences : Python."
+        ),
+        experiences=[
+            Experience(
+                job_title="Ingénieur IA",
+                organization="Acme",
+                url="https://linkedin.example/jane-candidate",
+                description="Contact jane.candidate@example.org; Python en production.",
+            )
+        ],
+        urls=[{"title": "GitHub", "url": "https://github.example/jane-candidate"}],
+    )
+    listing = JobOffer(
+        title="AI Engineer",
+        company="Acme",
+        source_id="manual",
+        external_id="privacy",
+        description="Poste Python avec contact jane.candidate@example.org.",
+    )
+    prompt = _make_prompt(listing, person)
+    for private in (
+        "Jane Candidate",
+        "jane.candidate@example.org",
+        "06 12 34 56 78",
+        "tel:+33612345678",
+        "linkedin.example",
+        "github.example",
+    ):
+        assert private.casefold() not in prompt.casefold()
+    assert "Python" in prompt and "Ingénieur IA" in prompt
 
 
 def test_removed_analysis_mode_is_tolerated_in_old_settings():

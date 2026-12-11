@@ -120,7 +120,7 @@ class PublicPortalConnector:
 
     async def fetch_jobs(self) -> list[RawJob]:
         _, root = PORTALS[self.source.board_identifier]
-        links: dict[str, tuple[str, str]] = {}
+        links: dict[str, tuple[str, str, str]] = {}
         for page in range(self.MAX_PAGES):
             if self.source.board_identifier == "groupe_sii":
                 url = root if page == 0 else f"{root}?page={page}"
@@ -132,23 +132,37 @@ class PublicPortalConnector:
                 raise SourceFetchError(
                     f"{self.source.id} : aucune fiche reconnue ; structure ou accès à vérifier"
                 )
-            links.update(found)
+            links.update(
+                {
+                    identity: (title, offer_url, body)
+                    for identity, (title, offer_url) in found.items()
+                }
+            )
             if not found:
                 break
         jobs: list[RawJob] = []
-        for external_id, (title, url) in links.items():
+        for external_id, (title, url, listing_html) in links.items():
             description = title
+            source_payload = listing_html
+            source_payload_kind = "listing-html"
+            source_payload_shared = True
             if _TARGET.search(title):
                 # La fiche elle-même est récupérée pour améliorer le matching.
                 # L'échec d'un détail met la source en erreur, jamais en succès partiel.
                 from job_assistant.ingestion.normalize import clean_text
 
-                description = clean_text(await self._get_html(url)) or title
+                source_payload = await self._get_html(url)
+                description = clean_text(source_payload) or title
+                source_payload_kind = "html"
+                source_payload_shared = False
             jobs.append(
                 RawJob(
                     source_id=self.source.id,
                     external_id=external_id,
                     payload={"title": title, "description": description, "url": url},
+                    source_payload=source_payload,
+                    source_payload_kind=source_payload_kind,
+                    source_payload_shared=source_payload_shared,
                 )
             )
         return jobs

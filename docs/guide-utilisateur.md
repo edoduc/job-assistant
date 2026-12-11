@@ -15,9 +15,10 @@ Une source peut produire zéro offre ciblée tout en ayant récupéré des annon
 ## Annonces
 
 La page `/jobs` présente les annonces enregistrées avec les colonnes **Intitulé**,
-**Entreprise**, **Lieu** (ville), **Expérience** (minimum exigé en années),
-**Contrat**, **Télétravail**, **Scores** (compétences / aspirations), **Lu** et **CV**.
-Les valeurs inconnues restent affichées « — ». La date « Lu » correspond à la
+**Entreprise**, **Lieu**, **Expérience**, **Contrat**, **Télétravail**, **Scores**
+(compétences / aspirations), **Lu** et **CV**. Les valeurs inconnues restent affichées
+« Non renseigné » ; une valeur inconnue n'est jamais affichée comme zéro ou comme
+absence de télétravail. La date « Lu » correspond à la
 première consultation de l'annonce. La date « CV » restera vide jusqu'à la mise
 en place de la génération de CV.
 
@@ -37,18 +38,24 @@ précédente analyse réussie. Pendant une analyse, un écran de chargement bloq
 les actions de la fiche et le navigateur interroge automatiquement son statut.
 L'analyse s'affiche dès sa fin, sans rafraîchissement manuel.
 
-L'analyse renseigne les champs de la liste (ville, expérience minimale, contrat,
-télétravail) à partir de la réponse du modèle. Les valeurs déjà connues par la
-collecte (par exemple le contrat) priment ; le modèle complète les champs vides.
-Une exigence de « 3–5 ans » est affichée « 3 ans », tandis que
-« 5 ans dont 3 en Python » est affichée « 5 ans ». Un champ non indiqué par
-l'annonce reste vide. Un petit modèle peut se tromper : relire les informations
-avant de s'y fier.
+L'analyse peut compléter un champ inconnu à partir d'une citation exacte de l'annonce.
+Une valeur structurée fiable de la source et une correction manuelle sont prioritaires.
+Les plages d'expérience restent des plages ; une biographie d'entreprise ne devient pas
+une exigence candidat. Les contradictions non résolues sont signalées « Ambigu, à
+confirmer » et l'analyse ne lance jamais une nouvelle analyse payante après édition.
 
-Le bouton **Aperçu** affiche dans une seule fenêtre le contenu JSON conservé
-à la collecte (automatique ou manuelle), avant les enrichissements LLM.
-Il s'agit des données extraites et enregistrées par Job Assistant, pas du code
-HTML brut de la page externe, qui n'est pas conservé.
+Le bouton **Aperçu** sépare les **données exploitées** (les six champs utilisés par
+l'application) des **données brutes de la source**. Les réponses API JSON, entrées
+RSS XML, pages HTML d'import manuel et valeurs collées sont conservées avant
+normalisation, après retrait des clés/secrets. Le bouton Copier copie le snapshot.
+Pour les anciens enregistrements ou les connecteurs sans réponse brute individualisée,
+l'interface l'indique au lieu de présenter une reconstruction comme réponse source.
+
+Le bouton **Modifier l'annonce**, à côté de Supprimer, ouvre un formulaire pour
+l'intitulé, l'entreprise, le lieu, l'expérience, le contrat et le télétravail. Effacer
+un champ marque sa valeur comme invalidée ; cela n'altère pas les données brutes.
+Les corrections sont persistantes et protégées contre les collectes/analyse futures.
+L'analyse peut nécessiter une actualisation ; elle n'est pas relancée automatiquement.
 
 Le bouton **Prompt** affiche les deux prompts de l'appel d'analyse (prompt système et
 prompt utilisateur contenant le profil et l'offre). Chacun s'affiche d'abord en

@@ -1,29 +1,92 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">{{ stored.company }} · {{ stored.city or 'Lieu non renseigné' }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
+{% block subtitle %}<p class="muted">{{ metadata_display.company }} · {{ metadata_display.location }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
 {% block content %}
 <div class="detail-grid">
 <section class="panel padded">
   <div class="detail-head"><span class="tag">{{ stored.status }}</span><button type="button" class="secondary" id="offer-preview-open">Aperçu</button>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
   <dialog id="offer-preview" class="offer-preview">
     <div class="offer-preview-header">
-      <h2>Données collectées de l'annonce</h2>
+      <h2>Aperçu de l'annonce</h2>
       <button type="button" class="secondary" id="offer-preview-close">Fermer</button>
     </div>
-    <pre class="offer-raw-data">{{ stored.payload | tojson(indent=2) }}</pre>
+    <section aria-labelledby="offer-normalized-heading">
+      <h3 id="offer-normalized-heading">Données exploitées par l'application</h3>
+      <dl class="offer-metadata-grid">
+        <div><dt>Intitulé</dt><dd>{{ metadata_display.title }}</dd></div>
+        <div><dt>Entreprise</dt><dd>{{ metadata_display.company }}</dd></div>
+        <div><dt>Lieu</dt><dd>{{ metadata_display.location }}</dd></div>
+        <div><dt>Expérience demandée</dt><dd>{{ metadata_display.experience }}</dd></div>
+        <div><dt>Contrat</dt><dd>{{ metadata_display.contract }}</dd></div>
+        <div><dt>Télétravail</dt><dd>{{ metadata_display.telework }}</dd></div>
+      </dl>
+    </section>
+    <details class="offer-source-details">
+      <summary>Données brutes de la source</summary>
+      {% if source_payload is none %}
+        {% if stored.source_payload_kind == 'unavailable' %}
+          <p class="muted">Ce connecteur ne fournit pas de réponse brute individualisée pour cette annonce ; les champs extraits sont visibles dans le bloc précédent.</p>
+        {% else %}
+          <p class="muted">Données brutes indisponibles pour cette annonce historique.</p>
+        {% endif %}
+      {% else %}
+        <div class="offer-preview-header">
+          <span class="muted small">Format : {{ stored.source_payload_kind or 'inconnu' }}</span>
+          <button type="button" class="secondary" id="offer-source-copy">Copier</button>
+        </div>
+        <span id="offer-source-copy-status" class="muted small" aria-live="polite"></span>
+        {% if source_payload_kind in ('html', 'rss-xml-feed') %}
+          <pre class="offer-raw-data" id="offer-source-data">{{ source_payload }}</pre>
+        {% else %}
+          <pre class="offer-raw-data" id="offer-source-data">{{ source_payload | tojson(indent=2) }}</pre>
+        {% endif %}
+      {% endif %}
+    </details>
   </dialog>
   <div class="meta-grid">
-    <div><span>Ville</span><strong>{{ stored.city or '—' }}</strong></div>
-    <div><span>Expérience demandée</span><strong>{{ (stored.experience_years|string + ' ans') if stored.experience_years is not none else '—' }}</strong></div>
-    <div><span>Contrat</span><strong>{{ stored.contract_label or '—' }}</strong></div>
-    <div><span>Télétravail</span><strong>{{ (stored.remote_days|string + ' j/sem.') if stored.remote_days is not none else (stored.remote_label or '—') }}</strong></div>
+    <div><span>Intitulé</span><strong>{{ metadata_display.title }}</strong></div>
+    <div><span>Entreprise</span><strong>{{ metadata_display.company }}</strong></div>
+    <div><span>Lieu</span><strong>{{ metadata_display.location }}</strong></div>
+    <div><span>Expérience demandée</span><strong>{{ metadata_display.experience }}</strong></div>
+    <div><span>Contrat</span><strong>{{ metadata_display.contract }}</strong></div>
+    <div><span>Télétravail</span><strong>{{ metadata_display.telework }}</strong></div>
   </div>
+  {% if analysis_stale %}<p class="panel notice" role="status">Les métadonnées ont été modifiées. L'analyse existante peut nécessiter une actualisation ; aucune nouvelle analyse n'a été lancée.</p>{% endif %}
   <div class="detail-actions">
-    {% if stored.status == 'REJECTED' %}
-    <form action="/jobs/{{ stored.id }}/restore" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Restaurer l'annonce</button></form>
-    {% else %}
-    <form action="/jobs/{{ stored.id }}/reject" method="post" onsubmit="return confirm('Retirer cette annonce de la liste ?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="secondary">Supprimer l'annonce</button></form>
-    {% endif %}
+    <div class="offer-edit-actions">
+      <button type="button" class="secondary" id="offer-edit-open">Modifier l'annonce</button>
+      {% if stored.status == 'REJECTED' %}
+      <form action="/jobs/{{ stored.id }}/restore" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Restaurer l'annonce</button></form>
+      {% endif %}
+    </div>
+    <button type="button" class="secondary danger-action" id="offer-delete-open">Supprimer l'annonce</button>
   </div>
+  <dialog id="offer-delete-dialog" class="offer-preview">
+    <div class="offer-preview-header"><h2>Supprimer l'annonce</h2><button type="button" class="secondary" id="offer-delete-close">Annuler</button></div>
+    {% if stored.status != 'REJECTED' %}
+    <p>Rejeter : retirer de la liste active, conserver l'annonce et son analyse. Restauration possible depuis les annonces rejetées.</p>
+    <form action="/jobs/{{ stored.id }}/reject" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="secondary">Rejeter</button></form>
+    {% endif %}
+    <p>Supprimer définitivement : effacer l'annonce et ses analyses de la base. Cette action est irréversible. Une collecte ultérieure peut retrouver l'annonce.</p>
+    <form action="/jobs/{{ stored.id }}/delete" method="post" id="offer-delete-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="check"><input type="checkbox" name="confirm_delete" value="yes" required> Confirmer la suppression définitive</label>
+      <button type="submit" class="danger-action">Supprimer définitivement</button>
+    </form>
+  </dialog>
+  <dialog id="offer-edit-dialog" class="offer-preview">
+    <div class="offer-preview-header"><h2>Modifier l'annonce</h2><button type="button" class="secondary" id="offer-edit-close">Annuler</button></div>
+    <form method="post" action="/jobs/{{ stored.id }}/metadata" class="offer-edit-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="metadata_format" value="simple">
+      <label>Intitulé<input name="title" maxlength="500" placeholder="-" value="{{ '' if metadata_display.title == '-' else metadata_display.title }}"></label>
+      <label>Entreprise<input name="company" maxlength="300" placeholder="-" value="{{ '' if metadata_display.company == '-' else metadata_display.company }}"></label>
+      <label>Lieu<input name="location" maxlength="150" placeholder="-" value="{{ '' if metadata_display.location == '-' else metadata_display.location }}"></label>
+      <label>Expérience demandée (ans)<input type="number" name="experience_years" min="0" max="60" step="1" placeholder="-" value="{{ experience_form.minimum }}"></label>
+      <label>Contrat<select name="contract"><option value="UNKNOWN" {% if metadata_display.contract == '-' %}selected{% endif %}>-</option>{% for val, label in [('CDI','CDI'),('CDD','CDD'),('INTERIM','Intérim')] %}<option value="{{ val }}" {% if metadata_display.contract == label %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Télétravail (jours/semaine)<select name="remote_days"><option value="" {% if remote_days_form == '' %}selected{% endif %}>-</option>{% for val in range(6) %}<option value="{{ val }}" {% if remote_days_form == val|string %}selected{% endif %}>{{ val }} {{ 'jour' if val == 1 else 'jours' }}/semaine</option>{% endfor %}</select></label>
+      <div class="cv-actions"><button type="submit">Enregistrer</button><button type="button" class="secondary" id="offer-edit-cancel">Annuler</button></div>
+    </form>
+  </dialog>
   <section class="semantic-panel">
     <h2>Analyse de l'annonce</h2>
     {% if semantic_activity and semantic_activity.status == 'FAILED' %}
@@ -31,7 +94,7 @@
     {% endif %}
     {% macro bullets(items) %}{% if items %}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}{% endmacro %}
     {% macro group(title, items, tone='') %}{% if items %}<h4 class="analysis-sub {{ tone }}">{{ title }}</h4>{{ bullets(items) }}{% endif %}{% endmacro %}
-    {% macro score_card(label, value) %}<div class="score-card"><span>{{ label }}</span><strong class="score-value">{{ (value|string + '/100') if value is not none else 'Non évalué' }}</strong>{% if value is not none %}<div class="score-bar"><span style="width: {{ value }}%"></span></div>{% endif %}</div>{% endmacro %}
+    {% macro score_card(label, value, confidence=None) %}<div class="score-card"><span>{{ label }}</span><strong class="score-value">{{ (value|string + '/100') if value is not none else 'Non évalué' }}</strong>{% if confidence %}<span class="muted small">Confiance : {{ labels.confidence.get(confidence, confidence) }}</span>{% endif %}{% if value is not none %}<div class="score-bar"><span style="width: {{ value }}%"></span></div>{% endif %}</div>{% endmacro %}
     {% set labels = {
       'recommendation': {'strongly_recommended': 'Fortement recommandée', 'recommended': 'Recommandée', 'conditional': 'Envisageable sous conditions', 'low_priority': 'Peu prioritaire', 'not_recommended': 'Déconseillée'},
       'tone': {'strongly_recommended': 'good', 'recommended': 'good', 'conditional': 'warn', 'low_priority': 'bad', 'not_recommended': 'bad'},
@@ -44,19 +107,17 @@
       {% set cf = r.career_fit %}
       {% set info = r.additional_information %}
       {% set concl = r.conclusion %}
-      <p class="muted small">Modèle : {{ semantic.model }}{% if r.get('analysis_seconds') is not none %}{% set seconds = r.analysis_seconds|round|int %} · Durée d’analyse : {{ seconds }} seconde{{ 's' if seconds > 1 }}{% endif %}</p>
+      {% set usage = r.get('analysis_metadata', {}) %}
+      <p class="muted small">Modèle : {{ semantic.model }}{% if r.get('analysis_seconds') is not none %}{% set seconds = r.analysis_seconds|round|int %} · Durée d’analyse : {{ seconds }} seconde{{ 's' if seconds > 1 }}{% endif %}{% if usage.get('cost_usd_estimate') is not none %} · Coût estimé : ${{ '%.5f'|format(usage.cost_usd_estimate) }}{% endif %}{% if usage.get('input_tokens') is not none %} · Tokens : {{ usage.input_tokens }} entrée{% if usage.cached_input_tokens %} ({{ usage.cached_input_tokens }} en cache){% endif %} / {{ usage.output_tokens or 0 }} sortie{% if usage.reasoning_tokens %}, dont {{ usage.reasoning_tokens }} raisonnement{% endif %}{% endif %}</p>
+      {% if usage.get('debug_trace') %}<details class="analysis-debug"><summary>Trace de debug LLM</summary><pre class="offer-raw-data">{{ usage.debug_trace | tojson(indent=2) }}</pre></details>{% endif %}
       <div class="analysis-scores">
-        {{ score_card('Compatibilité technique', tf.score) }}
-        {{ score_card('Compatibilité aspirations', cf.score) }}
+        {{ score_card('Compatibilité technique', tf.score, tf.get('confidence')) }}
+        {{ score_card('Compatibilité aspirations', cf.score, cf.get('confidence')) }}
       </div>
-      {% if m.values()|select|list %}
+      {% if m.main_tasks or m.technologies %}
       <h3>1. Missions</h3>
-      {{ group('Nature du poste', m.job_nature) }}
-      {{ group('Contexte', m.context) }}
-      {{ group('Objectifs', m.objectives) }}
       {{ group('Missions principales', m.main_tasks) }}
       {{ group('Technologies', m.technologies) }}
-      {{ group('Tâches potentielles (déduites du contexte)', m.potential_tasks) }}
       {% endif %}
       {% if tf.matching_skills or tf.transferable_skills or tf.differentiating_strengths or tf.missing_skills or tf.unconfirmed_skills or tf.blocking_requirements %}
       <h3>2. Compatibilité avec ton profil technique</h3>
@@ -74,23 +135,21 @@
       {{ group('Apprentissages possibles', cf.learning_opportunities) }}
       {{ group("Perspectives d'évolution", cf.career_perspectives) }}
       {% endif %}
-      {% set facts = [('Entreprise', info.company), ('Secteur', info.industry), ('Localisation', info.location), ('Contrat', info.contract_type), ('Durée du contrat', info.contract_duration), ('Début attendu', info.start_date), ('Rémunération', info.salary), ('Télétravail', info.remote_work)] %}
-      {% if facts|map(attribute='1')|select|list or info.benefits or info.constraints or info.questions_for_recruiter %}
+      {% set facts = [('Secteur', info.industry), ('Date de publication', info.publication_date), ('Référence', info.reference), ('Durée du contrat', info.contract_duration), ('Début attendu', info.start_date), ('Rémunération', info.salary)] %}
+      {% if facts|map(attribute='1')|select|list or info.benefits or info.constraints or info.questions_for_recruiter or info.languages or info.travel %}
       <h3>4. Informations diverses</h3>
       {% if facts|map(attribute='1')|select|list %}<ul>{% for label, value in facts if value %}<li><strong>{{ label }} :</strong> {{ value }}</li>{% endfor %}</ul>{% endif %}
       {{ group('Avantages', info.benefits) }}
+      {{ group('Langues demandées', info.languages) }}
+      {{ group('Déplacements', info.travel) }}
       {{ group('Contraintes', info.constraints) }}
       {{ group('Questions au recruteur', info.questions_for_recruiter) }}
       {% endif %}
-      {% if concl.recommendation or concl.main_arguments or concl.points_of_caution or concl.recommended_cv_title or concl.experiences_to_highlight or concl.projects_to_highlight or concl.skills_to_highlight %}
+      {% if concl.recommendation or concl.main_arguments or concl.points_of_caution %}
       <h3>5. Conclusion et recommandation</h3>
-      {% if concl.recommendation %}<p><span class="reco-badge {{ labels.tone.get(concl.recommendation, '') }}">{{ labels.recommendation.get(concl.recommendation, concl.recommendation) }}</span>{% if concl.confidence %} <span class="muted small">Confiance : {{ labels.confidence.get(concl.confidence, concl.confidence) }}</span>{% endif %}</p>{% endif %}
-      {{ group('Arguments principaux', concl.main_arguments) }}
-      {{ group('Points de vigilance', concl.points_of_caution, 'warn') }}
-      {% if concl.recommended_cv_title %}<h4 class="analysis-sub">Titre de CV suggéré</h4><p>{{ concl.recommended_cv_title }}</p>{% endif %}
-      {{ group('Expériences à valoriser', concl.experiences_to_highlight) }}
-      {{ group('Projets à valoriser', concl.projects_to_highlight) }}
-      {{ group('Compétences à mettre en avant', concl.skills_to_highlight) }}
+      {% if concl.recommendation %}<p><span class="reco-badge {{ labels.tone.get(concl.recommendation, '') }}">{{ labels.recommendation.get(concl.recommendation, concl.recommendation) }}</span>{% if concl.confidence %} <span class="muted small">Confiance globale : {{ labels.confidence.get(concl.confidence, concl.confidence) }}</span>{% endif %}</p>{% endif %}
+      {{ group('Pour', concl.main_arguments, 'good') }}
+      {{ group('Contre / réserves', concl.points_of_caution, 'warn') }}
       {% endif %}
     {% elif semantic and semantic.status == 'SUCCESS' and semantic.result %}
     {% if semantic.result.get("diagnostics") %}<details><summary>Diagnostic de l’analyse</summary><pre class="offer-raw-data">{{ semantic.result.diagnostics | tojson(indent=2) }}</pre></details>{% endif %}
@@ -123,12 +182,13 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit">{{ 'Réanalyser' if semantic else 'Analyser' }}</button>
       </form>
-      <button type="button" class="secondary" id="analysis-prompt-open">Prompt</button>
+      {% if features.prompt_editor %}<button type="button" class="secondary" id="analysis-prompt-open">Prompt</button>{% endif %}
       {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
       <button type="button" id="cv-open">Générer le CV</button>
       {% endif %}
     </div>
     <p class="muted small analysis-model-summary">Modèle : {{ model_settings.model }} | Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</p>
+    {% if features.prompt_editor %}
     <dialog id="analysis-prompt-dialog" class="offer-preview prompt-dialog">
       <div class="offer-preview-header">
         <h2>Prompt d'analyse</h2>
@@ -176,6 +236,8 @@
     <form id="analysis-prompt-reset-form" action="/jobs/{{ stored.id }}/prompt/reset" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     </form>
+    {% endif %}
+    {% if show_token_counter %}
     <div class="context-breakdown" id="analysis-context"
          data-job-id="{{ stored.id }}" data-max="{{ model_settings.num_ctx }}">
       <div class="context-caption" id="analysis-context-caption">Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</div>
@@ -185,6 +247,7 @@
       </div>
       <p class="context-warning" id="analysis-context-warning" hidden></p>
     </div>
+    {% endif %}
   </section>
   <div id="analysis-overlay" class="analysis-overlay" role="status" aria-live="polite" {% if not semantic_activity or semantic_activity.status not in ['PENDING', 'RUNNING'] %}hidden{% endif %}>
     <div class="analysis-overlay-content">
@@ -209,6 +272,7 @@
       <h2 id="cv-title">CV personnalisé</h2>
       <span class="cv-status" id="cv-status" role="status"></span>
     </div>
+    <p class="muted small" id="cv-usage" hidden></p>
     <div class="cv-loading" id="cv-loading" hidden>
       <span class="analysis-spinner" aria-hidden="true"></span>
       <span id="cv-loading-text">Génération du CV en cours…</span>
@@ -227,6 +291,7 @@
       </div>
     </div>
     <details id="cv-details" hidden><summary>Détails de la compilation</summary><pre class="offer-raw-data" id="cv-log"></pre></details>
+    <details id="cv-debug-details" hidden><summary>Diagnostic de génération (LLM_DEBUG)</summary><pre class="offer-raw-data" id="cv-debug"></pre></details>
     <div class="cv-actions">
       <button type="button" id="cv-recompile" disabled>Recompiler</button>
       <button type="button" id="cv-save-tex" disabled>Enregistrer le LaTeX</button>

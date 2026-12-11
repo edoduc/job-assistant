@@ -28,7 +28,7 @@ async def _run_task(engine, task) -> None:
             settings = (
                 TaskSettings.model_validate(snapshot)
                 if snapshot
-                else load_settings().llm.model_copy(update={"model": model})
+                else load_settings().for_task("analysis").model_copy(update={"model": model})
             )
         result = await analyze(
             offer,
@@ -56,7 +56,7 @@ async def serve(engine, *, once: bool = False, poll_seconds: int = 5) -> None:
         active = {task for task in active if not task.done()}
         # Cette limite contrôle uniquement les requêtes du worker d'annonces.
         # Les imports CV sont déclenchés depuis le service web.
-        parallel = 1 if once else load_settings().llm.parallel
+        parallel = 1 if once else load_settings().for_task("analysis").parallel
         if len(active) < parallel:
             task = claim(engine)
             if task is not None:

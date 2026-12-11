@@ -19,7 +19,7 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .manual-paste summary{cursor:pointer;color:#3157a0;font-weight:700;font-size:13px}
 .manual-paste .import-job-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px;align-items:stretch}
 .manual-paste .import-job-form label{min-width:0}
-.manual-paste .import-job-form label:nth-child(5),.manual-paste .import-job-form button{grid-column:1/-1}
+.manual-paste .import-job-form .manual-description,.manual-paste .import-job-form button{grid-column:1/-1}
 .manual-paste textarea{resize:vertical;min-height:160px}
 @media(max-width:650px){.manual-paste .import-job-form{grid-template-columns:1fr}}
 /* LOT 7 : édition locale du profil maître */
@@ -120,7 +120,10 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .jobs-table td,.jobs-table th {vertical-align:middle;padding:9px 7px}
 .favorite-star {border:0;background:transparent;color:#b58912;font-size:23px;cursor:pointer;padding:0 5px}
 .score-pair {white-space:nowrap;font-weight:600}
-.detail-actions {display:flex;justify-content:flex-end;margin:10px 0}
+.detail-actions {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+.offer-edit-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.danger-action {color:#b42318;border-color:#b42318;background:#fff}
+#offer-delete-form {display:grid;gap:12px;justify-items:start}
 
 .detail-grid {display:block}
 .detail-grid > .panel {max-width:none}
@@ -145,6 +148,21 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .offer-preview::backdrop{background:rgba(15,23,42,.65)}
 .offer-preview-header{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .offer-preview dd{margin:0 0 12px}.offer-preview dt{font-weight:700;color:#617087;font-size:12px}
+.offer-metadata-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:12px 0 22px}
+.offer-metadata-grid div{min-width:0;border-bottom:1px solid #e8ecf2;padding:8px 0}
+.offer-metadata-grid dt{font-size:12px;color:#617087;font-weight:700}
+.offer-metadata-grid dd{margin:3px 0 0;overflow-wrap:anywhere}
+.offer-source-details{border-top:1px solid #dfe5ee;padding-top:12px}
+.offer-source-details summary{cursor:pointer;font-weight:700}
+.offer-edit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.offer-edit-form label{min-width:0}
+.offer-edit-form input,.offer-edit-form select{width:100%}
+.offer-edit-form fieldset{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid #dfe5ee;border-radius:6px;padding:12px}
+.offer-edit-form legend{font-weight:700;padding:0 5px}
+.experience-edit-range{display:flex;gap:10px;grid-column:1/-1}
+.experience-edit-range label{flex:1}
+.offer-edit-form .cv-actions{grid-column:1/-1;justify-content:flex-end}
+@media(max-width:620px){.offer-metadata-grid,.offer-edit-form{grid-template-columns:1fr}.offer-edit-form fieldset{grid-template-columns:1fr}.experience-edit-range{grid-column:auto}}
 .context-breakdown{margin-top:16px;font-size:12px;color:#617087}
 .context-bar{display:flex;background:#e6eaf2;border-radius:6px;height:12px;overflow:hidden}
 .context-segment{min-width:0;flex-shrink:0}.context-1{background:#4367a5}
@@ -229,4 +247,5 @@ button:disabled{cursor:not-allowed;opacity:.5}
 #cv-source{width:100%;min-height:68vh;font-family:ui-monospace,Consolas,monospace;font-size:.74rem;line-height:1.4;white-space:pre;overflow:auto;tab-size:2}
 #cv-preview{width:100%;height:68vh;border:1px solid #d5ddeb;border-radius:.5rem;background:#f8fafd}
 .cv-preview-title{font-weight:650}
-@media(max-width:900px){.cv-workspace{grid-template-columns:1fr}}
+@media(max-width:900px){.cv-workspace{grid-template-columns:1fr}}.task-model-form [hidden] {display:none!important}
+.task-model-form + .task-model-form {margin-top:24px;padding-top:20px;border-top:1px solid #e2e8f0}

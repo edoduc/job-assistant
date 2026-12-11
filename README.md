@@ -11,7 +11,7 @@ L’application associe une interface web, un moteur de règles explicable et, d
 | Collecte | Sources de recrutement configurables, déclenchement manuel, planification et suivi des erreurs |
 | Annonces | Ajout par URL ou par texte, analyse automatique à la première ouverture, favoris, filtres, scores et rejet restaurable |
 | Classement | Scores explicables, prise en compte des compétences, des contraintes et de l’expérience |
-| Analyse IA | Conseiller en un appel : missions, adéquation du profil, intérêt du poste et recommandation, avec Ollama local ou un modèle Hugging Face (facultatif) |
+| Analyse IA | Conseiller en un appel : missions, adéquation du profil, intérêt du poste et recommandation, avec Ollama, Hugging Face ou OpenAI (facultatif) |
 | Profil | Parcours, projets, compétences, qualités, formations et liens ; import ponctuel PDF/DOCX |
 | CV personnalisé | CV LaTeX d’une page A4 (français ou anglais) généré pour une offre analysée, modifiable, avec aperçu et export PDF ; données personnelles jamais envoyées au LLM |
 | Alertes | Notifications locales pour les nouvelles offres pertinentes |

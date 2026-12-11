@@ -22,6 +22,20 @@ La qualité des extractions dépend du modèle local et du contexte. Ces changem
 ne garantissent pas qu'un modèle de 3 ou 4 milliards de paramètres remplisse
 chaque champ ni juge correctement chaque compétence.
 
+Le prompt intégré est versionné (`v7-concise-calibrated-advisor`) et le schéma de sortie
+(`analysis-v2-confidence-offer-facts`) l'est séparément. La clé de cache inclut
+ces versions et les prompts personnalisés effectifs : un changement de prompt
+ne réutilise donc pas une ancienne analyse. Le résultat conserve aussi le modèle,
+les versions, le statut de validation, la date, la durée et les nombres d'appels
+et de réparations. Des empreintes SHA-256 du prompt effectif, du profil, de l'offre
+et de la recherche permettent la traçabilité sans dupliquer ces textes dans les
+métadonnées.
+
+Les compatibilités technique et avec les aspirations ont chacune leur score et
+leur niveau de confiance. Les champs structurés fiables de l'offre priment sur
+l'extraction LLM, notamment pour le contrat, le télétravail, le salaire et la
+date de publication.
+
 ## Modèles
 
 Le catalogue accepte également `gemma3:4b`, `llama3.2:3b` et `phi3:3.8b`.

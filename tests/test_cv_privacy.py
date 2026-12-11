@@ -97,7 +97,17 @@ def test_context_is_professional_only(tmp_path) -> None:
     assert context.removed >= 4
     for value in (NAME, "dupont", "jean", EMAIL, PHONE, LINKEDIN, GITHUB, "jdupont", "photo"):
         assert value.lower() not in serialized
-    assert set(context.payload) == {"language", "candidate_profile", "job_offer", "job_analysis"}
+    assert set(context.payload) == {
+        "language",
+        "candidate_profile",
+        "required_source_refs",
+        "optional_source_refs",
+        "project_selection_target",
+        "skill_category_target",
+        "job_offer",
+        "job_analysis",
+    }
+    assert context.payload["required_source_refs"] == []
     assert set(context.refs) == {"exp1", "edu1", "proj1"}
     assert context.payload["candidate_profile"]["experiences"][0]["ref"] == "exp1"
     assert context.payload["job_analysis"]["technical_fit"]["missing_skills"] == ["Kubernetes"]
@@ -109,3 +119,13 @@ def test_assert_clean_blocks_leaks(tmp_path) -> None:
     for leak in (NAME, EMAIL, "https://example.org/profil", "06 12 34 56 78", "contact@x.fr"):
         with pytest.raises(PrivacyError):
             assert_clean({"texte": f"Voir {leak}"}, personal)
+
+
+def test_generic_privacy_detection_works_without_personal_yaml() -> None:
+    from job_assistant.cv.privacy import find_private_data
+
+    assert find_private_data("Écrire à jane@example.org ou appeler 06 12 34 56 78") == [
+        "e-mail",
+        "téléphone",
+    ]
+    assert find_private_data("Profil: https://example.org/candidate") == ["URL"]

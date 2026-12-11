@@ -12,6 +12,7 @@ from job_assistant.ingestion.extraction import (
 from job_assistant.ingestion.filtering import Compatibility, assess
 from job_assistant.ingestion.normalize import normalize_job
 from job_assistant.ingestion.report import as_row
+from job_assistant.ingestion.salary import extract_salary_range
 
 
 def source(provider: str = "greenhouse") -> SourceDefinition:
@@ -71,6 +72,41 @@ def test_conflicting_remote_stays_unknown() -> None:
 
 def test_conflicting_contract_stays_unknown() -> None:
     assert contract_from_text("CDI ou CDD").value == ContractType.UNKNOWN
+    assert contract_from_text("Permanent position in Paris").value == ContractType.UNKNOWN
+
+
+def test_salary_range_requires_explicit_currency_and_keeps_period_unknown():
+    french = extract_salary_range("Rémunération : 50 000 € à 65 000 € brut par an")
+    assert french is not None
+    assert (french.minimum, french.maximum, french.currency, french.period) == (
+        50000,
+        65000,
+        "EUR",
+        "annual",
+    )
+    english = extract_salary_range("Salary: $50k-$65k yearly")
+    assert english is not None
+    assert (english.minimum, english.maximum, english.currency, english.period) == (
+        50000,
+        65000,
+        "USD",
+        "annual",
+    )
+    unknown_period = extract_salary_range("Salary: 50-65k EUR")
+    assert unknown_period is not None and unknown_period.period is None
+    assert (unknown_period.minimum, unknown_period.maximum) == (50000, 65000)
+    assert extract_salary_range("2-5 years of experience") is None
+    assert extract_salary_range("50-65k per year") is None
+
+
+def test_greenhouse_salary_range_is_saved_as_structured_offer_data():
+    normalized = normalize_job(
+        gh("Data Scientist", "Salaire : 50 000 € à 65 000 € brut par an."), source()
+    )
+    assert normalized.salary_min == 50000
+    assert normalized.salary_max == 65000
+    assert normalized.salary_currency == "EUR"
+    assert normalized.salary_period == "annual"
 
 
 def test_title_seniority_beats_description() -> None:

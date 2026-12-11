@@ -4,6 +4,14 @@
 
 Une source configurée est collectée via son connecteur ; les offres sont normalisées, filtrées par intitulé cible puis éventuellement enregistrées en base. La compatibilité (expérience, contrat, télétravail, pays) est évaluée séparément. Les annonces explicitement ajoutées par l’utilisateur sont conservées même lorsqu’elles ne correspondent pas aux intitulés de recherche.
 
+Le stockage sépare le snapshot source du payload `JobOffer` canonique. Les API
+Greenhouse, Lever et SmartRecruiters gardent leur JSON, Talentsoft le flux XML RSS original (dédupliqué entre ses annonces) ;
+les imports URL conservent le corps HTML ou le JSON de l'API reconnue, et la saisie
+manuelle les champs fournis. En-têtes et secrets sont masqués. Les portails qui ne
+fournissent pas de réponse brute individualisée sont marqués comme indisponibles ;
+leurs champs reconstruits ne sont pas présentés comme une réponse brute. Les anciennes
+annonces sans snapshot restent également indiquées comme indisponibles.
+
 ## Connecteurs
 
 | Famille | Utilisation | Limites |

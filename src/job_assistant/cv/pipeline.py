@@ -3,10 +3,17 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+import httpx
+
 from job_assistant.cv.compiler import CompileResult, CompilerUnavailable
-from job_assistant.cv.latex import render_cv
+from job_assistant.cv.generation import CvGenerationError
+from job_assistant.cv.latex import RenderError, render_cv
 from job_assistant.cv.personal import PersonalData
+from job_assistant.cv.reference import fact_in_bullet
 from job_assistant.cv.schema import CvContent
+from job_assistant.semantic.llm_client import LlmError
+
+UNDERFILLED_REMAINING_PT = 140.0
 
 
 class CvCancelled(RuntimeError):
@@ -25,48 +32,53 @@ class CvBuild:
     error: str | None = None
 
 
-def shorten_title(title: str, step: int) -> str:
-    for separator in (" - ", " – ", " : ", " | ", ", "):
-        if separator in title:
-            return title.split(separator)[0].strip()
-    limit = 70 if step == 1 else 55
-    return title[:limit].rsplit(" ", 1)[0] if len(title) > limit else title
-
-
-def shorten_subtitle(subtitle: str, keep: int) -> str:
-    items = [item.strip() for item in subtitle.split(",") if item.strip()]
-    return ", ".join(items[:keep])
-
-
-def shorten_header(content: CvContent, step: int) -> CvContent:
-    return content.model_copy(
-        update={
-            "title": shorten_title(content.title, step),
-            "subtitle": shorten_subtitle(content.subtitle, 3 if step == 1 else 2),
-        }
-    )
-
-
-def compact(content: CvContent, level: int) -> CvContent:
+def compact(
+    content: CvContent,
+    level: int,
+    protected_bullets: dict[str, tuple[str, ...]] | None = None,
+) -> CvContent:
     """Réductions déterministes et cumulatives des éléments les moins prioritaires."""
     data = content.model_copy(deep=True)
     if level >= 1:
-        data.projects = []
+        data.projects = [project for project in data.projects if project.priority != "low"]
     if level >= 2:
-        data.skills = [
-            skill.model_copy(update={"items": skill.items[:7]}) for skill in data.skills[:6]
-        ]
+        priority_order = {"required": 0, "high": 1, "medium": 2, "low": 3}
+        skills = [skill for skill in data.skills if skill.priority != "low"]
+        skills.sort(key=lambda skill: priority_order[skill.priority])
+        data.skills = [skill.model_copy(update={"items": skill.items[:7]}) for skill in skills[:6]]
     if level >= 3:
+        limits = {"required": 5, "high": 4, "medium": 2, "low": 1}
         data.experiences = [
-            item.model_copy(update={"bullets": item.bullets[: 3 if index < 2 else 2]})
-            for index, item in enumerate(data.experiences)
+            item.model_copy(update={"bullets": _keep_protected_bullets(
+                item, limits[item.editorial_priority or item.priority], protected_bullets or {}
+            )})
+            for item in data.experiences
         ]
     if level >= 4:
+        limits = {"required": 5, "high": 3, "medium": 1, "low": 1}
         data.experiences = [
-            item.model_copy(update={"bullets": item.bullets[:2]}) for item in data.experiences
+            item.model_copy(update={"bullets": _keep_protected_bullets(
+                item, limits[item.editorial_priority or item.priority], protected_bullets or {}
+            )})
+            for item in data.experiences if item.priority != "low"
         ]
-        data.education = [item.model_copy(update={"details": ""}) for item in data.education]
     return data
+
+
+def _keep_protected_bullets(
+    item, limit: int, protected_bullets: dict[str, tuple[str, ...]]
+) -> list[str]:
+    protected = protected_bullets.get(item.source_ref or "", ())
+    selected = {
+        index for index, bullet in enumerate(item.bullets)
+        if any(fact_in_bullet(fact, bullet) for fact in protected)
+    }
+    target = max(limit, len(selected))
+    for index in range(len(item.bullets)):
+        if len(selected) >= target:
+            break
+        selected.add(index)
+    return [bullet for index, bullet in enumerate(item.bullets) if index in selected]
 
 
 def describe(result: CompileResult) -> str:
@@ -81,7 +93,38 @@ def describe(result: CompileResult) -> str:
         parts.append("contacts trop longs")
     if result.overfull_pt >= 4:
         parts.append("ligne trop large")
+    if result.overfull_vbox_pt >= 4:
+        parts.append("contenu vertical trop long")
     return ", ".join(parts) if not result.ok else "une page A4 conforme"
+
+
+def _debug_snapshot(content: CvContent) -> dict:
+    return {
+        "title": content.title,
+        "subtitle": content.subtitle,
+        "experiences": {
+            item.source_ref or f"{item.role}:{index}": {
+                "priority": item.priority,
+                "bullet_count": len(item.bullets),
+            }
+            for index, item in enumerate(content.experiences)
+        },
+        "education": {
+            item.source_ref or f"{item.degree}:{index}": {
+                "priority": item.priority,
+                "details_length": len(item.details),
+            }
+            for index, item in enumerate(content.education)
+        },
+        "projects": {
+            item.source_ref or f"{item.title}:{index}": item.priority
+            for index, item in enumerate(content.projects)
+        },
+        "skills": {
+            item.category: {"priority": item.priority, "item_count": len(item.items)}
+            for item in content.skills
+        },
+    }
 
 
 async def build_cv(
@@ -91,7 +134,10 @@ async def build_cv(
     compiler,
     *,
     shorten: Callable[[CvContent], Awaitable[CvContent]] | None = None,
+    expand: Callable[[CvContent], Awaitable[CvContent]] | None = None,
     cancelled: Callable[[], Awaitable[bool]] | None = None,
+    protected_bullets: dict[str, tuple[str, ...]] | None = None,
+    debug_steps: list[dict] | None = None,
 ) -> CvBuild:
     steps: list[str] = []
     state: dict = {"tex": "", "result": None, "content": content, "density": 0}
@@ -99,11 +145,34 @@ async def build_cv(
     async def attempt(label: str, current: CvContent, density: int, abbreviate: int):
         if cancelled is not None and await cancelled():
             raise CvCancelled("Génération interrompue")
+        previous = state["content"]
         tex = render_cv(current, personal, language, density, abbreviate)
         state.update(tex=tex, content=current, density=density)
         result = await compiler.compile(tex, personal.photo)
         state["result"] = result
         steps.append(f"{label} : {describe(result)}")
+        if debug_steps is not None:
+            before = _debug_snapshot(previous)
+            after = _debug_snapshot(current)
+            debug_steps.append(
+                {
+                    "reason": label,
+                    "density": density,
+                    "contact_abbreviation": abbreviate,
+                    "before": before,
+                    "after": after,
+                    "removed_experiences": sorted(
+                        set(before["experiences"]) - set(after["experiences"])
+                    ),
+                    "removed_education": sorted(
+                        set(before["education"]) - set(after["education"])
+                    ),
+                    "removed_projects": sorted(set(before["projects"]) - set(after["projects"])),
+                    "removed_skill_categories": sorted(
+                        set(before["skills"]) - set(after["skills"])
+                    ),
+                }
+            )
         return result
 
     def finished(error: str | None = None) -> CvBuild:
@@ -119,6 +188,46 @@ async def build_cv(
             error,
         )
 
+    async def finish_with_expansion(
+        current: CvContent, result: CompileResult, density: int, abbreviate: int
+    ) -> CvBuild:
+        remaining = result.remaining_vertical_pt
+        if (
+            expand is None
+            or remaining is None
+            or remaining <= UNDERFILLED_REMAINING_PT
+        ):
+            return finished()
+        before = state.copy()
+        try:
+            fuller = await expand(current)
+        except (CvGenerationError, LlmError, httpx.HTTPError):
+            steps.append("CV initial conservé : enrichissement facultatif indisponible.")
+            return finished()
+        if fuller.model_dump(mode="json") == current.model_dump(mode="json"):
+            return finished()
+        try:
+            fuller_result = await attempt(
+                "Développement du contenu sous-rempli", fuller, density, abbreviate
+            )
+        except (CompilerUnavailable, RenderError):
+            state.update(before)
+            steps.append("CV initial conservé : la version enrichie ne peut pas être compilée.")
+            return finished()
+        fuller_remaining = fuller_result.remaining_vertical_pt
+        if (
+            fuller_result.ok
+            and fuller_remaining is not None
+            and fuller_remaining < remaining
+        ):
+            return finished()
+        state.update(before)
+        steps.append(
+            "CV initial conservé : le développement ne tient pas ou ne remplit "
+            "pas davantage la page."
+        )
+        return finished()
+
     current = content
     abbreviate = 0
     try:
@@ -128,27 +237,17 @@ async def build_cv(
         steps.append(f"Compilation impossible : {error}")
         return finished(str(error))
     if result.ok:
-        return finished()
+        return await finish_with_expansion(current, result, 0, abbreviate)
     if result.errors or result.pdf is None:
         return finished("La compilation LaTeX a échoué : voir le détail et corriger le code.")
 
-    for step in (1, 2):
-        if not result.header_overflow:
-            break
-        if result.header_contacts_overflow:
-            abbreviate = step
-        if result.header_text_overflow:
-            current = shorten_header(current, step)
-        result = await attempt(f"Bandeau abrégé ({step})", current, 0, abbreviate)
-        if result.ok:
-            return finished()
     for density in (1, 2):
         result = await attempt(f"Préréglage compact {density}", current, density, abbreviate)
         if result.ok:
-            return finished()
+            return await finish_with_expansion(current, result, density, abbreviate)
     previous = current
     for level in range(1, 5):
-        reduced = compact(current, level)
+        reduced = compact(current, level, protected_bullets)
         if reduced.model_dump() == previous.model_dump():
             continue
         previous = reduced
@@ -157,7 +256,7 @@ async def build_cv(
                 f"Réduction déterministe {level}, densité {density}", reduced, density, abbreviate
             )
             if result.ok:
-                return finished()
+                return await finish_with_expansion(reduced, result, density, abbreviate)
     if shorten is not None:
         shorter = await shorten(previous)
         for density in (0, 1, 2):
@@ -165,7 +264,7 @@ async def build_cv(
                 f"Réduction par le modèle, densité {density}", shorter, density, abbreviate
             )
             if result.ok:
-                return finished()
+                return await finish_with_expansion(shorter, result, density, abbreviate)
     return finished(
         "Le CV ne tient pas sur une page A4 malgré la réduction progressive : "
         "le LaTeX reste modifiable, mais l'export PDF conforme est désactivé."

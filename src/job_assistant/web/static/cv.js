@@ -12,10 +12,13 @@
   const previewNote = $('cv-preview-note');
   const messages = $('cv-messages');
   const statusLine = $('cv-status');
+  const usageLine = $('cv-usage');
   const loading = $('cv-loading');
   const workspace = $('cv-workspace');
   const details = $('cv-details');
   const logBox = $('cv-log');
+  const debugDetails = $('cv-debug-details');
+  const debugBox = $('cv-debug');
   const buttons = {
     recompile: $('cv-recompile'), tex: $('cv-save-tex'), zip: $('cv-save-zip'),
     pdf: $('cv-save-pdf'), close: $('cv-close'), cancel: $('cv-cancel'),
@@ -219,6 +222,30 @@
       state.savedTex = result.tex;
       workspace.hidden = false;
       applyResult(result, result.tex);
+      const debugTrace = result.generation_metadata?.debug_trace;
+      debugDetails.hidden = !debugTrace;
+      debugBox.textContent = debugTrace ? JSON.stringify(debugTrace, null, 2) : '';
+      const metadata = result.generation_metadata || {};
+      const usage = [];
+      if (metadata.input_tokens !== null && metadata.input_tokens !== undefined) {
+        usage.push(`${metadata.input_tokens} tokens entrée`);
+      }
+      if (metadata.output_tokens !== null && metadata.output_tokens !== undefined) {
+        usage.push(`${metadata.output_tokens} sortie`);
+      }
+      if (metadata.reasoning_tokens) usage.push(`${metadata.reasoning_tokens} raisonnement`);
+      if (metadata.cost_usd_estimate !== null && metadata.cost_usd_estimate !== undefined) {
+        usage.push(`CV estimé $${Number(metadata.cost_usd_estimate).toFixed(5)} USD`);
+      }
+      if (metadata.candidature_cost_usd_estimate !== null &&
+          metadata.candidature_cost_usd_estimate !== undefined) {
+        const partial = metadata.candidature_cost_complete ? '' : ' (partiel)';
+        usage.push(
+          `Candidature estimée $${Number(metadata.candidature_cost_usd_estimate).toFixed(5)} USD${partial}`
+        );
+      }
+      usageLine.textContent = usage.length ? `${metadata.model || ''} · ${usage.join(' · ')}` : '';
+      usageLine.hidden = usage.length === 0;
       const notices = [...(result.notices || [])];
       if (result.error) notices.unshift(result.error);
       showMessages([...notices, ...(result.errors || []), ...(result.warnings || [])],

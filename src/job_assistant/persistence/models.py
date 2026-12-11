@@ -23,6 +23,17 @@ class Base(DeclarativeBase):
     pass
 
 
+class SourceSnapshot(Base):
+    __tablename__ = "source_snapshots"
+    __table_args__ = (UniqueConstraint("kind", "sha256", name="uq_source_snapshot_digest"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[object] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class StoredJob(Base):
     __tablename__ = "job_offers"
     __table_args__ = (
@@ -39,6 +50,10 @@ class StoredJob(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="OPEN")
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    source_payload: Mapped[object | None] = mapped_column(JSON)
+    source_payload_kind: Mapped[str | None] = mapped_column(String(24))
+    source_snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("source_snapshots.id"))
+    field_metadata: Mapped[dict | None] = mapped_column(JSON)
     analysis_prompts: Mapped[dict | None] = mapped_column(JSON)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
