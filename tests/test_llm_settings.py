@@ -20,6 +20,8 @@ from job_assistant.semantic.settings import (
     LlmSettings,
     TaskSettings,
     load_settings,
+    openai_model_id,
+    provider_of,
     save_settings,
 )
 from job_assistant.web.app import create_app
@@ -40,6 +42,21 @@ def test_model_windows_and_validation():
     assert legacy.model_windows["gemma3:4b"][-1] == 32768
     assert legacy.model_windows["llama3.2:3b"][-1] == 32768
     assert TaskSettings(model="phi3:3.8b", num_ctx=4096)
+    assert provider_of("openai:gpt-6.2-sol") == "openai"
+    assert provider_of("openai:gpt-6.2-astra") == "openai"
+    assert openai_model_id("openai:gpt-6.2-sol") == "gpt-6.2-sol"
+    assert provider_of("openai:gpt-6-luna") == "openai"
+    assert provider_of("openai:gpt-6.1-terra") == "openai"
+    assert openai_model_id("openai:gpt-6-luna") == "gpt-6-luna"
+    assert openai_model_id("openai:gpt-6.1-terra") == "gpt-6.1-terra"
+    assert TaskSettings(
+        model="openai:gpt-6.2-sol",
+        num_ctx=1050000,
+        num_predict=32768,
+        reasoning_effort="medium",
+    )
+    assert TaskSettings(model="openai:gpt-6-luna", num_ctx=1050000, num_predict=32768)
+    assert TaskSettings(model="openai:gpt-6.1-terra", num_ctx=1050000, num_predict=32768)
 
 
 def test_settings_persist_in_yaml_atomically(tmp_path):
@@ -55,6 +72,35 @@ def test_settings_persist_in_yaml_atomically(tmp_path):
     assert load_settings(path).llm.num_ctx == 8192
     assert "model_windows:" in path.read_text(encoding="utf-8")
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_task_model_overrides_are_independent_and_legacy_settings_fall_back():
+    shared = TaskSettings(model="qwen2.5:3b", num_ctx=16384, num_predict=4096)
+    settings = LlmSettings(
+        llm=shared,
+        analysis_model="openai:gpt-6.2-sol",
+        cv_model="openai:gpt-6.2-astra",
+        analysis_reasoning_effort="medium",
+        cv_reasoning_effort="high",
+        analysis_num_predict=4096,
+    )
+    analysis = settings.for_task("analysis")
+    cv = settings.for_task("cv")
+    assert analysis.model == "openai:gpt-6.2-sol" and analysis.num_predict == 4096
+    assert cv.model == "openai:gpt-6.2-astra" and cv.reasoning_effort == "high"
+    legacy = LlmSettings(llm=shared)
+    assert legacy.for_task("analysis").model == shared.model
+    assert legacy.for_task("cv").model == shared.model
+    openai_default = LlmSettings(
+        llm=shared,
+        analysis_model="openai:gpt-6.2-sol",
+    ).for_task("analysis")
+    assert openai_default.num_predict == 32768
+    assert LlmSettings(
+        llm=shared,
+        cv_model="openai:gpt-6.2-sol",
+        cv_num_predict=65536,
+    ).for_task("cv").num_predict == 65536
 
 
 def test_settings_page_and_post(tmp_path, monkeypatch):
@@ -121,7 +167,7 @@ def test_settings_page_and_post(tmp_path, monkeypatch):
             ).status_code
             == 303
         )
-        assert "analysis_mode" not in (tmp_path / "llm.yaml").read_text(encoding="utf-8")
+        assert "analysis_mode:" not in (tmp_path / "llm.yaml").read_text(encoding="utf-8")
         assert (
             client.post(
                 "/settings",
@@ -144,6 +190,58 @@ def test_settings_page_and_post(tmp_path, monkeypatch):
             ).status_code
             == 422
         )
+    engine.dispose()
+
+
+def test_task_settings_route_saves_independent_models_and_checks_keys(tmp_path, monkeypatch):
+    import job_assistant.web.settings_routes as routes
+
+    async def installed():
+        return {"qwen2.5:3b"}
+
+    monkeypatch.setattr(routes, "installed_models", installed)
+    monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "llm.yaml"))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    engine = create_engine(f"sqlite:///{tmp_path / 'task-settings.sqlite'}")
+    Base.metadata.create_all(engine)
+    app = create_app(engine=engine)
+    with TestClient(app) as client:
+        for task, model, effort, limit in (
+            ("analysis", "openai:gpt-6.2-sol", "medium", "32768"),
+            ("cv", "openai:gpt-6.2-astra", "high", "65536"),
+        ):
+            response = client.post(
+                "/settings/task",
+                data={
+                    "csrf_token": app.state.csrf_token,
+                    "task": task,
+                    "model": model,
+                    "reasoning_effort": effort,
+                    "num_predict": limit,
+                },
+                follow_redirects=False,
+            )
+            assert response.status_code == 303, response.text
+        settings = load_settings()
+        assert settings.for_task("analysis").model == "openai:gpt-6.2-sol"
+        assert settings.for_task("analysis").num_predict == 32768
+        assert settings.for_task("cv").model == "openai:gpt-6.2-astra"
+        assert settings.for_task("cv").reasoning_effort == "high"
+        assert settings.for_task("cv").num_predict == 65536
+
+        monkeypatch.delenv("OPENAI_API_KEY")
+        missing_key = client.post(
+            "/settings/task",
+            data={
+                "csrf_token": app.state.csrf_token,
+                "task": "analysis",
+                "model": "openai:gpt-6.2-sol",
+                "reasoning_effort": "medium",
+                "num_predict": "32768",
+            },
+        )
+        assert missing_key.status_code == 422
+        assert "OPENAI_API_KEY" in missing_key.text
     engine.dispose()
 
 
@@ -257,7 +355,8 @@ def test_settings_markup_slider_has_model_specific_catalog(tmp_path, monkeypatch
     with TestClient(app) as client:
         parser = Contexts()
         parser.feed(client.get("/settings").text)
-        assert len(parser.values) == 1
+        assert len(parser.values) == 2
+        assert parser.values[0] == parser.values[1]
         assert parser.values[0]["llama3.2:1b"] == [2048, 4096, 8192, 16384]
         assert parser.values[0]["mistral:7b"][-1] == 32768
     engine.dispose()
@@ -306,6 +405,10 @@ def test_settings_tabs_navigation_and_profile_footer(tmp_path, monkeypatch):
         settings = client.get("/settings").text
         assert "data-settings-tab=" not in settings
         assert settings.count('class="panel padded settings-section"') == 1
+        assert settings.count('action="/settings/task"') == 2
+        assert 'id="task-models"' in settings
+        assert "Analyse des offres" in settings
+        assert "Génération et import CV" in settings
         assert "settings-form" in settings
         profile = client.get("/profile").text
         assert "Volume transmis au modèle" not in profile

@@ -9,7 +9,7 @@ from job_assistant.semantic.settings import load_settings, provider_of
 
 
 async def profile_token_info(text: str) -> dict:
-    configured = load_settings().llm
+    configured = load_settings().for_task("analysis")
     model = configured.model
     info = {
         "model": model,

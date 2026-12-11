@@ -22,6 +22,7 @@ MODEL_CONTEXTS = {
 # Modèles en ligne (Hugging Face Inference Providers) : identifiant préfixé par « hf: ».
 # La fenêtre n'est pas envoyée au service ; elle sert aux contrôles et à l'affichage.
 HF_PREFIX = "hf:"
+OPENAI_PREFIX = "openai:"
 MODEL_CONTEXTS.update(
     {
         "hf:Qwen/Qwen3-235B-A22B-Instruct-2507": [131072],
@@ -30,6 +31,10 @@ MODEL_CONTEXTS.update(
         "hf:deepseek-ai/DeepSeek-V3.2": [131072],
         "hf:openai/gpt-oss-120b": [131072],
         "hf:Qwen/Qwen2.5-72B-Instruct": [32768],
+        "openai:gpt-6.2-sol": [1050000],
+        "openai:gpt-6.2-astra": [1050000],
+        "openai:gpt-6-luna": [1050000],
+        "openai:gpt-6.1-terra": [1050000],
     }
 )
 MODEL_LABELS = {
@@ -45,15 +50,30 @@ MODEL_LABELS = {
     "hf:deepseek-ai/DeepSeek-V3.2": "DeepSeek · DeepSeek V3.2",
     "hf:openai/gpt-oss-120b": "OpenAI · gpt-oss 120B",
     "hf:Qwen/Qwen2.5-72B-Instruct": "Alibaba · Qwen 2.5 72B Instruct",
+    "openai:gpt-6.2-sol": "OpenAI · GPT-6.2 Sol",
+    "openai:gpt-6.2-astra": "OpenAI · GPT-6.2 Astra",
+    "openai:gpt-6-luna": "OpenAI · GPT-6 Luna",
+    "openai:gpt-6.1-terra": "OpenAI · GPT-6.1 Terra",
 }
 
 
-def provider_of(model: str) -> Literal["ollama", "huggingface"]:
-    return "huggingface" if model.startswith(HF_PREFIX) else "ollama"
+ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+def provider_of(model: str) -> Literal["ollama", "huggingface", "openai"]:
+    if model.startswith(HF_PREFIX):
+        return "huggingface"
+    if model.startswith(OPENAI_PREFIX):
+        return "openai"
+    return "ollama"
 
 
 def hf_model_id(model: str) -> str:
     return model.removeprefix(HF_PREFIX)
+
+
+def openai_model_id(model: str) -> str:
+    return model.removeprefix(OPENAI_PREFIX)
 
 
 _LOCK = RLock()
@@ -64,10 +84,11 @@ class TaskSettings(BaseModel):
     model: str = "qwen2.5:3b"
     num_ctx: int = 16384
     temperature: float = Field(default=0.2, ge=0, le=1)
-    num_predict: int = Field(default=2048, ge=256, le=8192)
+    num_predict: int = Field(default=2048, ge=256, le=128000)
     keep_alive: str = "5m"
     timeout_seconds: int = Field(default=180, ge=30, le=1200)
     parallel: int = Field(default=1, ge=1, le=2)
+    reasoning_effort: ReasoningEffort = "medium"
 
     @model_validator(mode="before")
     @classmethod
@@ -90,14 +111,69 @@ class TaskSettings(BaseModel):
         return self
 
 
+class TaskTuning(BaseModel):
+    """Réglages propres à une tâche ; None hérite du réglage partagé historique."""
+    model_config = ConfigDict(extra="forbid")
+    num_ctx: int | None = None
+    temperature: float | None = Field(default=None, ge=0, le=1)
+    keep_alive: Literal["0", "5m", "15m", "30m"] | None = None
+    timeout_seconds: int | None = Field(default=None, ge=30, le=1200)
+    parallel: int | None = Field(default=None, ge=1, le=2)
+
+
 class LlmSettings(BaseModel):
-    """Un seul modèle et les mêmes réglages pour toutes les fonctionnalités."""
+    """Paramètres partagés avec des modèles optionnels par tâche."""
 
     model_config = ConfigDict(extra="forbid")
     model_windows: dict[str, list[int]] = Field(
         default_factory=lambda: {name: list(values) for name, values in MODEL_CONTEXTS.items()}
     )
     llm: TaskSettings = Field(default_factory=TaskSettings)
+    analysis_model: str | None = None
+    analysis_reasoning_effort: ReasoningEffort = "medium"
+    cv_model: str | None = None
+    cv_reasoning_effort: ReasoningEffort = "medium"
+    analysis_num_predict: int | None = Field(default=None, ge=256, le=128000)
+    cv_num_predict: int | None = Field(default=None, ge=256, le=128000)
+    analysis_parameters: TaskTuning = Field(default_factory=TaskTuning)
+    cv_parameters: TaskTuning = Field(default_factory=TaskTuning)
+
+    def for_task(self, task: Literal["analysis", "cv"]) -> TaskSettings:
+        model = self.analysis_model if task == "analysis" else self.cv_model
+        effort = self.analysis_reasoning_effort if task == "analysis" else self.cv_reasoning_effort
+        task_num_predict = self.analysis_num_predict if task == "analysis" else self.cv_num_predict
+        model = model or self.llm.model
+        windows = self.model_windows[model]
+        if model == self.llm.model:
+            context = self.llm.num_ctx
+        elif provider_of(model) == "ollama":
+            context = next(
+                (window for window in windows if window >= self.llm.num_ctx), windows[-1]
+            )
+        else:
+            context = windows[-1]
+        tuning = self.analysis_parameters if task == "analysis" else self.cv_parameters
+        provider = provider_of(model)
+        if provider == "ollama" and tuning.num_ctx in windows:
+            context = tuning.num_ctx
+        if provider != "ollama":
+            context = windows[-1]
+        if task_num_predict is not None:
+            num_predict = task_num_predict
+        elif provider_of(model) == "openai" and model != self.llm.model:
+            num_predict = 32768
+        else:
+            num_predict = self.llm.num_predict
+        return TaskSettings.model_validate(
+            {
+                **self.llm.model_dump(),
+                **tuning.model_dump(exclude_none=True, exclude={"num_ctx"}),
+                "model": model,
+                "num_ctx": context,
+                "num_predict": min(num_predict, context, 128000),
+                "reasoning_effort": effort,
+            }
+        )
 
     @model_validator(mode="after")
     def valid_windows(self):
@@ -106,6 +182,9 @@ class LlmSettings(BaseModel):
         unknown = set(self.model_windows) - set(MODEL_CONTEXTS)
         if unknown:
             raise ValueError("Catalogue de modèles inconnu")
+        task_models = (self.analysis_model, self.cv_model)
+        if any(model is not None and model not in MODEL_CONTEXTS for model in task_models):
+            raise ValueError("Modèle de tâche non autorisé")
         for name, defaults in MODEL_CONTEXTS.items():
             self.model_windows.setdefault(name, list(defaults))
         for name, windows in self.model_windows.items():
