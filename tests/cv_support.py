@@ -1,5 +1,6 @@
 """Données fictives communes aux tests du CV personnalisé."""
 
+import base64
 from pathlib import Path
 
 from job_assistant.cv.personal import PersonalData, load_personal
@@ -7,7 +8,18 @@ from job_assistant.cv.schema import CvContent
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.job import JobOffer
 
-JPEG = b"\xff\xd8\xff\xe0" + b"fake-jpeg-data"
+JPEG = base64.b64decode(
+    b"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIs"
+    b"IxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
+    b"MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAA"
+    b"AAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAk"
+    b"M2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKT"
+    b"lJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QA"
+    b"HwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdh"
+    b"cRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hp"
+    b"anN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk"
+    b"5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1yiiigD//2Q=="
+)
 NAME = "Jean Dupont"
 EMAIL = "jean.dupont@example.org"
 PHONE = "06 12 34 56 78"
@@ -61,6 +73,7 @@ def content_data() -> dict:
                 "role": "Stagiaire développement",
                 "company": "Invention du modèle",
                 "dates": "2000",
+                "priority": "high",
                 "bullets": ["Prototype d'analyse d'images", "Gain de 20 % sur le temps de calcul"],
             }
         ],
@@ -74,14 +87,15 @@ def content_data() -> dict:
             }
         ],
         "skills": [
-            {"category": "Programmation", "items": ["Python", "C++ & R"]},
-            {"category": "Deep Learning", "items": ["PyTorch"]},
+            {"category": "Programmation", "items": ["Python", "C++ & R"], "priority": "medium"},
+            {"category": "Deep Learning", "items": ["PyTorch"], "priority": "medium"},
         ],
         "projects": [
             {
                 "source_ref": "proj1",
                 "title": "Classification d'images",
                 "description": "Classifieur entraîné sur données ouvertes.",
+                "priority": "low",
             }
         ],
         "qualities": ["Rigueur", "Autonomie"],
@@ -89,6 +103,36 @@ def content_data() -> dict:
             {"language": "Français", "level": "Natif"},
             {"language": "Anglais", "level": "Courant"},
         ],
+    }
+
+
+def generation_data() -> dict:
+    return {
+        "title": "Ingénieur IA",
+        "subtitle": "Python, PyTorch, Vision par ordinateur",
+        "profile": "Ingénieur orienté vision par ordinateur, R&D et mise en production.",
+        "experiences": [
+            {
+                "source_ref": "exp1",
+                "priority": "high",
+                "bullets": [
+                    "Prototype d'analyse d'images",
+                    "Gain de 20 % sur le temps de calcul",
+                ],
+            }
+        ],
+        "skills": [
+            {"category": "Programmation", "items": ["Python"], "priority": "medium"},
+            {"category": "Deep Learning", "items": ["PyTorch"], "priority": "medium"},
+        ],
+        "projects": [
+            {
+                "source_ref": "proj1",
+                "description": "Classifieur entraîné sur données ouvertes.",
+                "priority": "low",
+            }
+        ],
+        "qualities": ["Rigueur"],
     }
 
 
@@ -107,6 +151,7 @@ def sample_candidate(presentation: str = "Développeur IA junior.") -> Candidate
                     "start_date": "2025-02",
                     "end_date": "2025-07",
                     "description": "Prototype d'analyse d'images.",
+                    "cv_highlights": ["Prototype d'analyse d'images"],
                 }
             ],
             "education": [

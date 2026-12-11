@@ -3,10 +3,13 @@
 import base64
 import io
 import logging
+import os
 import re
 import secrets
+import time
 import unicodedata
 import zipfile
+from datetime import UTC, datetime
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -16,14 +19,23 @@ from sqlalchemy.orm import Session
 
 from job_assistant.cv.compiler import MAX_TEX_BYTES, CompilerUnavailable, default_compiler
 from job_assistant.cv.generation import CvGenerationError, generate_cv_content
+from job_assistant.cv.latex import RenderError
 from job_assistant.cv.personal import PersonalData, PersonalError, load_personal
 from job_assistant.cv.pipeline import CvBuild, CvCancelled, build_cv
-from job_assistant.cv.privacy import PrivacyError, build_context
+from job_assistant.cv.privacy import (
+    PrivacyError,
+    build_context,
+    find_private_data,
+    sanitize_text,
+    sanitize_value,
+)
+from job_assistant.cv.prompts import CV_SYSTEM
+from job_assistant.cv.versions import CV_PROMPT_VERSION, CV_SCHEMA_VERSION
 from job_assistant.domain.job import JobOffer
-from job_assistant.persistence.llm_analysis import latest_for_job
+from job_assistant.persistence.llm_analysis import digest, latest_for_job
 from job_assistant.persistence.models import StoredJob
 from job_assistant.semantic.llm_client import LlmError
-from job_assistant.semantic.settings import load_settings
+from job_assistant.semantic.settings import load_settings, provider_of
 
 LOG = logging.getLogger(__name__)
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -45,7 +57,9 @@ def safe_basename(job_id: int, offer: JobOffer, language: str) -> str:
     return f"cv-{job_id}-{slug or 'offre'}-{language}"
 
 
-def _serialize(build: CvBuild, basename: str, personal: PersonalData) -> dict:
+def _serialize(
+    build: CvBuild, basename: str, personal: PersonalData, metadata: dict | None = None
+) -> dict:
     result = build.result
     return {
         "ok": build.conform,
@@ -58,6 +72,7 @@ def _serialize(build: CvBuild, basename: str, personal: PersonalData) -> dict:
         "steps": build.steps,
         "has_photo": personal.photo is not None,
         "notices": personal.warnings,
+        "generation_metadata": metadata or {},
         **_result_fields(result),
     }
 
@@ -71,6 +86,7 @@ def _result_fields(result) -> dict:
             "warnings": [],
             "log": "",
             "pdf_base64": None,
+            "overfull_vbox_pt": 0.0,
         }
     return {
         "pages": result.pages,
@@ -78,6 +94,7 @@ def _result_fields(result) -> dict:
         "errors": result.errors,
         "warnings": result.warnings,
         "log": result.log_excerpt,
+        "overfull_vbox_pt": result.overfull_vbox_pt,
         "pdf_base64": base64.b64encode(result.pdf).decode() if result.pdf else None,
     }
 
@@ -135,6 +152,10 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
         language = payload.get("language")
         if language not in ("fr", "en"):
             raise HTTPException(status_code=422, detail="Choisir la langue du CV (fr ou en)")
+        generation_started_at = datetime.now(UTC)
+        generation_started = time.perf_counter()
+        debug_enabled = os.getenv("LLM_DEBUG", "0").strip() == "1"
+        debug_steps: list[dict] = []
         offer = load_job(job_id)
         success, _ = latest_for_job(engine, job_id)
         analysis = success.result if success else None
@@ -152,11 +173,15 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             except PersonalError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from None
             try:
-                context = build_context(profile(), offer, analysis, personal, language)
+                candidate = profile()
+                context = build_context(candidate, offer, analysis, personal, language)
             except PrivacyError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from None
-            settings = load_settings().llm
-            content = await generate_cv_content(context, language, personal, settings=settings)
+            settings = load_settings().for_task("cv")
+            generation_trace: dict[str, object] = {}
+            content = await generate_cv_content(
+                context, language, personal, settings=settings, trace=generation_trace
+            )
 
             async def shorter(previous):
                 return await generate_cv_content(
@@ -166,20 +191,42 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                     settings=settings,
                     density="shorter",
                     previous=previous,
+                    trace=generation_trace,
                 )
 
+            async def fuller(previous):
+                return await generate_cv_content(
+                    context,
+                    language,
+                    personal,
+                    settings=settings,
+                    density="fuller",
+                    previous=previous,
+                    trace=generation_trace,
+                )
+
+            protected_bullets = {
+                ref_id: reference.protected_facts
+                for ref_id, reference in context.refs.items()
+                if reference.kind == "experience" and reference.protected_facts
+            }
             build = await build_cv(
                 content,
                 personal,
                 language,
                 compiler(),
                 shorten=shorter,
+                expand=fuller,
                 cancelled=request.is_disconnected,
+                protected_bullets=protected_bullets,
+                debug_steps=debug_steps if debug_enabled else None,
             )
         except CvCancelled:
             raise HTTPException(status_code=499, detail="Génération interrompue") from None
         except (CvGenerationError, LlmError) as error:
             raise HTTPException(status_code=502, detail=str(error)) from None
+        except RenderError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
         except httpx.HTTPError:
             raise HTTPException(
                 status_code=502, detail="Le service du modèle LLM est inaccessible"
@@ -187,8 +234,99 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
         finally:
             app.state.cv_running.discard(job_id)
         LOG.info("CV %s généré pour l'annonce %s : %s", language, job_id, build.steps)
+        llm_calls = generation_trace.get("llm_calls", [])
+        if not isinstance(llm_calls, list):
+            llm_calls = []
+
+        def metric_total(key: str):
+            values = [
+                call.get(key)
+                for call in llm_calls
+                if isinstance(call, dict) and isinstance(call.get(key), (int, float))
+            ]
+            return sum(values) if values else None
+
+        cv_cost = metric_total("cost_usd_estimate")
+        analysis_cost = (analysis.get("analysis_metadata") or {}).get("cost_usd_estimate")
+        known_costs = [
+            value for value in (analysis_cost, cv_cost) if isinstance(value, (int, float))
+        ]
+        metadata = {
+            "job_id": job_id,
+            "analysis_id": success.id,
+            "model": settings.model,
+            "prompt_version": CV_PROMPT_VERSION,
+            "schema_version": CV_SCHEMA_VERSION,
+            "prompt_fingerprint": digest(CV_SYSTEM),
+            "generated_at": generation_started_at.isoformat(),
+            "generation_seconds": round(time.perf_counter() - generation_started, 1),
+            "llm_attempts": generation_trace.get("llm_attempts", 0),
+            "api_attempts": generation_trace.get("api_attempts", 0),
+            "repair_attempts": generation_trace.get("repair_attempts", 0),
+            "compile_attempts": sum(
+                not step.startswith("Compilation impossible") for step in build.steps
+            ),
+            "profile_fingerprint": digest(context.payload["candidate_profile"]),
+            "generalist_reference_used": "generalist_cv_reference" in context.payload,
+            "generalist_reference_fingerprint": (
+                digest(context.payload["generalist_cv_reference"])
+                if "generalist_cv_reference" in context.payload else None
+            ),
+            "offer_fingerprint": digest(context.payload["job_offer"]),
+            "analysis_fingerprint": digest(context.payload["job_analysis"]),
+            "provider": provider_of(settings.model),
+            "reasoning_effort": settings.reasoning_effort
+            if provider_of(settings.model) == "openai"
+            else None,
+            "input_tokens": metric_total("prompt_tokens"),
+            "cached_input_tokens": metric_total("cached_prompt_tokens"),
+            "output_tokens": metric_total("output_tokens"),
+            "reasoning_tokens": metric_total("reasoning_tokens"),
+            "cost_usd_estimate": cv_cost,
+            "analysis_cost_usd_estimate": analysis_cost,
+            "candidature_cost_usd_estimate": sum(known_costs) if known_costs else None,
+            "candidature_cost_complete": len(known_costs) == 2,
+            "content_validation": "passed",
+            "privacy_validation": "passed",
+            "one_page_a4": build.conform,
+            "remaining_vertical_pt": build.result.remaining_vertical_pt if build.result else None,
+        }
+        if debug_enabled:
+            compiler_result = build.result
+            compile_log = compiler_result.log_excerpt if compiler_result else ""
+            if compile_log:
+                if find_private_data(compile_log, personal):
+                    compile_log = "[masqué : donnée personnelle détectée dans le journal]"
+                else:
+                    compile_log = sanitize_text(compile_log, personal)[0]
+            safe_content, _ = sanitize_value(build.content.model_dump(mode="json"), personal)
+            errors = compiler_result.errors if compiler_result else []
+            warnings = compiler_result.warnings if compiler_result else []
+            safe_errors = [sanitize_text(item, personal)[0] for item in errors]
+            safe_warnings = [sanitize_text(item, personal)[0] for item in warnings]
+            metadata["debug_trace"] = {
+                "filtered_context": context.payload,
+                "llm_calls": generation_trace.get("debug_calls", []),
+                "optional_selection_reasons": generation_trace.get(
+                    "optional_selection_reasons", {}
+                ),
+                "parsed_and_normalized_json": generation_trace.get("normalized_json"),
+                "final_content": safe_content,
+                "pipeline_steps": debug_steps,
+                "compilation": {
+                    "pages": compiler_result.pages if compiler_result else 0,
+                    "a4": compiler_result.a4 if compiler_result else False,
+                    "remaining_vertical_pt": (
+                        compiler_result.remaining_vertical_pt if compiler_result else None
+                    ),
+                    "errors": safe_errors,
+                    "warnings": safe_warnings,
+                    "log_excerpt": compile_log,
+                },
+            }
         return JSONResponse(
-            _serialize(build, safe_basename(job_id, offer, language), personal), headers=_NO_STORE
+            _serialize(build, safe_basename(job_id, offer, language), personal, metadata),
+            headers=_NO_STORE,
         )
 
     @app.post("/jobs/{job_id}/cv/compile")

@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from datetime import date
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -32,6 +33,9 @@ _FRENCH_MONTHS = {
     "decembre": 12,
     "dec": 12,
 }
+
+CvPriority = Literal["required", "high", "medium", "low"]
+CvHighlight = Annotated[str, Field(min_length=1, max_length=175)]
 
 
 def _month(value: object) -> str | None:
@@ -75,12 +79,19 @@ def _url(value: str | None) -> str | None:
 
 
 class Experience(StrictModel):
+    id: str | None = Field(default=None, max_length=100)
     job_title: str = Field(min_length=1)
     organization: str = Field(min_length=1)
     url: str | None = None
     start_date: str | None = None
     end_date: str | None = None
     description: str = ""
+    mandatory: bool = False
+    include_by_default: bool = True
+    experience_type: Literal["employment", "transverse_assignment"] = "employment"
+    parent_experience: str | None = Field(default=None, max_length=100)
+    cv_priority: CvPriority = "medium"
+    cv_highlights: list[CvHighlight] = Field(default_factory=list, max_length=5)
     # Ancien schéma : accepté à l'import, fusionné dans la description.
     responsibilities: list[str] = Field(default_factory=list, exclude=True)
     achievements: list[str] = Field(default_factory=list, exclude=True)
@@ -104,13 +115,20 @@ class Experience(StrictModel):
 
 
 class Education(StrictModel):
+    id: str | None = Field(default=None, max_length=100)
     institution: str = Field(min_length=1)
+    institution_en: str | None = Field(default=None, max_length=150)
     qualification: str = Field(min_length=1)
+    qualification_en: str | None = Field(default=None, max_length=180)
     url: str | None = None
     field_of_study: str = ""
+    field_of_study_en: str = ""
     start_date: str | None = None
     end_date: str | None = None
     description: str = ""
+    description_en: str = ""
+    status: Literal["completed", "in_progress"] | None = None
+    cv_priority: CvPriority = "medium"
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
@@ -130,9 +148,12 @@ class Education(StrictModel):
 
 
 class Project(StrictModel):
+    id: str | None = Field(default=None, max_length=100)
     name: str = Field(min_length=1)
+    name_en: str | None = Field(default=None, max_length=160)
     url: str | None = None
     description: str = ""
+    cv_priority: CvPriority = "medium"
     technologies: list[str] = Field(default_factory=list, exclude=True)
     achievements: list[str] = Field(default_factory=list, exclude=True)
     role: str | None = Field(default=None, exclude=True)
@@ -146,8 +167,14 @@ class Project(StrictModel):
 
 class Language(StrictModel):
     name: str = Field(min_length=1)
+    name_en: str | None = Field(default=None, max_length=80)
     level: str = Field(min_length=1)
+    level_en: str | None = Field(default=None, max_length=100)
     description: str = ""
+    description_en: str = ""
+    certification_name: str | None = Field(default=None, max_length=100)
+    certification_score: int | None = Field(default=None, ge=0, le=1000)
+    certification_max_score: int | None = Field(default=None, ge=1, le=1000)
 
 
 class ProfessionalLink(StrictModel):
@@ -221,6 +248,21 @@ class Candidate(StrictModel):
             keys = [name.strip().casefold() for name in names]
             if len(keys) != len(set(keys)):
                 raise ValueError("Les compétences et qualités doivent être uniques")
+        ids = [
+            item.id
+            for item in [*self.experiences, *self.education, *self.projects]
+            if item.id
+        ]
+        if len(ids) != len(set(ids)):
+            raise ValueError(
+                "Les identifiants des expériences, formations et projets doivent être uniques"
+            )
+        experience_ids = {item.id for item in self.experiences if item.id}
+        if any(
+            item.parent_experience and item.parent_experience not in experience_ids
+            for item in self.experiences
+        ):
+            raise ValueError("Une mission transverse doit référencer une expérience existante")
         return self
 
 

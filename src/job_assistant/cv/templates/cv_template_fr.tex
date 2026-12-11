@@ -8,6 +8,7 @@
 \renewcommand{\familydefault}{\sfdefault}
 \usepackage[a4paper,left=11mm,right=11mm,top=6mm,bottom=9mm]{geometry}
 \usepackage{microtype,graphicx,xcolor,tikz,enumitem,fontawesome5,tabularx}
+\usepackage{ragged2e}
 \usepackage[hidelinks]{hyperref}
 \input{glyphtounicode}
 \pdfgentounicode=1
@@ -54,10 +55,15 @@
   \vspace{2pt}{\color{rulecolor}\hrule height 0.55pt}\vspace{3pt}}
 \newcommand{\cventry}[3]{%
   \par\vspace{\cvEntryGap}%
-  {\bfseries #1}\enspace{\color{muted}-- #2}\hfill
-  {\color{muted}\fontsize{9}{10.5}\selectfont #3}\par}
+  \noindent\begin{tabularx}{\linewidth}{@{}X>{\raggedleft\arraybackslash}p{50mm}@{}}%
+    {\bfseries #1}\enspace{\color{muted}-- #2} &
+    {\mbox{\color{muted}\fontsize{9}{10.5}\selectfont #3}}%
+  \end{tabularx}\par}
 \newcommand{\education}[3]{%
-  \par\vspace{\cvEducationGap}\textbf{#1}\hfill{\color{muted}\fontsize{9}{10.5}\selectfont #2}\par
+  \par\vspace{\cvEducationGap}%
+  \noindent\begin{tabularx}{\linewidth}{@{}X>{\raggedleft\arraybackslash}p{50mm}@{}}%
+    \textbf{#1} & {\mbox{\color{muted}\fontsize{9}{10.5}\selectfont #2}}%
+  \end{tabularx}\par
   #3\par}
 \newcommand{\skill}[2]{\textbf{#1}\enspace #2\par\vspace{1pt}}
 \newcommand{\project}[2]{\textbf{#1}\enspace #2\par\vspace{2pt}}
@@ -108,6 +114,8 @@
 \newcommand{\cvProjects}{%
 %%CV:PROJECTS%%
 }
+\newcommand{\cvProjectsLink}{}
+%%CV:PROJECTS_LINK%%
 \newsavebox{\cvHeaderText}
 \newsavebox{\cvHeaderContacts}
 \begin{document}
@@ -148,7 +156,9 @@
 \hypersetup{urlcolor=accent,linkcolor=accent}
 
 \cvsection{PROFIL}
+{\justifying\setlength{\parindent}{0pt}
 %%CV:PROFILE%%
+\par}
 
 \cvsection{EXPÉRIENCES PROFESSIONNELLES}
 %%CV:EXPERIENCES%%
@@ -167,7 +177,7 @@
 \end{minipage}\par
 
 \ifx\cvProjects\empty\else
-  \cvsection{PROJETS}
+  \cvsection{PROJETS SÉLECTIONNÉS\hfill{\normalfont\fontsize{8}{9}\selectfont\cvProjectsLink}}
   \cvProjects
 \fi
 
@@ -181,4 +191,5 @@
 \ifx\cvInterests\empty\else
   \skill{Centres d'intérêt :}{\cvInterests}
 \fi
+\typeout{CV_REMAINING_VERTICAL_PT:\the\dimexpr\textheight-\pagetotal\relax}
 \end{document}

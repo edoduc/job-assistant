@@ -16,6 +16,7 @@ from job_assistant.cv.latex import (
     render_cv,
     split_skills,
 )
+from job_assistant.cv.personal import PersonalData
 
 
 @pytest.fixture
@@ -39,8 +40,13 @@ def test_escape_neutralises_commands() -> None:
 
 def test_escape_typography_and_unsupported_characters() -> None:
     assert escape_tex("l\u2019\u00e9quipe \u2014 \u201ctest\u201d") == "l'\u00e9quipe --- ``test''"
-    assert escape_tex("a\x00b\U0001f600c\x1b") == "abc"
+    assert escape_tex("a\x00b\x1bc") == "abc"
     assert escape_tex("  plusieurs \n lignes\t ") == "plusieurs lignes"
+
+
+def test_escape_rejects_printable_unsupported_characters() -> None:
+    with pytest.raises(RenderError, match=r"U\+1F600"):
+        escape_tex("emoji \U0001f600")
 
 
 def test_escape_url_scheme_and_characters() -> None:
@@ -51,15 +57,32 @@ def test_escape_url_scheme_and_characters() -> None:
             escape_url(bad)
 
 
-def test_contacts_are_escaped_and_abbreviated(personal) -> None:
+def test_contacts_are_escaped_without_abbreviation(personal) -> None:
     contacts = render_contacts(personal, "fr")
     assert r"\href{tel:+33612345678}{06 12 34 56 78}" in contacts
     assert r"\href{mailto:jean.dupont@example.org}" in contacts
     assert r"\href{https://www.linkedin.com/in/jdupont-demo}{LinkedIn}" in contacts
     assert r"\faMapMarker*" in contacts
-    short = render_contacts(personal, "en", abbreviate=2)
-    assert "Lyon, France" not in short
-    assert "{Lyon}" in short
+    unchanged = render_contacts(personal, "en", abbreviate=2)
+    assert "Lyon, France" in unchanged
+    assert "{LinkedIn}" in unchanged
+
+
+def test_selected_projects_github_link_is_local_and_optional(personal) -> None:
+    french = render_cv(sample_content(), personal, "fr")
+    english = render_cv(sample_content(), personal, "en")
+    assert r"PROJETS SÉLECTIONNÉS" in french
+    assert r"\href{https://github.com/jdupont-demo}{Autres projets sur GitHub}" in french
+    assert r"\href{https://github.com/jdupont-demo}{More projects on GitHub}" in english
+
+    contact = personal.config.contact.model_copy(
+        update={"github": personal.config.contact.github.model_copy(update={"url": ""})}
+    )
+    without_github = PersonalData(
+        config=personal.config.model_copy(update={"contact": contact}), photo=personal.photo
+    )
+    tex = render_cv(sample_content(), without_github, "fr")
+    assert "Autres projets sur GitHub" not in tex
 
 
 def test_split_skills_keeps_order_and_categories() -> None:
@@ -128,5 +151,8 @@ def test_templates_and_fragments_are_consistent(personal) -> None:
         template = load_template(language)
         markers = set(re.findall(r"^%%CV:([A-Z_]+)%%$", template, re.MULTILINE))
         assert markers == set(fragments)
+        assert r"\begin{tabularx}{\linewidth}" in template
+        assert r"\arraybackslash}p{50mm}" in template
+        assert r"\mbox{\color{muted}\fontsize{9}{10.5}\selectfont #3}" in template
     with pytest.raises(RenderError):
         load_template("de")

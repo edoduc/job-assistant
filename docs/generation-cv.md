@@ -1,6 +1,6 @@
 # Génération du CV personnalisé
 
-Depuis la page d'une annonce analysée, le bouton **Générer le CV** produit un CV LaTeX d'une page A4, adapté à l'offre, en français ou en anglais. Le contenu professionnel est rédigé par le modèle LLM configuré ; les données personnelles restent locales ; le PDF est compilé dans un service isolé.
+Depuis la page d'une annonce analysée, le bouton **Générer le CV** produit un CV LaTeX adapté à l'offre, en français ou en anglais. Le LLM ne renvoie que les choix éditoriaux ; les faits fixes sont assemblés depuis `profile.yaml` et `personal.yaml`. Les données personnelles restent locales et le PDF est compilé dans un service isolé.
 
 ## Prérequis
 
@@ -27,39 +27,61 @@ Copy-Item config/personal.example.yaml config/personal.yaml
 
 Ce fichier et `config/assets/` sont ignorés par Git. Les messages d'erreur ne reprennent jamais les valeurs saisies. Sans photo, le modèle affiche un pictogramme.
 
+## Base généraliste de rédaction (FR/EN)
+
+Le dossier local `config/cv_examples/` contient les deux références validées :
+
+- `cv_generaliste_fr.tex` et `cv_generaliste_en.tex` : documents originaux, conservés intégralement (ils contiennent des coordonnées personnelles). Ils ne sont jamais ouverts par le code de génération ni envoyés au modèle. Pour les compiler manuellement, placer une copie locale de la photo `photo.jpg` à côté du fichier, ou utiliser le pictogramme de secours.
+- `cv_generaliste_fr.json` et `cv_generaliste_en.json` : projection éditoriale de ces documents, sans identité, coordonnées, liens, photo ou LaTeX. Ces fichiers seuls sont utilisés comme base de rédaction ; ils ne sont pas un modèle de sortie imposé.
+
+Le dossier est ignoré par Git et exclu du contexte de build Docker ; il est accessible au service `web` via le montage existant de `config/`. Le chemin est résolu relativement au dossier de `PERSONAL_CONFIG_PATH` (par défaut `config/personal.yaml`). Si les fichiers manquent, sont illisibles, ou si les références des expériences ne correspondent pas au parcours actif, la génération fonctionne sans exemple. Pour les modifications ultérieures des exemples, mettre à jour aussi la projection JSON : aucune conversion LaTeX automatique n'est exécutée.
+
+Le profil professionnel actif reste la seule source factuelle. Le modèle reçoit la base correspondant à la langue, le profil complet, l'offre et son analyse, puis adapte uniquement les choix éditoriaux. Les compétences et qualités de l'exemple sont rapprochées des libellés exacts du profil et les projets absents en sont retirés. Les intitulés anglais validés des expériences sont injectés localement, sans ajout de mention de statut ; la traduction des deux réalisations chiffrées et des principaux libellés anglais est déterministe. Les libellés non couverts par cette table restent ceux du profil. Les résumés courts de formation issus des exemples sont utilisés uniquement si l'empreinte des données de formation courantes correspond à celle enregistrée ; sinon le code reprend le profil actuel. Les dates restent calculées depuis le profil. Ne pas modifier artificiellement les empreintes pour forcer un ancien résumé après modification du profil.
+
+Les prompts ont été raccourcis. Le nombre de projets (jusqu'à trois), de catégories de compétences (environ six à huit) et la longueur du profil sont des objectifs éditoriaux, pas des motifs de rejet en cas de réponse plus courte. Le schéma conserve des bornes de sécurité et les validations de provenance, de confidentialité, de références obligatoires et des réalisations protégées. Une puce regroupée est admise lorsqu'elle conserve le passage protégé (avec les variantes FEM approuvées, ponctuation et espaces tolérés). Il ne s'agit pas d'une validation sémantique exhaustive. La priorité éditoriale est distincte de l'obligation de conserver une expérience ; la compaction peut donc réduire une expérience obligatoire sans la supprimer. Le profil est justifié, sans retrait de première ligne, dans les deux templates.
+
+Dans `generation_metadata`, `generalist_reference_used` permet de vérifier que la base a été chargée, et `generalist_reference_fingerprint` identifie la projection utilisée. En mode `LLM_DEBUG=1`, `filtered_context.generalist_cv_reference` contient le contexte nettoyé effectivement envoyé au modèle.
+
 ## Fonctionnement
 
 ```mermaid
 flowchart LR
     A[Annonce + profil + analyse] --> B[Nettoyage des données privées]
-    B --> C[LLM : contenu JSON]
-    C --> D[Validation stricte + faits du profil]
-    D --> E[Modèle LaTeX FR/EN]
+    B --> C[LLM : sélection et rédaction JSON]
+    C --> D[Validation des références et faits]
+    D --> E[Assemblage des faits fixes par le code]
+    E --> F[Modèle LaTeX FR/EN]
     P[personal.yaml local] --> E
-    E --> F[Compilation isolée]
-    F --> G{1 page A4 ?}
-    G -- non --> H[Réduction progressive]
-    H --> F
-    G -- oui --> I[Fenêtre : LaTeX + aperçu PDF]
+    F --> G[Compilation isolée]
+    G --> H{1 page A4 ?}
+    H -- non --> I[Réduction sans couper les textes]
+    I --> F
+    H -- oui --> K{Espace libre important ?}
+    K -- non --> J[Fenêtre : LaTeX + aperçu PDF]
+    K -- oui --> L[Une tentative éditoriale plus dense]
+    L --> M{Version conforme et plus remplie ?}
+    M -- oui --> J
+    M -- non --> J
 ```
 
-1. **Contexte envoyé au modèle** : offre (titre, entreprise, lieu, contrat, description), profil professionnel et recommandations de l'analyse (missions, adéquation, titre de CV conseillé, points à valoriser). Le nom, l'e-mail, le téléphone, les URL, la photo et les loisirs ne sont **jamais** inclus : les valeurs de `personal.yaml`, ainsi que toute adresse e-mail, URL ou numéro détecté dans le texte libre, sont retirés ; si une donnée ne peut pas l'être, l'envoi est bloqué.
-2. **Prompt dédié** : `CV_SYSTEM` (`src/job_assistant/cv/prompts.py`), indépendant du prompt d'analyse. Le modèle ne renvoie que du JSON conforme à `cv_content.schema.json`.
-3. **Validation** : schéma strict (longueurs, nombre d'éléments, champs inconnus refusés), références `source_ref` vérifiées, absence de donnée personnelle dans la réponse. Une seule demande de correction est faite en cas d'échec.
-4. **Faits du profil** : pour une entrée rattachée au profil, l'employeur, l'établissement et les dates viennent du profil (localisés), pas du modèle ; l'ordre est antéchronologique.
-5. **Rendu LaTeX** déterministe : chaque valeur est échappée caractère par caractère (`\ { } % $ & # _ ^ ~`, typographie, caractères non pris en charge écartés), les liens sont limités à `https:`, `mailto:` et `tel:`. Le modèle ne peut injecter aucune commande LaTeX.
+1. **Contexte envoyé au modèle** : offre, profil professionnel, base généraliste si disponible et recommandations de l'analyse. Les faits structurés déjà présents sur l'offre (entreprise, localisation, contrat, télétravail, salaire, publication) priment sur l'extraction LLM. Une référence extraite n'est affichée que si elle figure dans le texte de l'annonce. Le nom, l'e-mail, le téléphone, les URL, la photo et les loisirs ne sont **jamais** inclus : les valeurs de `personal.yaml`, ainsi que toute adresse e-mail, URL ou numéro détecté dans le texte libre, sont retirés ; si une donnée ne peut pas l'être, l'envoi est bloqué.
+2. **Prompt dédié** : `CV_SYSTEM` (`src/job_assistant/cv/prompts.py`), indépendant de l'analyse d'offre. Le modèle reçoit le profil professionnel et renvoie seulement titre, sous-titre, profil, références d'expériences/projets, bullets, regroupements de compétences et qualités (`CvGeneration`). Il ne génère ni dates, entreprises, formations, langues, certifications, coordonnées ou mise en page.
+3. **Validation** : schéma strict, IDs de références vérifiés, expériences obligatoires requises, justification interne pour toute mission transverse facultative, compétences limitées à la taxonomie et aux entrées du profil, faits protégés, doublons et données personnelles contrôlés. Une seule demande de correction est faite en cas d'échec.
+4. **Assemblage fixe** : le code ajoute les intitulés sans ajout de statut, entreprises, dates, formations bilingues, langues/certifications et niveaux de compétences déclarés. Les périodes d'expérience sont calculées depuis le profil ; les formations affichent les années et respectent leur statut explicite. Les expériences obligatoires et leurs `cv_highlights` ne peuvent être supprimés par la compaction. Les IDs de profil sont stables ; les références de secours servent seulement aux anciens profils sans ID.
+5. **Rendu LaTeX** déterministe : chaque valeur est échappée caractère par caractère (`\ { } % $ & # _ ^ ~`, typographie). Les caractères de contrôle non imprimables sont écartés ; un caractère imprimable non pris en charge interrompt le rendu avec une erreur explicite (HTTP 422), sans amputer silencieusement le texte. Les liens sont limités à `https:`, `mailto:` et `tel:`. Le modèle ne peut injecter aucune commande LaTeX. « Autres projets sur GitHub » est un lien local configuré, jamais transmis au modèle.
 6. **Compilation et page A4** : voir ci-dessous.
 
 ## Tenir sur une page A4
 
-Le contrôle porte sur le PDF produit : une seule page, format A4, aucune erreur LaTeX, bandeau sans débordement, aucune ligne trop large (≥ 4 pt). Sinon, la stratégie suivante est appliquée, étape par étape, en s'arrêtant à la première réussite :
+Le contrôle porte sur le PDF produit : une seule page, format A4, aucune erreur LaTeX, bandeau sans débordement, aucun débordement horizontal ou vertical significatif (≥ 4 pt). Les intitulés et dates d'expériences/formations utilisent des colonnes distinctes pour éviter leur chevauchement. Sinon, la stratégie suivante est appliquée, étape par étape, en s'arrêtant à la première réussite :
 
-1. abréger le bandeau (titre, sous-titre, contacts) ;
-2. préréglages de mise en page compacts (densité 1 puis 2) ;
-3. réductions déterministes cumulatives : retrait des projets, limitation des compétences, des puces, des détails de formation ;
-4. en dernier recours, une demande de condensation au modèle (même contexte, contenu précédent fourni).
+1. préréglages de mise en page compacts (densité 1 puis 2) ;
+2. réductions déterministes cumulatives des éléments facultatifs complets et des bullets non protégés, selon leur priorité ;
+3. en dernier recours, une demande de condensation éditoriale au modèle (même contexte et contenu éditorial précédent).
 
-Les faits (employeurs, dates, diplômes) ne sont jamais modifiés. En cas d'échec final, le LaTeX reste modifiable mais l'export PDF est désactivé. L'historique des étapes figure dans les détails de compilation.
+Les faits (employeurs, dates, diplômes, certifications, résultats source) ne sont jamais modifiés ou coupés. Aucun titre, contact, mot, phrase ou description de formation n'est tronqué. Si la mise en page déborde, le code réduit des éléments éditoriaux complets ; si une page lisible n'est toujours pas possible, le LaTeX reste modifiable, un avertissement est affiché et l'export PDF conforme est désactivé. L'historique des étapes et débordements figure dans les détails de compilation.
+
+Quand la première compilation tient sur une page A4 mais laisse un espace vertical important, une seule nouvelle rédaction éditoriale peut développer le profil et les éléments pertinents. Le modèle ne reçoit que le contenu éditorial précédent ; formations, langues, certifications et autres faits fixes restent assemblés par le code. La nouvelle version n'est conservée que si elle reste conforme et réduit l'espace libre. En cas d'échec, de débordement ou d'absence d'amélioration, le CV initial est restauré. L'espace vertical mesuré figure dans les métadonnées et les détails de compilation.
 
 ## Fenêtre de résultat
 
@@ -68,6 +90,10 @@ Les faits (employeurs, dates, diplômes) ne sont jamais modifiés. En cas d'éch
 - **Enregistrer le LaTeX** : fichier `.tex` ; **LaTeX + photo (ZIP)** : archive compilable ailleurs.
 - **Enregistrer le PDF** : disponible seulement si le PDF correspond au LaTeX affiché et respecte une page A4 ; après toute modification, il faut recompiler. Le PDF exporté est donc toujours celui du dernier LaTeX édité.
 - **Fermer** : une confirmation est demandée si des modifications ne sont pas enregistrées. Le CV n'est pas stocké par l'application.
+
+## Traçabilité
+
+La réponse de génération inclut `generation_metadata` : modèle, versions du prompt et du schéma, analyse source, date et durée, nombre d'appels LLM/de réparations/de compilations, empreintes SHA-256 du profil professionnel, de l'offre et de l'analyse après filtrage, validations et raisons des sélections facultatives. En mode `LLM_DEBUG=1`, les traces distinguent JSON éditorial, contenu assemblé, réductions et compilation ; elles ne contiennent ni clés API ni données personnelles détectées. Le CV et ses métadonnées ne sont pas persistés par l'application.
 
 ## Service de compilation (Docker)
 
@@ -104,7 +130,7 @@ Pour un poste disposant de TeX Live, avec `CV_COMPILER_MODE=local` **et** `CV_AL
 ## Modèles et schéma
 
 - `src/job_assistant/cv/templates/cv_template_fr.tex` et `cv_template_en.tex` : modèles à marqueurs `%%CV:NOM%%` (une ligne par marqueur).
-- `src/job_assistant/cv/cv_content.schema.json` : schéma du contenu renvoyé par le modèle.
+- `src/job_assistant/cv/cv_content.schema.json` : schéma éditorial renvoyé par le modèle (`CvGeneration`) ; les objets complets de rendu (`CvContent`) sont assemblés en code.
 
 Modifier la mise en page = modifier les modèles (conserver les marqueurs) ; un test vérifie la cohérence marqueurs/fragments.
 

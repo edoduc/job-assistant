@@ -1,23 +1,47 @@
 {% extends "base.html" %}
 {% block content %}
 {% set sections = [
-  ('experiences', 'Expériences professionnelles', [('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations')]),
-  ('education','Formation',[('qualification','Diplôme ou certification'),('institution','Établissement'),('url','Site web de la formation'),('field_of_study','Domaine de spécialisation'),('start_date','Date de début'),('end_date','Date de fin'),('description','Enseignements et réalisations')]),
-  ('projects','Projets',[('name','Nom du projet'),('url','Lien du projet'),('description','Description et réalisations')]),
-  ('languages','Langues',[('name','Langue'),('level','Niveau'),('description','Informations complémentaires')]),
+  ('experiences', 'Expériences professionnelles', [('id','Identifiant stable'),('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations'),('mandatory','Expérience obligatoire'),('include_by_default','Inclure par défaut'),('experience_type','Type d’expérience'),('parent_experience','Identifiant de l’expérience parente'),('cv_highlights','Réalisations à préserver dans le CV (une par ligne)'),('cv_priority','Priorité éditoriale')]),
+  ('education','Formation',[('id','Identifiant stable'),('qualification','Intitulé officiel (français)'),('qualification_en','Intitulé officiel (anglais)'),('institution','Établissement (français)'),('institution_en','Établissement (anglais)'),('url','Site web de la formation'),('field_of_study','Domaine de spécialisation (français)'),('field_of_study_en','Domaine de spécialisation (anglais)'),('start_date','Date de début'),('end_date','Date de fin prévisionnelle/réelle'),('status','Statut'),('description','Description de référence (français)'),('description_en','Description de référence (anglais)'),('cv_priority','Priorité éditoriale')]),
+  ('projects','Projets',[('id','Identifiant stable'),('name','Nom du projet (français)'),('name_en','Nom du projet (anglais)'),('url','Lien du projet'),('description','Description et réalisations'),('cv_priority','Priorité éditoriale')]),
+  ('languages','Langues',[('name','Langue (français)'),('name_en','Langue (anglais)'),('level','Niveau (français)'),('level_en','Niveau (anglais)'),('description','Informations complémentaires (français)'),('description_en','Informations complémentaires (anglais)'),('certification_name','Certification'),('certification_score','Score'),('certification_max_score','Score maximal')]),
+  ('skills','Compétences',[('id','Identifiant stable'),('name','Compétence'),('category','Catégorie'),('level','Niveau de pratique'),('years_practice','Années de pratique'),('evidence','Preuve déclarée')]),
   ('urls','Liens professionnels',[('title','Intitulé'),('url','URL')])
 ] %}
 {% macro field(key, label, value='', required=false) %}
+  {% if key in ('mandatory','include_by_default') %}
+    {% set checked = value if value is boolean else key == 'include_by_default' %}
+    <label class="profile-binary-field"><input name="{{ key }}" type="checkbox" value="true" {% if checked %}checked{% endif %}> {{ label }}</label>
+  {% else %}
   <label>{{ label }}
-    {% if key == 'description' %}
+    {% if key in ('description','description_en') %}
       <textarea name="{{ key }}" rows="5" class="counted-text" {% if required %}required{% endif %}>{{ value or '' }}</textarea>
+    {% elif key == 'cv_highlights' %}
+      <textarea name="{{ key }}" rows="4" class="counted-text">{{ (value or [])|join('\n') }}</textarea>
+    {% elif key == 'cv_priority' %}
+      {% set priority = value or 'medium' %}
+      <select name="cv_priority">
+        <option value="required" {% if priority == 'required' %}selected{% endif %}>À conserver</option>
+        <option value="high" {% if priority == 'high' %}selected{% endif %}>Prioritaire</option>
+        <option value="medium" {% if priority == 'medium' %}selected{% endif %}>Complémentaire</option>
+        <option value="low" {% if priority == 'low' %}selected{% endif %}>Facultatif</option>
+      </select>
+    {% elif key == 'experience_type' %}
+      <select name="experience_type"><option value="employment" {% if value != 'transverse_assignment' %}selected{% endif %}>Expérience professionnelle</option><option value="transverse_assignment" {% if value == 'transverse_assignment' %}selected{% endif %}>Mission transverse</option></select>
+    {% elif key == 'status' %}
+      <select name="status"><option value="">Non précisé</option><option value="completed" {% if value == 'completed' %}selected{% endif %}>Terminée</option><option value="in_progress" {% if value == 'in_progress' %}selected{% endif %}>En cours</option></select>
+    {% elif key == 'level' and kind == 'skills' %}
+      <select name="level"><option value="">Non précisé</option><option value="BEGINNER" {% if value == 'BEGINNER' %}selected{% endif %}>Débutant</option><option value="INTERMEDIATE" {% if value == 'INTERMEDIATE' %}selected{% endif %}>Intermédiaire</option><option value="ADVANCED" {% if value == 'ADVANCED' %}selected{% endif %}>Avancé</option><option value="EXPERT" {% if value == 'EXPERT' %}selected{% endif %}>Expert</option></select>
     {% elif key in ('start_date','end_date') %}
       <input name="{{ key }}" type="month" value="{{ value or '' }}">
+    {% elif key in ('certification_score','certification_max_score') %}
+      <input name="{{ key }}" type="number" min="0" max="1000" value="{{ value if value is not none else '' }}">
     {% else %}
       <input name="{{ key }}" type="{{ 'url' if key == 'url' else 'text' }}" value="{{ value or '' }}" {% if required %}required{% endif %} class="counted-text">
     {% endif %}
-    {% if key not in ('start_date','end_date') %}<small class="char-count" aria-live="off">0 caractères</small>{% endif %}
+    {% if key not in ('start_date','end_date','certification_score','certification_max_score') %}<small class="char-count" aria-live="off">0 caractères</small>{% endif %}
   </label>
+  {% endif %}
 {% endmacro %}
 <div class="profile-toolbar panel padded">
   <form method="post" action="/profile/cv/upload" enctype="multipart/form-data" class="profile-import" id="cv-upload-form">
@@ -33,7 +57,7 @@
   </form>
 </div>
 <details class="panel padded profile-section profile-collapsible" id="presentation">
-  <summary class="profile-category-title">Présentation professionnelle <small class="profile-token-count" data-token-key="presentation">—</small></summary>
+  <summary class="profile-category-title">Présentation professionnelle {% if show_token_counter %}<small class="profile-token-count" data-token-key="presentation">—</small>{% endif %}</summary>
   <div class="profile-collapsible-content">
     <div class="profile-section-heading profile-section-actions">
       <button type="button" class="secondary profile-edit-toggle" data-edit-target="presentation-form" aria-expanded="false">Modifier</button>
@@ -56,7 +80,7 @@
 </details>
 {% for kind, section_title, fields in sections %}
 <details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
-  <summary class="profile-category-title">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> <small class="profile-token-count" data-token-group="{{ kind }}">—</small></summary>
+  <summary class="profile-category-title">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-group="{{ kind }}">—</small>{% endif %}</summary>
   <div class="profile-collapsible-content">
   {% for item in candidate[kind] %}
     {% set form_id = kind ~ '-edit-' ~ loop.index0 %}
@@ -66,7 +90,7 @@
         {% if kind in ('experiences', 'education') %}
           <span class="profile-record-meta">{{ item.start_date or '—' }}{% if item.end_date %} – {{ item.end_date }}{% else %} – En cours{% endif %}</span>
         {% elif kind == 'languages' %}<span class="profile-record-meta">{{ item.level }}</span>{% endif %}
-        <small class="profile-token-count" data-token-key="{{ kind }}:{{ loop.index0 }}">—</small>
+        {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}:{{ loop.index0 }}">—</small>{% endif %}
       </summary>
       <div class="profile-record-body">
         <div class="profile-section-heading profile-section-actions">
@@ -80,11 +104,12 @@
             or (kind == 'education' and key in ('qualification', 'institution', 'start_date', 'end_date'))
             or (kind == 'projects' and key == 'name')
             or (kind == 'languages' and key in ('name', 'level'))
+            or (kind == 'skills' and key == 'name')
             or (kind == 'urls' and key == 'title')
           ) %}
             <div class="profile-readonly-field">
               <span class="muted">{{ label }} :</span>
-              {% if key == 'url' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% else %}<span>{{ value }}</span>{% endif %}
+              {% if key == 'url' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% elif key == 'cv_priority' %}<span>{{ {'required':'À conserver','high':'Prioritaire','medium':'Complémentaire','low':'Facultatif'}.get(value, value) }}</span>{% elif key == 'cv_highlights' %}<ul>{% for highlight in value %}<li>{{ highlight }}</li>{% endfor %}</ul>{% else %}<span>{{ value }}</span>{% endif %}
             </div>
           {% endif %}
         {% endfor %}
@@ -127,9 +152,9 @@
   </div>
 </details>
 {% endfor %}
-{% for kind, title in [('skills','Compétences'),('qualities','Qualités professionnelles')] %}
+{% for kind, title in [('qualities','Qualités professionnelles')] %}
 <details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
-  <summary class="profile-category-title">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> <small class="profile-token-count" data-token-key="{{ kind }}">—</small></summary>
+  <summary class="profile-category-title">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}">—</small>{% endif %}</summary>
   <div class="profile-collapsible-content">
     <div class="profile-section-heading profile-section-actions">
       <button type="button" class="secondary profile-edit-toggle" data-edit-target="{{ kind }}-form" aria-expanded="false">Modifier</button>
@@ -153,12 +178,13 @@
   </div>
 </details>
 {% endfor %}
-<div class="profile-token-summary" aria-label="Informations LLM du profil">
+{% if show_token_counter %}<div class="profile-token-summary" aria-label="Informations LLM du profil">
   <div class="profile-token-use">
     <span>Modèle LLM : <span id="profile-llm-model">—</span></span>
     <span>Fenêtre max de contexte : <span id="profile-llm-context">—</span> tokens</span>
     <span>Tokens du profil : <span id="profile-llm-tokens">Calcul…</span></span>
   </div>
 </div>
+{% endif %}
 <script src="{{ url_for('static',path='/profile.js') }}" defer></script>
 {% endblock %}

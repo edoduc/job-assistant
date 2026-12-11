@@ -33,6 +33,35 @@ def test_profile_is_never_truncated_inside_serialization():
     assert profile_text(person).count("Évolution IA") == 1000
 
 
+def test_analysis_serializes_skill_proficiency_and_language_certification():
+    from job_assistant.domain.candidate import Language
+    from job_assistant.domain.skills import Skill
+
+    person = Candidate(
+        skills=[
+            Skill(
+                name="Python",
+                category="Programmation",
+                level="ADVANCED",
+                years_practice=8,
+            )
+        ],
+        languages=[
+            Language(
+                name="Anglais",
+                level="Professionnel",
+                certification_name="TOEIC",
+                certification_score=910,
+                certification_max_score=990,
+            )
+        ],
+    )
+    text = profile_text(person)
+    assert "Python; catégorie : Programmation; niveau : ADVANCED" in text
+    assert "années de pratique : 8" in text
+    assert "certification : TOEIC 910/990" in text
+
+
 def test_context_configuration():
     assert TaskSettings(model="qwen2.5:3b", num_ctx=8192).num_ctx == 8192
     assert TaskSettings(model="llama3.2:1b", num_ctx=4096).num_ctx == 4096
@@ -92,6 +121,59 @@ def test_semantic_cv_analysis_accepts_only_quoted_evidence(monkeypatch):
     suggestions = asyncio.run(cv.analyze_cv("Expérience Python en entreprise, plusieurs années"))
     assert len(suggestions) == 1
     assert suggestions[0]["fields"]["name"] == "Python"
+
+
+def test_online_cv_import_scrubs_private_values_before_llm(monkeypatch, tmp_path):
+    import asyncio
+    import json
+
+    from cv_support import EMAIL, GITHUB, LINKEDIN, NAME, PHONE, write_personal
+
+    import job_assistant.semantic.cv_import as cv
+    from job_assistant.semantic.llm_client import ChatReply
+    from job_assistant.semantic.settings import LlmSettings, TaskSettings
+
+    monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(write_personal(tmp_path / "cfg")))
+    monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "llm.yaml"))
+    settings = LlmSettings(
+        llm=TaskSettings(), cv_model="hf:meta-llama/Llama-3.3-70B-Instruct"
+    )
+    monkeypatch.setattr(cv, "load_settings", lambda: settings)
+    requests = []
+
+    async def fake_chat(client, model_settings, system, user, schema, **kwargs):
+        requests.append((model_settings.model, user))
+        return ChatReply(content=json.dumps({"suggestions": []}))
+
+    monkeypatch.setattr(cv, "chat", fake_chat)
+    text = (
+        f"{NAME}\n{EMAIL}\n{PHONE}\n{LINKEDIN}\n{GITHUB}\n"
+        "Ingénieur IA. Développement Python et Computer Vision."
+    )
+    assert asyncio.run(cv.analyze_cv(text)) == []
+    model, sent = requests[0]
+    assert model == "hf:meta-llama/Llama-3.3-70B-Instruct"
+    for private in (NAME, EMAIL, PHONE, "linkedin.com", "github.com", "jdupont"):
+        assert private.casefold() not in sent.casefold()
+    assert "Computer Vision" in sent
+
+
+def test_online_cv_import_requires_personal_config(monkeypatch, tmp_path):
+    import asyncio
+
+    import job_assistant.semantic.cv_import as cv
+    from job_assistant.semantic.settings import LlmSettings, TaskSettings
+
+    monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(tmp_path / "absent.yaml"))
+    settings = LlmSettings(llm=TaskSettings(), cv_model="openai:gpt-6.2-sol")
+    monkeypatch.setattr(cv, "load_settings", lambda: settings)
+
+    async def no_call(*args, **kwargs):
+        raise AssertionError("L'import cloud doit être bloqué avant le fournisseur.")
+
+    monkeypatch.setattr(cv, "chat", no_call)
+    with pytest.raises(cv.CvImportPrivacyError, match="personal.yaml"):
+        asyncio.run(cv.analyze_cv("Jane Candidate jane@example.org"))
 
 
 @pytest.mark.parametrize(

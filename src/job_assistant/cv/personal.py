@@ -143,7 +143,7 @@ def _read_photo(config: PersonalConfig, base: Path) -> tuple[bytes | None, list[
     return data, []
 
 
-def load_personal(path: Path | None = None) -> PersonalData:
+def load_personal(path: Path | None = None, *, include_photo: bool = True) -> PersonalData:
     path = path or personal_path()
     if not path.is_file():
         raise PersonalError(
@@ -160,5 +160,5 @@ def load_personal(path: Path | None = None) -> PersonalData:
         config = PersonalConfig.model_validate(raw)
     except ValidationError as error:
         raise PersonalError(f"personal.yaml invalide — {_describe(error)}") from None
-    photo, warnings = _read_photo(config, path.resolve().parent)
+    photo, warnings = _read_photo(config, path.resolve().parent) if include_photo else (None, [])
     return PersonalData(config=config, photo=photo, warnings=warnings)

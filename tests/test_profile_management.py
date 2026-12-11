@@ -51,6 +51,80 @@ def test_yaml_is_only_source_even_when_database_has_profile(environment):
     assert list(tmp_path for tmp_path in path.parent.glob(".profile-*.yaml.tmp")) == []
 
 
+def test_structured_cv_profile_metadata_round_trips_yaml(environment):
+    from job_assistant.domain.candidate import Language, Project
+    from job_assistant.domain.skills import Skill
+
+    _, _, engine, path = environment
+    candidate = Candidate(
+        experiences=[
+            Experience(
+                id="project-manager",
+                job_title="Chef de projet",
+                organization="Example",
+                mandatory=True,
+                include_by_default=True,
+            ),
+            Experience(
+                id="transverse-duty",
+                job_title="Duty Officer",
+                organization="Example",
+                mandatory=False,
+                include_by_default=False,
+                experience_type="transverse_assignment",
+                parent_experience="project-manager",
+            ),
+        ],
+        education=[
+            Education(
+                id="degree",
+                qualification="Mastère Spécialisé IA",
+                qualification_en="Specialized Master in AI",
+                institution="Télécom Paris",
+                institution_en="Télécom Paris",
+                description="Machine Learning.",
+                description_en="Machine learning.",
+                status="completed",
+                start_date="2023-09",
+                end_date="2025-02",
+            )
+        ],
+        projects=[Project(id="project", name="Projet", name_en="Project")],
+        languages=[
+            Language(
+                name="Anglais",
+                name_en="English",
+                level="Professionnel",
+                level_en="Professional",
+                certification_name="TOEIC",
+                certification_score=910,
+                certification_max_score=990,
+            )
+        ],
+        skills=[
+            Skill(
+                id="skill-python",
+                name="Python",
+                category="Programmation",
+                level="ADVANCED",
+                years_practice=8,
+                evidence="Développement en entreprise",
+            )
+        ],
+    )
+    save_profile(engine, candidate)
+    loaded = current_profile(engine, path)
+    assert loaded.experiences[1].parent_experience == "project-manager"
+    assert loaded.experiences[1].experience_type == "transverse_assignment"
+    assert loaded.experiences[1].include_by_default is False
+    assert loaded.education[0].qualification_en == "Specialized Master in AI"
+    assert loaded.education[0].status == "completed"
+    assert loaded.languages[0].certification_score == 910
+    assert loaded.skills[0].category == "Programmation"
+    skill_data = yaml.safe_load(path.read_text(encoding="utf-8"))["candidate"]["skills"][0]
+    assert skill_data["id"] == "skill-python"
+
+
 @pytest.mark.parametrize(
     ("kind", "values"),
     [
@@ -63,6 +137,8 @@ def test_yaml_is_only_source_even_when_database_has_profile(environment):
                 "end_date": "2024-02",
                 "url": "https://acme.test",
                 "description": "Python, entraînement et RAG",
+                "cv_priority": "required",
+                "cv_highlights": "mAP50 de 1,9 % à 19,1 %\nPrototype validé sur jeux métier",
             },
         ),
         (
@@ -74,6 +150,7 @@ def test_yaml_is_only_source_even_when_database_has_profile(environment):
                 "start_date": "2020-09",
                 "end_date": "2022-06",
                 "description": "Apprentissage profond",
+                "cv_priority": "high",
             },
         ),
         (
@@ -82,10 +159,20 @@ def test_yaml_is_only_source_even_when_database_has_profile(environment):
                 "name": "Vision",
                 "description": "Projet PyTorch",
                 "url": "https://github.com/exemple/vision",
+                "cv_priority": "low",
             },
         ),
         ("languages", {"name": "Anglais", "level": "C1", "description": "Professionnel"}),
-        ("skills", {"name": "Python"}),
+        (
+            "skills",
+            {
+                "name": "Python",
+                "category": "Programmation",
+                "level": "ADVANCED",
+                "years_practice": "8",
+                "evidence": "Développement professionnel",
+            },
+        ),
         ("qualities", {"name": "Autonomie"}),
         ("urls", {"title": "GitHub", "url": "https://github.com/exemple"}),
     ],
@@ -105,8 +192,21 @@ def test_add_edit_delete_each_section(environment, kind, values):
     assert response.status_code == 303, response.text
     candidate = load_profile(path).candidate
     assert len(getattr(candidate, kind)) == 1
+    if kind in ("experiences", "education", "projects"):
+        assert getattr(candidate, kind)[0].cv_priority == values["cv_priority"]
+    if kind == "experiences":
+        assert candidate.experiences[0].cv_highlights == [
+            "mAP50 de 1,9 % à 19,1 %",
+            "Prototype validé sur jeux métier",
+        ]
     if kind == "skills":
-        assert yaml.safe_load(path.read_text())["candidate"]["skills"] == ["Python"]
+        skill_data = yaml.safe_load(path.read_text(encoding="utf-8"))["candidate"]["skills"][0]
+        assert skill_data["name"] == "Python"
+        assert skill_data["id"].startswith("skill-")
+        assert skill_data["category"] == "Programmation"
+        assert skill_data["level"] == "ADVANCED"
+        assert skill_data["years_practice"] == 8
+        assert skill_data["evidence"] == "Développement professionnel"
     first = next(iter(values))
     updated = {**values, first: "Nouveau" if first not in ("url",) else "https://example.com"}
     response = client.post(
@@ -120,6 +220,13 @@ def test_add_edit_delete_each_section(environment, kind, values):
     )
     assert response.status_code == 303, response.text
     assert len(getattr(load_profile(path).candidate, kind)) == 1
+    if kind == "skills":
+        skill = load_profile(path).candidate.skills[0]
+        assert skill.name == "Nouveau"
+        assert skill.category == "Programmation"
+        assert skill.level == "ADVANCED"
+        assert skill.years_practice == 8
+        assert skill.evidence == "Développement professionnel"
     response = client.post(
         f"/profile/{kind}/delete",
         data={
@@ -162,6 +269,23 @@ def test_invalid_dates_and_csrf_do_not_touch_file(environment):
     assert path.read_bytes() == before
 
 
+def test_legacy_profile_entries_default_to_complementary_priority():
+    candidate = Candidate.model_validate(
+        {
+            "experiences": [
+                {"job_title": "Stage", "organization": "École", "description": "Projet IA"}
+            ],
+            "education": [
+                {"qualification": "Master", "institution": "Université"}
+            ],
+            "projects": [{"name": "Projet", "description": "Données"}],
+        }
+    )
+    assert [item.cv_priority for item in candidate.experiences] == ["medium"]
+    assert [item.cv_priority for item in candidate.education] == ["medium"]
+    assert [item.cv_priority for item in candidate.projects] == ["medium"]
+
+
 def test_profile_text_contains_all_information(environment):
     client, app, engine, path = environment
     candidate = Candidate(
@@ -190,9 +314,9 @@ def test_profile_text_contains_all_information(environment):
         "Objectifs RAG",
         "Python",
         "Esprit critique",
-        "github.com/exemple",
     ):
         assert expected in output
+    assert "github.com/exemple" not in output
 
 
 def _docx_bytes(text):
@@ -450,7 +574,7 @@ def test_profile_is_readonly_until_edit_requested(environment):
     markup = client.get("/profile").text
     assert 'data-edit-target="presentation-form"' in markup
     assert 'id="presentation-form" hidden' in markup
-    assert 'id="skills-form" hidden' in markup
+    assert 'action="/profile/skills/save"' in markup
     assert 'id="qualities-form" hidden' in markup
     assert 'name="entries"' in markup
     assert "profile-cancel" in markup

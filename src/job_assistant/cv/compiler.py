@@ -47,6 +47,8 @@ class CompileResult:
     header_text_overflow: bool = False
     header_contacts_overflow: bool = False
     overfull_pt: float = 0.0
+    overfull_vbox_pt: float = 0.0
+    remaining_vertical_pt: float | None = None
     log_excerpt: str = ""
     pdf: bytes | None = None
 
@@ -74,11 +76,20 @@ def inspect_log(log: str) -> dict:
         if re.match(r"^(?:\./)?cv\.tex:\d+:", line) or line.startswith("! ")
     ][:5]
     overfull = [float(value) for value in re.findall(r"Overfull \\hbox \(([\d.]+)pt too wide", log)]
+    overfull_vbox = [
+        float(value)
+        for value in re.findall(r"Overfull \\vbox \(([\d.]+)pt too high", log)
+    ]
+    remaining_vertical = re.search(r"CV_REMAINING_VERTICAL_PT:([\d.]+)pt", log)
     return {
         "errors": errors,
         "header_text_overflow": "CV_HEADER_OVERFLOW: title or subtitle" in log,
         "header_contacts_overflow": "CV_HEADER_OVERFLOW: contact" in log,
         "overfull_pt": max(overfull, default=0.0),
+        "overfull_vbox_pt": max(overfull_vbox, default=0.0),
+        "remaining_vertical_pt": float(remaining_vertical.group(1))
+        if remaining_vertical
+        else None,
     }
 
 
@@ -195,6 +206,10 @@ class LocalCompiler:
         warnings = []
         if findings["overfull_pt"] >= OVERFULL_LIMIT_PT:
             warnings.append(f"Ligne trop large de {findings['overfull_pt']:.1f} pt (débordement).")
+        if findings["overfull_vbox_pt"] >= OVERFULL_LIMIT_PT:
+            warnings.append(
+                f"Bloc trop haut de {findings['overfull_vbox_pt']:.1f} pt (débordement vertical)."
+            )
         ok = (
             pdf is not None
             and pages == 1
@@ -203,6 +218,7 @@ class LocalCompiler:
             and not findings["header_text_overflow"]
             and not findings["header_contacts_overflow"]
             and findings["overfull_pt"] < OVERFULL_LIMIT_PT
+            and findings["overfull_vbox_pt"] < OVERFULL_LIMIT_PT
         )
         excerpt = "\n".join(log.splitlines()[-40:])
         return CompileResult(
@@ -214,6 +230,8 @@ class LocalCompiler:
             header_text_overflow=findings["header_text_overflow"],
             header_contacts_overflow=findings["header_contacts_overflow"],
             overfull_pt=findings["overfull_pt"],
+            overfull_vbox_pt=findings["overfull_vbox_pt"],
+            remaining_vertical_pt=findings["remaining_vertical_pt"],
             log_excerpt=excerpt,
             pdf=pdf,
         )
