@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from job_assistant import __version__
@@ -53,6 +54,146 @@ def _db_check() -> None:
         raise ConfigurationError("DATABASE_URL est absent")
     check_database(database_url)
     print("PostgreSQL OK : SELECT 1")
+
+
+def _llm_compare_command(args) -> int:
+    from job_assistant.cv.personal import PersonalError, load_personal
+    from job_assistant.persistence.llm_analysis import latest_for_job
+    from job_assistant.semantic.comparison import run_model_comparison, validate_models
+    from job_assistant.semantic.settings import load_settings, provider_of
+
+    settings = load_settings()
+    models = validate_models(args.models, settings)
+    tasks = args.tasks or ["analysis"]
+    online_models = [model for model in models if provider_of(model) != "ollama"]
+    if online_models and not args.confirm_online:
+        raise ConfigurationError(
+            "Ajouter --confirm-online pour autoriser les appels aux fournisseurs en ligne."
+        )
+    for model in online_models:
+        provider = provider_of(model)
+        required_key = "OPENAI_API_KEY" if provider == "openai" else "HF_TOKEN"
+        if not os.getenv(required_key):
+            raise ConfigurationError(f"{required_key} est absent")
+    if args.search and "analysis" not in tasks:
+        raise ConfigurationError("--search ne s'applique qu'à la tâche analysis")
+
+    personal = None
+    if "cv" in tasks or online_models:
+        try:
+            personal = load_personal(include_photo=False)
+        except PersonalError as error:
+            raise ConfigurationError(str(error)) from error
+    else:
+        try:
+            personal = load_personal(include_photo=False)
+        except PersonalError:
+            pass
+
+    output_path = Path(args.output).expanduser()
+    if output_path.suffix.lower() != ".json":
+        raise ConfigurationError("Le rapport doit utiliser l'extension .json")
+    protected_paths = {
+        Path(os.getenv(variable, default)).resolve()
+        for variable, default in (
+            ("PROFILE_CONFIG_PATH", "config/profile.yaml"),
+            ("PERSONAL_CONFIG_PATH", "config/personal.yaml"),
+            ("LLM_CONFIG_PATH", "config/llm.yaml"),
+            ("SEARCH_CONFIG_PATH", "config/searches.yaml"),
+        )
+    }
+    if output_path.resolve() in protected_paths:
+        raise ConfigurationError("Le rapport ne peut pas remplacer un fichier de configuration.")
+    if output_path.exists() and not args.overwrite:
+        raise ConfigurationError("Le fichier de sortie existe déjà ; ajouter --overwrite.")
+    if output_path.exists() and not output_path.is_file():
+        raise ConfigurationError("Le chemin de sortie doit désigner un fichier.")
+
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise ConfigurationError("DATABASE_URL est absent")
+    engine = new_engine(database_url)
+    try:
+        matches = [
+            (job_id, offer)
+            for job_id, offer in load_open_offers(engine)
+            if offer.source_id == args.source_id and offer.external_id == args.external_id
+        ]
+        if len(matches) != 1:
+            raise ConfigurationError("Offre ouverte introuvable pour ces identifiants.")
+        job_id, offer = matches[0]
+        candidate = current_profile(
+            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
+        )
+
+        search = None
+        if "analysis" in tasks:
+            search_config = load_searches(
+                Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml"))
+            )
+            enabled = [item for item in search_config.searches if item.enabled]
+            if args.search:
+                enabled = [item for item in enabled if item.id == args.search]
+            if not enabled:
+                raise ConfigurationError("Recherche active introuvable")
+            if len(enabled) != 1:
+                raise ConfigurationError("Plusieurs recherches actives : préciser --search")
+            search = enabled[0]
+
+        analysis_reference = None
+        if "cv" in tasks:
+            success, _ = latest_for_job(engine, job_id)
+            analysis_reference = success.result if success else None
+            if not analysis_reference or not analysis_reference.get("technical_fit"):
+                raise ConfigurationError(
+                    "Une analyse réussie est requise pour comparer la génération de CV."
+                )
+    finally:
+        engine.dispose()
+
+    report = asyncio.run(
+        run_model_comparison(
+            offer=offer,
+            candidate=candidate,
+            models=models,
+            tasks=tasks,
+            settings=settings,
+            base_url=os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
+            search=search,
+            analysis_reference=analysis_reference,
+            personal=personal,
+            language=args.language,
+        )
+    )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=output_path.parent,
+            prefix=".llm-comparison-",
+            suffix=".json.tmp",
+            delete=False,
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            json.dump(report, temporary, ensure_ascii=False, indent=2)
+            temporary.write("\n")
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(temporary_path, output_path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+    failures = 0
+    for task, runs in report["runs"].items():
+        failed = sum(run["status"] != "passed" for run in runs)
+        failures += failed
+        print(f"COMPARAISON {task}: {len(runs) - failed}/{len(runs)} modèles validés")
+    print(f"Rapport JSON : {output_path}")
+    return 1 if failures else 0
 
 
 async def _domain_demo() -> None:
@@ -265,6 +406,40 @@ def main(argv: list[str] | None = None) -> int:
         default="tests/fixtures/experience_cases.json",
         help="Jeu de cas JSON annoté, chemin relatif au projet",
     )
+    llm = sub.add_parser("llm", help="Évaluer explicitement des modèles LLM")
+    llm_actions = llm.add_subparsers(dest="action", required=True)
+    comparison = llm_actions.add_parser(
+        "compare", help="Comparer plusieurs modèles sur une offre et un profil identiques"
+    )
+    comparison.add_argument("source_id", help="Identifiant de source de l'offre ouverte")
+    comparison.add_argument("external_id", help="Identifiant externe de l'offre ouverte")
+    comparison.add_argument(
+        "--model",
+        dest="models",
+        action="append",
+        required=True,
+        help="Modèle à comparer (répétable)",
+    )
+    comparison.add_argument(
+        "--task",
+        dest="tasks",
+        action="append",
+        choices=["analysis", "cv"],
+        help="Tâche à comparer (répétable, défaut : analysis)",
+    )
+    comparison.add_argument("--search", help="Identifiant de recherche pour la tâche analysis")
+    comparison.add_argument("--language", choices=["fr", "en"], default="fr")
+    comparison.add_argument("--output", required=True, help="Chemin du rapport JSON")
+    comparison.add_argument(
+        "--confirm-online",
+        action="store_true",
+        help=(
+            "Autoriser explicitement les appels aux fournisseurs en ligne, potentiellement payants"
+        ),
+    )
+    comparison.add_argument(
+        "--overwrite", action="store_true", help="Remplacer un rapport existant"
+    )
     try:
         args = parser.parse_args(argv)
         if args.command in ("config", "health"):
@@ -396,6 +571,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"LOT 2.1={metrics['baseline_correct']}, "
                 f"LOT 2.2={metrics['contextual_correct']} réponses correctes"
             )
+        if args.command == "llm" and args.action == "compare":
+            return _llm_compare_command(args)
         if args.command == "collect":
             if not 1 <= args.llm_max_jobs <= 50:
                 raise ConfigurationError("--llm-max-jobs doit être compris entre 1 et 50")
