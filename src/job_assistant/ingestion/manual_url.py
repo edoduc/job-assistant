@@ -9,6 +9,7 @@ import ipaddress
 import json
 import re
 import socket
+from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urlunsplit
 
@@ -23,6 +24,7 @@ from job_assistant.ingestion.extraction import (
     seniority_from_title,
 )
 from job_assistant.ingestion.normalize import clean_text
+from job_assistant.ingestion.salary import salary_fields
 
 _MAX_HTML_BYTES = 1_000_000
 _MAX_DESCRIPTION = 30_000
@@ -30,6 +32,13 @@ _MAX_DESCRIPTION = 30_000
 
 class ImportError(Exception):
     """Une URL ne permet pas d'extraire une offre d'emploi fiable."""
+
+
+@dataclass(frozen=True)
+class ImportedOffer:
+    offer: JobOffer
+    source_payload_kind: str
+    source_payload: object
 
 
 def validate_public_url(url: str) -> str:
@@ -175,7 +184,7 @@ def extract_html_offer(html: str, url: str) -> JobOffer:
     if len(title) < 5 or len(description) < 80:
         raise ImportError("Cette page ne fournit pas une fiche d'offre suffisamment détaillée")
     if not company:
-        company = urlsplit(url).hostname or "Entreprise à vérifier"
+        company = "Entreprise à vérifier"
     location = structured.get("jobLocation") or {}
     if isinstance(location, list):
         location = location[0] if location else {}
@@ -208,6 +217,7 @@ def extract_html_offer(html: str, url: str) -> JobOffer:
         title=title[:500],
         company=company[:300],
         description=description,
+        **salary_fields(description),
         location_text=location_text or None,
         country_code=country,
         contract_type=contract.value,
@@ -318,7 +328,7 @@ def _ats_offer(data: object, provider: str, original: str) -> JobOffer:
     ).model_copy(update={"extraction_method": f"manual_api_{provider}"})
 
 
-async def _read_ats_offer(client: httpx.AsyncClient, url: str) -> JobOffer | None:
+async def _read_ats_offer(client: httpx.AsyncClient, url: str) -> ImportedOffer | None:
     match = _public_ats_api(url)
     if match is None:
         return None
@@ -329,13 +339,18 @@ async def _read_ats_offer(client: httpx.AsyncClient, url: str) -> JobOffer | Non
             return None
         if "json" not in response.headers.get("content-type", "").lower():
             return None
-        return _ats_offer(response.json(), provider, url)
+        source_payload = response.json()
+        return ImportedOffer(
+            _ats_offer(source_payload, provider, url),
+            "json",
+            source_payload,
+        )
     except (httpx.HTTPError, ValueError, TypeError, ImportError):
         # Un échec de l'API n'empêche pas l'analyse HTML standard ni la saisie.
         return None
 
 
-async def read_offer_url(url: str) -> JobOffer:
+async def read_offer_url_with_source(url: str) -> ImportedOffer:
     normalized = validate_public_url(url)
     async with httpx.AsyncClient(timeout=15.0, follow_redirects=False, trust_env=False) as client:
         ats_offer = await _read_ats_offer(client, normalized)
@@ -366,7 +381,13 @@ async def read_offer_url(url: str) -> JobOffer:
                         raise ImportError("Page trop volumineuse")
         except httpx.HTTPError as exc:
             raise ImportError(f"Page inaccessible : {type(exc).__name__}") from exc
-    return extract_html_offer(data.decode("utf-8", errors="replace"), normalized)
+    source_payload = data.decode("utf-8", errors="replace")
+    return ImportedOffer(extract_html_offer(source_payload, normalized), "html", source_payload)
+
+
+async def read_offer_url(url: str) -> JobOffer:
+    """API rétrocompatible ne renvoyant que l'offre normalisée."""
+    return (await read_offer_url_with_source(url)).offer
 
 
 def build_pasted_offer(
@@ -387,6 +408,9 @@ def build_pasted_offer(
     company = clean_text(company)
     description = clean_text(description)
     location = clean_text(location)
+    title = "Intitulé non renseigné" if title in {"", "-"} else title
+    company = "Entreprise non renseignée" if company in {"", "-"} else company
+    location = "" if location == "-" else location
     if not (5 <= len(title) <= 500):
         raise ImportError("Le titre doit comporter entre 5 et 500 caractères")
     if not (2 <= len(company) <= 300):
@@ -402,6 +426,7 @@ def build_pasted_offer(
         title=title,
         company=company,
         description=description,
+        **salary_fields(description),
         location_text=location or None,
         contract_type=contract_from_text(title + " " + description).value,
         remote_policy=remote_from_text(location + " " + description).value,

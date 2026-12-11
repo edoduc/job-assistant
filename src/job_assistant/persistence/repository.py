@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -13,31 +14,103 @@ from job_assistant.domain.job import JobOffer
 from job_assistant.domain.search import SearchConfig
 from job_assistant.ingestion.filtering import assess
 from job_assistant.ingestion.pipeline import CollectionResult
-from job_assistant.persistence.models import CollectionRun, JobEvent, SourceRun, StoredJob
+from job_assistant.persistence.job_metadata import field_metadata_for_offer, preserve_manual_fields
+from job_assistant.persistence.models import (
+    CollectionRun,
+    JobEvent,
+    SourceRun,
+    SourceSnapshot,
+    StoredJob,
+)
 
 # Ces champs évoluent au fil des collectes sans que l'annonce ait changé.
 _VOLATILE = {"id", "first_seen_at", "last_seen_at", "status"}
+_SECRET_FIELD = re.compile(
+    r"(?:authorization|cookie|set_cookie|api_key|apikey|access_token|refresh_token|"
+    r"client_secret|password|secret|token)",
+    re.IGNORECASE,
+)
+_SECRET_TEXT = re.compile(
+    r"(?i)((?:authorization|cookie|set-cookie|api[_-]?key|access[_-]?token|"
+    r"refresh[_-]?token|client[_-]?secret)\s*[\"']?\s*[:=]\s*[\"']?)"
+    r"[^\"'\s,;&}<>]+|\bBearer\s+[A-Za-z0-9._~+/-]+=*"
+)
+_SECRET_META_CONTENT = re.compile(
+    r"(?i)(name=[\"'](?:api[_-]?key|access[_-]?token|refresh[_-]?token|"
+    r"client[_-]?secret|authorization|cookie)[\"']\s+content=[\"'])"
+    r"[^\"']+"
+)
+
+
+def sanitize_source_payload(value):
+    """Retirer secrets et en-têtes éventuels sans modifier les autres champs source."""
+    if isinstance(value, dict):
+        return {
+            str(key): "[masqué]"
+            if _SECRET_FIELD.search(str(key))
+            else sanitize_source_payload(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [sanitize_source_payload(item) for item in value]
+    if isinstance(value, str):
+        value = re.sub(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [masqué]", value)
+        value = _SECRET_TEXT.sub(lambda match: match.group(1) + "[masqué]", value)
+        return _SECRET_META_CONTENT.sub(r"\1[masqué]", value)
+    return value
+
+
+def _source_snapshot(
+    result: CollectionResult, offer: JobOffer
+) -> tuple[str | None, object | None, bool]:
+    snapshot = result.source_payloads.get((offer.source_id, offer.external_id))
+    if not isinstance(snapshot, dict):
+        return None, None, False
+    kind, content = snapshot.get("kind"), snapshot.get("content")
+    if kind == "unavailable":
+        return "unavailable", None, False
+    if not isinstance(kind, str) or content is None:
+        return None, None, False
+    return kind, sanitize_source_payload(content), bool(snapshot.get("shared"))
+
+
+def _shared_snapshot_id(session: Session, kind: str, payload: object) -> int:
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    stored = session.scalar(
+        select(SourceSnapshot).where(SourceSnapshot.kind == kind, SourceSnapshot.sha256 == digest)
+    )
+    if stored is None:
+        stored = SourceSnapshot(
+            kind=kind,
+            sha256=digest,
+            payload=payload,
+            created_at=datetime.now(UTC),
+        )
+        session.add(stored)
+        session.flush()
+    return stored.id
 
 
 def initial_job_fields(offer: JobOffer) -> dict:
     """Valeurs structurées connues sans LLM ; aucune inférence sur la ville."""
     from job_assistant.domain.enums import ContractType, RemotePolicy
+    from job_assistant.ingestion.field_values import (
+        city_name,
+        experience_minimum,
+        weekly_days_for_offer,
+    )
 
-    known_years = [
-        item.get("min_years")
-        for item in offer.experience_requirements
-        if item.get("mandatory") is True
-        and isinstance(item.get("min_years"), int)
-        and 0 <= item["min_years"] <= 60
-    ]
     return {
+        "city": city_name(offer.location_text),
         "contract_label": (
             offer.contract_type.value if offer.contract_type != ContractType.UNKNOWN else None
         ),
         "remote_label": (
             offer.remote_policy.value if offer.remote_policy != RemotePolicy.UNKNOWN else None
         ),
-        "experience_years": max(known_years) if known_years else None,
+        "experience_years": experience_minimum(offer.experience_requirements),
+        "remote_days": weekly_days_for_offer(offer),
     }
 
 
@@ -153,14 +226,21 @@ def save_collection(
                     is not None
                 ):
                     continue
-                digest = fingerprint(offer)
                 stored = session.scalar(
                     select(StoredJob).where(
                         StoredJob.source_id == source_id,
                         StoredJob.external_id == offer.external_id,
                     )
                 )
+                source_kind, source_payload, source_shared = _source_snapshot(result, offer)
+                source_snapshot_id = (
+                    _shared_snapshot_id(session, source_kind, source_payload)
+                    if source_shared and source_kind and source_payload is not None
+                    else None
+                )
                 if stored is None:
+                    digest = fingerprint(offer)
+                    metadata = field_metadata_for_offer(offer)
                     stored = StoredJob(
                         source_id=source_id,
                         external_id=offer.external_id,
@@ -170,6 +250,10 @@ def save_collection(
                         status="OPEN",
                         fingerprint=digest,
                         payload=offer.model_dump(mode="json"),
+                        source_payload=None if source_snapshot_id else source_payload,
+                        source_payload_kind=source_kind,
+                        source_snapshot_id=source_snapshot_id,
+                        field_metadata=metadata,
                         first_seen_at=timestamp,
                         last_seen_at=timestamp,
                         missing_successful_runs=0,
@@ -188,11 +272,31 @@ def save_collection(
                         )
                     )
                     continue
+                effective_offer = preserve_manual_fields(
+                    offer, stored.payload, stored.field_metadata
+                )
+                digest = fingerprint(effective_offer)
+                stored.field_metadata = field_metadata_for_offer(
+                    effective_offer, stored.field_metadata
+                )
+                if source_kind is not None:
+                    stored.source_payload_kind = source_kind
+                    stored.source_payload = None if source_snapshot_id else source_payload
+                    stored.source_snapshot_id = source_snapshot_id
                 if stored.status == "REJECTED":
                     # Rejet explicite : ne jamais réactiver, même si l'ATS republie.
                     continue
-                for field, value in initial_job_fields(offer).items():
-                    if value is not None and getattr(stored, field) is None:
+                for field, value in initial_job_fields(effective_offer).items():
+                    metadata_field = {
+                        "city": "location",
+                        "experience_years": "experience",
+                        "contract_label": "contract",
+                        "remote_label": "telework",
+                        "remote_days": "telework",
+                    }[field]
+                    if stored.field_metadata.get(metadata_field, {}).get("manual_override"):
+                        continue
+                    if value is not None or digest != stored.fingerprint:
                         setattr(stored, field, value)
                 previous = stored.fingerprint
                 was_missing = stored.status != "OPEN"
@@ -200,10 +304,10 @@ def save_collection(
                 stored.missing_successful_runs = 0
                 stored.status = "OPEN"
                 if digest != previous:
-                    stored.title = offer.title
-                    stored.company = offer.company
+                    stored.title = effective_offer.title
+                    stored.company = effective_offer.company
                     stored.canonical_url = offer.canonical_url
-                    stored.payload = offer.model_dump(mode="json")
+                    stored.payload = effective_offer.model_dump(mode="json")
                     stored.fingerprint = digest
                     run.updated += 1
                     kind = "UPDATED"
@@ -295,7 +399,14 @@ def load_open_offers(engine: Engine) -> list[tuple[int, JobOffer]]:
         return [(job.id, JobOffer.model_validate(job.payload)) for job in jobs]
 
 
-def save_manual_job(engine: Engine, offer: JobOffer) -> tuple[int, bool]:
+def save_manual_job(
+    engine: Engine,
+    offer: JobOffer,
+    *,
+    source_payload: object | None = None,
+    source_payload_kind: str | None = None,
+    manual_fields: dict[str, object] | None = None,
+) -> tuple[int, bool]:
     """Enregistrer une offre volontaire, sans exiger un run de collecte ATS.
 
     L'identité est l'URL normalisée (hachée dans external_id). Les imports manuels
@@ -324,6 +435,18 @@ def save_manual_job(engine: Engine, offer: JobOffer) -> tuple[int, bool]:
         )
         if rejected is not None:
             return rejected.id, False
+        field_metadata = field_metadata_for_offer(offer)
+        field_names = {"title", "company", "location", "experience", "contract", "telework"}
+        for field, value in (manual_fields or {}).items():
+            if field not in field_names:
+                raise ValueError(f"Champ métier inconnu : {field}")
+            if value is not None and value != "":
+                field_metadata[field] = {
+                    "provenance": "manual",
+                    "status": "known",
+                    "evidence": None,
+                    "manual_override": True,
+                }
         stored = StoredJob(
             source_id="manual",
             external_id=offer.external_id,
@@ -333,6 +456,11 @@ def save_manual_job(engine: Engine, offer: JobOffer) -> tuple[int, bool]:
             status="OPEN",
             fingerprint=fingerprint(offer),
             payload=offer.model_dump(mode="json"),
+            source_payload=sanitize_source_payload(source_payload)
+            if source_payload is not None
+            else None,
+            source_payload_kind=source_payload_kind,
+            field_metadata=field_metadata,
             first_seen_at=timestamp,
             last_seen_at=timestamp,
             missing_successful_runs=0,
@@ -385,3 +513,44 @@ def prune_out_of_scope(
             session.execute(delete(JobEvent).where(JobEvent.job_id.in_(ids)))
             session.execute(delete(StoredJob).where(StoredJob.id.in_(ids)))
         return result
+
+
+def delete_job_permanently(engine: Engine, job_id: int) -> None:
+    """Supprimer l'annonce et ses dépendances, sans toucher aux collectes partagées."""
+    from sqlalchemy import delete
+
+    from job_assistant.persistence.models import JobNotification, JobReview, LlmJobAnalysis
+
+    with Session(engine) as session, session.begin():
+        job = session.scalar(select(StoredJob).where(StoredJob.id == job_id).with_for_update())
+        if job is None:
+            raise LookupError("Annonce introuvable")
+        # Ne pas attendre un worker en cours en tenant le verrou de l'annonce.
+        if (
+            session.scalar(
+                select(LlmJobAnalysis.id)
+                .where(LlmJobAnalysis.job_id == job_id, LlmJobAnalysis.status == "RUNNING")
+                .limit(1)
+            )
+            is not None
+        ):
+            raise RuntimeError("Une analyse est en cours : réessayer après sa fin.")
+        analyses = session.scalars(
+            select(LlmJobAnalysis).where(LlmJobAnalysis.job_id == job_id).with_for_update()
+        ).all()
+        if any(row.status == "RUNNING" for row in analyses):
+            raise RuntimeError("Une analyse est en cours : réessayer après sa fin.")
+        snapshot_id = job.source_snapshot_id
+        for table in (LlmJobAnalysis, JobNotification, JobReview, JobEvent):
+            session.execute(delete(table).where(table.job_id == job_id))
+        session.delete(job)
+        session.flush()
+        if snapshot_id is not None:
+            session.execute(
+                delete(SourceSnapshot).where(
+                    SourceSnapshot.id == snapshot_id,
+                    ~select(StoredJob.id)
+                    .where(StoredJob.source_snapshot_id == snapshot_id)
+                    .exists(),
+                )
+            )

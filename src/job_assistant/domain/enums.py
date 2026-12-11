@@ -13,6 +13,7 @@ class RemotePolicy(StrEnum):
 class ContractType(StrEnum):
     CDI = "CDI"
     CDD = "CDD"
+    INTERIM = "INTERIM"
     FREELANCE = "FREELANCE"
     INTERNSHIP = "INTERNSHIP"
     UNKNOWN = "UNKNOWN"

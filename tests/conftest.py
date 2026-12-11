@@ -18,3 +18,12 @@ def isolated_llm_configuration(monkeypatch, tmp_path):
     # Ni le modèle choisi dans config/llm.yaml ni le jeton réel ne doivent influencer les tests.
     monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "llm-default.yaml"))
     monkeypatch.delenv("HF_TOKEN", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def isolated_web_features_configuration(monkeypatch, tmp_path):
+    # Les tests fonctionnels démarrent avec toutes les fonctionnalités actives.
+    # Les tests de désactivation peuvent définir WEB_FEATURES_PATH eux-mêmes.
+    path = tmp_path / "web-features-default.yaml"
+    path.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setenv("WEB_FEATURES_PATH", str(path))

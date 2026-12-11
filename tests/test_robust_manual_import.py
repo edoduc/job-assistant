@@ -18,6 +18,7 @@ from job_assistant.ingestion.manual_url import (
     build_pasted_offer,
     extract_html_offer,
     read_offer_url,
+    read_offer_url_with_source,
 )
 from job_assistant.persistence.models import Base, StoredJob
 from job_assistant.web.app import create_app
@@ -109,6 +110,71 @@ def test_smartrecruiters_api_preferred_over_html(monkeypatch):
     asyncio.run(run_test())
 
 
+def test_smartrecruiters_import_keeps_original_api_json(monkeypatch):
+    raw_json = {
+        "name": "Ingénieur Machine Learning",
+        "company": {"name": "ALTEN"},
+        "location": {"fullLocation": "Paris, France"},
+        "jobAd": {"sections": {"jobDescription": {"text": DESCRIPTION}}},
+        "customField": {"value": "conservé"},
+    }
+
+    async def fake_get(self, url, **kwargs):
+        return httpx.Response(200, json=raw_json, request=httpx.Request("GET", url))
+
+    async def run_test():
+        monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+        imported = await read_offer_url_with_source(
+            "https://jobs.smartrecruiters.com/ALTEN/744000151638748-x"
+        )
+        assert imported.offer.company == "ALTEN"
+        assert imported.source_payload_kind == "json"
+        assert imported.source_payload == raw_json
+
+    asyncio.run(run_test())
+
+
+def test_manual_html_import_keeps_exact_fetched_page(monkeypatch):
+    html = (
+        '<script type="application/ld+json">'
+        + json.dumps(
+            {
+                "@type": "JobPosting",
+                "title": "Ingénieur Machine Learning",
+                "hiringOrganization": {"name": "Acme"},
+                "description": DESCRIPTION,
+            }
+        )
+        + "</script><main>Source visible originale</main>"
+    )
+
+    class FakeStream:
+        status_code = 200
+        headers = {"content-type": "text/html; charset=utf-8"}
+        is_redirect = False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def aiter_bytes(self):
+            yield html.encode("utf-8")
+
+    def fake_stream(self, *args, **kwargs):
+        return FakeStream()
+
+    async def run_test():
+        monkeypatch.setattr(httpx.AsyncClient, "stream", fake_stream)
+        imported = await read_offer_url_with_source("https://example.org/job/1")
+        assert imported.offer.company == "Acme"
+        assert imported.source_payload_kind == "html"
+        assert imported.source_payload == html
+
+    asyncio.run(run_test())
+
+
 def test_pasted_offer_validation_and_no_url_fetch():
     offer = build_pasted_offer(
         "https://example.org/job/1",
@@ -172,5 +238,8 @@ def test_manual_paste_web_persists_and_deduplicates(tmp_path, monkeypatch):
         )
         assert repeat.headers["location"] == "/jobs/1"
     with Session(engine) as session:
-        assert len(session.scalars(select(StoredJob)).all()) == 1
+        jobs = session.scalars(select(StoredJob)).all()
+        assert len(jobs) == 1
+        assert jobs[0].source_payload_kind == "manual-form"
+        assert jobs[0].source_payload["description"] == DESCRIPTION
     engine.dispose()

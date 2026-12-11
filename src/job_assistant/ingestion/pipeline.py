@@ -21,6 +21,7 @@ LOG = logging.getLogger(__name__)
 @dataclass
 class CollectionResult:
     offers: list[JobOffer] = field(default_factory=list)
+    source_payloads: dict[tuple[str, str], dict[str, object]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
     skipped: dict[str, int] = field(default_factory=dict)
@@ -65,7 +66,20 @@ async def _collect_source(
         result.skipped[source.id] = 0
         for raw in raw_jobs:
             try:
-                result.offers.append(normalize_job(raw, source))
+                offer = normalize_job(raw, source)
+                result.offers.append(offer)
+                kind = raw.source_payload_kind
+                source_payload = raw.source_payload
+                if kind is None:
+                    kind = "api-json" if source.provider in {
+                        "greenhouse", "lever", "smartrecruiters"
+                    } else "unavailable"
+                    source_payload = raw.payload if kind != "unavailable" else None
+                result.source_payloads[(raw.source_id, raw.external_id)] = {
+                    "kind": kind,
+                    "content": source_payload,
+                    "shared": raw.source_payload_shared,
+                }
             except (ValueError, TypeError, AttributeError, OverflowError) as exc:
                 result.skipped[source.id] += 1
                 LOG.warning(

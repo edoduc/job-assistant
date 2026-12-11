@@ -72,6 +72,8 @@ def test_portal_collects_and_normalizes(name, html, count):
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             jobs = await PublicPortalConnector(source(name), client).fetch_jobs()
         assert len(jobs) == count
+        assert all(job.source_payload_kind in {"listing-html", "html"} for job in jobs)
+        assert all(job.source_payload for job in jobs)
         offer = normalize_job(jobs[0], source(name))
         assert offer.title
         assert offer.country_code is None
@@ -140,6 +142,9 @@ def test_naval_group_talentsoft_rss_is_validated():
             jobs = await TalentsoftRSSConnector(naval, client).fetch_jobs()
         assert len(jobs) == 1
         assert normalize_job(jobs[0], naval).company == "Naval Group"
+        assert jobs[0].source_payload_kind == "rss-xml-feed"
+        assert jobs[0].source_payload_shared is True
+        assert "<item>" in jobs[0].source_payload
 
     asyncio.run(run())
 

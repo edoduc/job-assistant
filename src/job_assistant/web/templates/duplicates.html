@@ -7,7 +7,7 @@
     {% for group in groups %}
       <h2>{{ group[0][1].title }} — {{ group[0][1].company }}</h2>
       <ul>{% for job_id, offer in group %}
-        <li><a href="/jobs/{{ job_id }}">{{ offer.source_id }} / {{ offer.external_id }} — {{ offer.location_text }}</a></li>
+        <li>{% if features.tabs.jobs %}<a href="/jobs/{{ job_id }}">{{ offer.source_id }} / {{ offer.external_id }} — {{ offer.location_text }}</a>{% else %}{{ offer.source_id }} / {{ offer.external_id }} — {{ offer.location_text }}{% endif %}</li>
       {% endfor %}</ul>
     {% endfor %}
   {% else %}

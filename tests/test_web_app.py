@@ -129,6 +129,7 @@ def test_template_escapes_html_and_blocks_javascript_url(client) -> None:
     with Session(engine) as session, session.begin():
         item = session.get(StoredJob, 1)
         item.title = "<script>alert('oops')</script>"
+        item.payload = {**item.payload, "title": item.title}
         item.canonical_url = "javascript:alert(1)"
     response = http.get("/jobs/1")
     assert "&lt;script&gt;" in response.text

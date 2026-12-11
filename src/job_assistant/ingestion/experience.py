@@ -10,13 +10,18 @@ from dataclasses import dataclass
 from job_assistant.domain.enums import SeniorityLevel
 
 # Ne pas interpréter un chiffre isolé comme une durée d'expérience.
-_YEAR = r"(?P<min>\d{1,2})(?:\s*[-–]\s*(?P<max>\d{1,2}))?\s*\+?\s*(?:years?|ans?)"
+_YEAR = (
+    r"(?P<min>(?<!\d)\d{1,2})(?!\d)"
+    r"(?:\s*(?:[-–]|to|and|et|à)\s*(?P<max>\d{1,2})(?!\d))?"
+    r"\s*\+?\s*(?:years?|années?|ans?)(?!\w)"
+    r"(?:\s*(?:or\s+more|ou\s+plus))?"
+)
 _EXPERIENCE = (
     r"(?:(?:of|de)\s+|d[’']\s*)?"
     r"(?:(?:professional|relevant|work|industry)\s+)?exp[ée]rience"
 )
 _EXPLICIT = re.compile(
-    rf"(?P<before>(?:at least|minimum(?: of| de)?|min\.?|"
+    rf"(?P<before>(?:at least|minimum(?: of| de)?|min\.?|between|from|entre|de|"
     rf"au moins|require[ds]?|required|you (?:have|bring|need)|"
     rf"must have|exige(?:ons|e|es)?|avec|"
     rf"(?:une )?experience (?:de|d.au moins))\s*)"
@@ -24,7 +29,8 @@ _EXPLICIT = re.compile(
     re.IGNORECASE,
 )
 _REVERSED = re.compile(
-    rf"(?P<before>(?:experience|expérience)\s+(?:of|d[e’']|de)\s*"
+    rf"(?P<before>(?:experience|expérience)\s+(?:(?:of|d[e’']|de)\s*|"
+    rf"(?:between|from|entre)\s+)"
     rf"(?:(?:at least|minimum|au moins)\s*)?)(?P<years>{_YEAR})",
     re.IGNORECASE,
 )
@@ -38,6 +44,15 @@ _MANDATORY = re.compile(
     r"\b(?:minimum|at least|requires?|required|must|need|"
     r"exig[ée]s?|exigeons|requis(?:e|es)?|requise|"
     r"obligatoire|au moins|demand[ée]s?|you have|you bring|you need|must have)\b",
+    re.IGNORECASE,
+)
+_RANGE_INTRO = re.compile(r"\b(?:between|from|entre|de)\b", re.IGNORECASE)
+_EMPLOYER_HISTORY = re.compile(
+    r"\b(?:our|the|notre)\s+(?:company|team|business|organization|organisation|"
+    r"entreprise|société|équipe|groupe)\b|"
+    r"\b(?:company|team|business|organization|organisation|entreprise|société|"
+    r"équipe|groupe)\s+(?:has|have|with|of|possesses?|counts?|a|compte|totalise)\b|"
+    r"\b(?:fort(?:e)?s?\s+de|depuis|founded|established)\b",
     re.IGNORECASE,
 )
 
@@ -64,8 +79,22 @@ def extract_experience(text: str) -> list[ExperienceRequirement]:
                 prefix = clause[max(0, match.start() - 75) : match.start()]
                 suffix = clause[match.end() : match.end() + 70]
                 context = prefix + clause[match.start() : match.end()] + suffix
+                # Un nombre d'années de garantie, de contrat ou de congé n'est
+                # pas une exigence d'expérience, même avec « au moins ».
+                if re.match(
+                    r"\s*(?:(?:de|of)\s+|d[’']\s*)?(?:garantie|warranty|contract|contrat|cong[ée]s?|leave)\b",
+                    suffix,
+                    re.IGNORECASE,
+                ):
+                    continue
                 preferred = bool(_PREFERENCE.search(context))
-                mandatory = not preferred and bool(_MANDATORY.search(context))
+                if _EMPLOYER_HISTORY.search(clause) and not _MANDATORY.search(context):
+                    continue
+                before = match.groupdict().get("before") or ""
+                mandatory = not preferred and (
+                    bool(_MANDATORY.search(context))
+                    or bool(_RANGE_INTRO.search(before))
+                )
                 # Pour une assertion « 3 years of experience » sans qualificatif,
                 # conserver l'indice mais ne pas inférer une exigence bloquante.
                 minimum = int(match.group("min"))

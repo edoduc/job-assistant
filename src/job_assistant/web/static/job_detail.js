@@ -2,6 +2,23 @@
 const preview = document.getElementById("offer-preview");
 document.getElementById("offer-preview-open")?.addEventListener("click", () => preview?.showModal());
 document.getElementById("offer-preview-close")?.addEventListener("click", () => preview?.close());
+const deleteDialog = document.getElementById("offer-delete-dialog");
+document.getElementById("offer-delete-open")?.addEventListener("click", () => deleteDialog?.showModal());
+document.getElementById("offer-delete-close")?.addEventListener("click", () => deleteDialog?.close());
+const editDialog = document.getElementById("offer-edit-dialog");
+document.getElementById("offer-edit-open")?.addEventListener("click", () => editDialog?.showModal());
+document.getElementById("offer-edit-close")?.addEventListener("click", () => editDialog?.close());
+document.getElementById("offer-edit-cancel")?.addEventListener("click", () => editDialog?.close());
+document.getElementById("offer-source-copy")?.addEventListener("click", async () => {
+  const source = document.getElementById("offer-source-data")?.textContent || "";
+  const status = document.getElementById("offer-source-copy-status");
+  try {
+    await navigator.clipboard.writeText(source);
+    if (status) status.textContent = "Données copiées.";
+  } catch {
+    if (status) status.textContent = "Copie impossible dans ce navigateur.";
+  }
+});
 const overlay = document.getElementById("analysis-overlay");
 const form = document.getElementById("analysis-request-form");
 const jobId = location.pathname.split("/").at(-1);

@@ -54,6 +54,7 @@ class SmartRecruitersConnector:
                 if identity in seen:
                     continue
                 seen.add(identity)
+                source_payload = {"listing": posting}
                 if _RELEVANT.search(str(posting.get("name", ""))):
                     # La liste ne donne pas toujours la description du poste.
                     # Un échec de détail doit échouer la source entière pour éviter
@@ -61,8 +62,17 @@ class SmartRecruitersConnector:
                     detail = await get_json(self.client, f"{base}/{identity}")
                     if not isinstance(detail, dict):
                         raise SourceFetchError("SmartRecruiters : détail invalide")
+                    source_payload["detail"] = detail
                     posting = {**posting, **detail}
-                jobs.append(RawJob(source_id=self.source.id, external_id=identity, payload=posting))
+                jobs.append(
+                    RawJob(
+                        source_id=self.source.id,
+                        external_id=identity,
+                        payload=posting,
+                        source_payload=source_payload,
+                        source_payload_kind="api-json",
+                    )
+                )
             if (page + 1) * self.PAGE_SIZE >= total:
                 return jobs
             if not items:

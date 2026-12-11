@@ -59,12 +59,15 @@ def test_profile_template_has_per_record_token_indicators():
 
 
 def test_detail_template_exposes_prompt_and_raw_collected_payload():
-    template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text()
+    template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text(
+        encoding="utf-8"
+    )
     assert 'id="analysis-prompt-dialog"' in template
     assert 'name="system_prompt"' in template
     assert 'name="user_prompt"' in template
-    assert "stored.payload | tojson" in template
-    assert "Données structurées extraites" not in template
+    assert "Données exploitées par l'application" in template
+    assert "Données brutes de la source" in template
+    assert "stored.source_payload" in template
     assert 'id="analysis-context-bar"' in template
     assert 'class="context-breakdown"' in template
 
@@ -188,7 +191,9 @@ def test_city_given_by_the_model_is_kept():
     from job_assistant.semantic.ollama import validated_result
 
     listing = offer().model_copy(update={"location_text": "Lyon, France"})
-    result = validated_result(response(city="Lyon"), listing, candidate(), search())
+    value = response(city="Lyon")
+    value["offer_facts"]["city_evidence"] = "Lyon"
+    result = validated_result(value, listing, candidate(), search())
     assert result["city"] == "Lyon"
 
 
@@ -283,19 +288,31 @@ def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monk
     from job_assistant.semantic.ollama import validated_result
 
     engine = _environment(tmp_path, monkeypatch, "sections.db")
+    listing = offer().model_copy(
+        update={"description": offer().description + " Salaire 45-55 k€."}
+    )
     with Session(engine) as session, session.begin():
-        _stored_job(session, offer(), external_id="sections", fingerprint="9")
+        _stored_job(session, listing, external_id="sections", fingerprint="9")
     app = create_app(engine=engine)
     value = response()
     value["conclusion"]["recommendation"] = "not_recommended"
     value["conclusion"]["confidence"] = "high"
     value["additional_information"]["salary"] = "45-55 k€"
+    value["offer_facts"].update(
+        {
+            "salary_min": 45000,
+            "salary_max": 55000,
+            "salary_currency": "EUR",
+            "salary_period": "annual",
+            "salary_evidence": "Salaire 45-55 k€",
+        }
+    )
     value["technical_fit"]["blocking_requirements"] = ["Habilitation défense exigée"]
     with TestClient(app) as client:
         # l'ouverture de la fiche demande l'analyse automatique
         client.get("/jobs/1")
         task = claim(engine)
-        result = validated_result(value, offer(), task[2], task[3])
+        result = validated_result(value, listing, task[2], task[3])
         result["analysis_seconds"] = 42.4
         finish(engine, task[0], result=result)
         page = client.get("/jobs/1").text
@@ -303,7 +320,7 @@ def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monk
     assert "Déconseillée" in page
     assert "reco-badge bad" in page
     assert "Confiance : élevée" in page
-    assert "<strong>Rémunération :</strong> 45-55 k€" in page
+    assert "<strong>Rémunération :</strong> 45 000–55 000 EUR par an" in page
     assert 'analysis-sub bad">Prérequis bloquants' in page
     assert "Habilitation défense exigée" in page
     assert page.count("data-md-field") == 2

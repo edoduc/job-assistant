@@ -16,19 +16,21 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from job_assistant import __version__
 from job_assistant.connectors.source_config import load_sources
 from job_assistant.connectors.source_inventory import inventory
 from job_assistant.core.config import load_searches
-from job_assistant.domain.enums import ContractType
+from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.duplicates import possible_cross_source_duplicates
+from job_assistant.ingestion.field_values import city_name, known_remote_days
 from job_assistant.ingestion.filtering import Compatibility
 from job_assistant.ingestion.manual_url import (
     ImportError as ManualImportError,
 )
 from job_assistant.ingestion.manual_url import (
     build_pasted_offer,
-    read_offer_url,
+    read_offer_url_with_source,
 )
 from job_assistant.matching import rank_job
 from job_assistant.persistence.collection_control import (
@@ -37,6 +39,11 @@ from job_assistant.persistence.collection_control import (
     enqueue_manual,
     latest_task,
     set_automation,
+)
+from job_assistant.persistence.job_metadata import (
+    display_offer_metadata,
+    experience_form_values,
+    field_metadata_for_offer,
 )
 from job_assistant.persistence.llm_analysis import (
     enqueue as enqueue_semantic,
@@ -49,26 +56,35 @@ from job_assistant.persistence.models import (
     JobNotification,
     LlmJobAnalysis,
     SourceRun,
+    SourceSnapshot,
     StoredJob,
     now_utc,
 )
 from job_assistant.persistence.notifications import mark_notification_read
 from job_assistant.persistence.profile_store import current_profile
-from job_assistant.persistence.repository import new_engine, save_manual_job
+from job_assistant.persistence.repository import (
+    delete_job_permanently,
+    fingerprint,
+    initial_job_fields,
+    new_engine,
+    save_manual_job,
+)
 from job_assistant.semantic.ollama import (
     SYSTEM,
-    Analysis,
+    ConciseAnalysis,
     _make_prompt,
     split_user_prompt,
 )
 from job_assistant.semantic.settings import load_settings, provider_of
 from job_assistant.semantic.token_count import count_chat_tokens, count_many
 from job_assistant.web.cv_routes import install_cv_routes
+from job_assistant.web.features import NAVIGATION, load_features
 from job_assistant.web.profile_routes import install_profile_routes
 from job_assistant.web.settings_routes import install_settings_routes
 
 _ASSETS = Path(__file__).resolve().parent
 _TEMPLATES = Jinja2Templates(directory=str(_ASSETS / "templates"))
+_TEMPLATES.env.globals.update(app_version=__version__, city_name=city_name)
 _PAGE_SIZE = 25
 
 
@@ -94,18 +110,38 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         engine = new_engine(database_url)
 
     app = FastAPI(title="Job Assistant", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
-    )
     app.state.engine = engine
     app.state.csrf_token = secrets.token_urlsafe(32)
     app.mount("/static", StaticFiles(directory=str(_ASSETS / "static")), name="static")
+
+    app.state.features = load_features()
+
+    @app.middleware("http")
+    async def enforce_web_features(request: Request, call_next):
+        features = app.state.features
+        path = request.url.path
+        if path == "/" and not features.tabs.dashboard:
+            if features.home is not None:
+                return RedirectResponse(features.home, status_code=302)
+            return HTMLResponse("Tous les onglets sont désactivés.", status_code=404)
+        if not features.allows(path):
+            return JSONResponse({"detail": "Fonctionnalité désactivée"}, status_code=404)
+        return await call_next(request)
+
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+    )
 
     def render(request: Request, name: str, **context: object) -> HTMLResponse:
         return _TEMPLATES.TemplateResponse(
             request=request,
             name=name,
-            context={"csrf_token": app.state.csrf_token, **context},
+            context={
+                "csrf_token": app.state.csrf_token,
+                "features": app.state.features,
+                "navigation": NAVIGATION,
+                **context,
+            },
         )
 
     def selected_search(search_id: str | None):
@@ -150,7 +186,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 session.scalar(
                     select(func.count())
                     .select_from(JobNotification)
-                    .where(JobNotification.read_at.is_(None))
+                    .join(StoredJob, StoredJob.id == JobNotification.job_id)
+                    .where(JobNotification.read_at.is_(None), StoredJob.status != "REJECTED")
                 )
                 or 0
             )
@@ -176,7 +213,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         candidate = current_profile(
             engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
-        params = load_settings().llm
+        params = load_settings().for_task("analysis")
         if prompts is None:
             with Session(engine) as session:
                 stored = session.get(StoredJob, job_id)
@@ -223,17 +260,9 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
             if favorite:
                 stmt = stmt.where(StoredJob.favorite.is_(True))
-            for field, query in (
-                (StoredJob.title, title),
-                (StoredJob.company, company),
-                (StoredJob.city, city),
-            ):
+            for field, query in ((StoredJob.title, title), (StoredJob.company, company)):
                 if query.strip():
                     stmt = stmt.where(field.ilike(f"%{query.strip()}%"))
-            if contract:
-                stmt = stmt.where(StoredJob.contract_label == contract)
-            if remote:
-                stmt = stmt.where(StoredJob.remote_label == remote)
             records = session.scalars(stmt).all()
             ids = [job.id for job in records]
             last_success: dict[int, dict] = {}
@@ -248,7 +277,34 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 ).all()
                 for analysis in successes:
                     last_success.setdefault(analysis.job_id, analysis.result or {})
-            rows = [{"stored": job, "result": last_success.get(job.id, {})} for job in records]
+            rows = []
+            for job in records:
+                offer = JobOffer.model_validate(job.payload)
+                field_metadata = job.field_metadata or field_metadata_for_offer(offer)
+                row = {
+                    "stored": job,
+                    "result": last_success.get(job.id, {}),
+                    "offer": offer,
+                    "metadata_display": display_offer_metadata(
+                        offer, field_metadata, job.remote_days
+                    ),
+                }
+                if (
+                    city.strip()
+                    and city.casefold() not in row["metadata_display"]["location"].casefold()
+                ):
+                    continue
+                if contract and offer.contract_type.value != contract:
+                    continue
+                if remote:
+                    if remote in {str(n) for n in range(6)}:
+                        days = int(remote)
+                        label = f"{days} {'jour' if days == 1 else 'jours'}/semaine"
+                        if row["metadata_display"]["telework"] != label:
+                            continue
+                    elif offer.remote_policy.value != remote:
+                        continue
+                rows.append(row)
             if sort in {"skills", "aspirations"}:
                 key = "skills_score" if sort == "skills" else "aspirations_score"
                 rows.sort(
@@ -286,13 +342,15 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     def _apply_manual_metadata(offer: JobOffer, city: str, contract: str) -> JobOffer:
         city = city.strip()
+        if city == "-":
+            city = ""
         if len(city) > 150:
             raise HTTPException(status_code=422, detail="Ville trop longue")
-        if contract not in {"", "CDI", "CDD", "FREELANCE", "INTERNSHIP"}:
+        if contract not in {"", "CDI", "CDD", "INTERIM", "FREELANCE", "INTERNSHIP"}:
             raise HTTPException(status_code=422, detail="Contrat invalide")
         updates = {}
         if city:
-            updates["location_text"] = city
+            updates["location_text"] = city_name(city) or city
         if contract:
             updates["contract_type"] = ContractType(contract)
         return offer.model_copy(update=updates) if updates else offer
@@ -300,11 +358,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     def _save_manual_city(job_id: int, created: bool, city: str) -> None:
         # La ville explicitement saisie est une donnée utilisateur fiable,
         # disponible dans le tableau avant la première réponse du LLM.
-        if created and city.strip():
+        if created and city.strip() and city.strip() != "-":
             with Session(engine) as session, session.begin():
                 stored = session.get(StoredJob, job_id)
                 if stored is not None:
-                    stored.city = city.strip()
+                    stored.city = city_name(city)
 
     @app.post("/jobs/import")
     def import_job(
@@ -320,7 +378,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         if len(url) > 2048:
             raise HTTPException(status_code=422, detail="URL trop longue")
         try:
-            offer = asyncio.run(read_offer_url(url.strip()))
+            imported = asyncio.run(read_offer_url_with_source(url.strip()))
         except ManualImportError as exc:
             # Montrer un message lisible sans journaliser de texte personnel.
             from urllib.parse import quote
@@ -329,8 +387,17 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 url="/jobs?import_error=" + quote(str(exc), safe=""),
                 status_code=303,
             )
-        offer = _apply_manual_metadata(offer, city, contract)
-        job_id, created = save_manual_job(engine, offer)
+        offer = _apply_manual_metadata(imported.offer, city, contract)
+        job_id, created = save_manual_job(
+            engine,
+            offer,
+            source_payload=imported.source_payload,
+            source_payload_kind=imported.source_payload_kind,
+            manual_fields={
+                **({"location": city.strip()} if city.strip() and city.strip() != "-" else {}),
+                **({"contract": contract} if contract else {}),
+            },
+        )
         _save_manual_city(job_id, created, city)
         if created:
             queue_analysis(job_id)
@@ -340,9 +407,9 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     def import_pasted_job(
         csrf_token: Annotated[str, Form()],
         url: Annotated[str, Form()],
-        title: Annotated[str, Form()],
-        company: Annotated[str, Form()],
         description: Annotated[str, Form()],
+        title: Annotated[str, Form()] = "",
+        company: Annotated[str, Form()] = "",
         city: Annotated[str, Form(max_length=150)] = "",
         contract: Annotated[str, Form()] = "",
     ):
@@ -367,7 +434,23 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 url="/jobs?import_error=" + quote(str(exc), safe=""),
                 status_code=303,
             )
-        job_id, created = save_manual_job(engine, offer)
+        job_id, created = save_manual_job(
+            engine,
+            offer,
+            source_payload={
+                "title": title,
+                "company": company,
+                "location": city,
+                "description": description,
+            },
+            source_payload_kind="manual-form",
+            manual_fields={
+                **({"title": title.strip()} if title.strip() not in {"", "-"} else {}),
+                **({"company": company.strip()} if company.strip() not in {"", "-"} else {}),
+                **({"location": city.strip()} if city.strip() and city.strip() != "-" else {}),
+                **({"contract": contract} if contract else {}),
+            },
+        )
         _save_manual_city(job_id, created, city)
         if created:
             queue_analysis(job_id)
@@ -392,7 +475,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Annonce introuvable")
             offer = JobOffer.model_validate(job.payload)
         candidate = _candidate()
-        settings = load_settings().llm
+        settings = load_settings().for_task("analysis")
         if provider_of(settings.model) != "ollama":
             return JSONResponse(
                 {
@@ -402,7 +485,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                     "prompt_total": None,
                     "reserved": settings.num_predict,
                     "unavailable": (
-                        "Comptage des tokens indisponible pour un modèle Hugging Face : "
+                        "Comptage des tokens indisponible pour ce modèle en ligne : "
                         "le service n'expose pas son tokenizer."
                     ),
                 },
@@ -431,7 +514,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 else {name: None for name in ("Profil", "Annonce", "Instructions")}
             )
             chat_total = await count_chat_tokens(
-                system, user, settings, Analysis.model_json_schema()
+                system, user, settings, ConciseAnalysis.model_json_schema()
             )
             # Le nombre exact du CHAT inclut le gabarit du modèle et les
             # frontières entre fragments. On affecte ce surcoût à Instructions.
@@ -460,6 +543,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     @app.post("/jobs/{job_id}/tokens")
     async def edited_job_tokens(job_id: int, request: Request):
+        if not app.state.features.prompt_editor:
+            raise HTTPException(status_code=404, detail="Éditeur de prompts désactivé")
         payload = await request.json()
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="Prompt invalide")
@@ -496,26 +581,228 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 stored.opened_at = now_utc()
                 session.commit()
             offer = JobOffer.model_validate(stored.payload)
+            source_snapshot = (
+                session.get(SourceSnapshot, stored.source_snapshot_id)
+                if stored.source_snapshot_id is not None
+                else None
+            )
+            source_payload = source_snapshot.payload if source_snapshot else stored.source_payload
+            field_metadata = stored.field_metadata or field_metadata_for_offer(offer)
+            metadata_display = display_offer_metadata(offer, field_metadata, stored.remote_days)
             semantic, semantic_activity = latest_for_job(engine, job_id)
             if semantic is None and semantic_activity is None and stored.status != "REJECTED":
                 queue_analysis(job_id)
                 semantic, semantic_activity = latest_for_job(engine, job_id)
-            llm_settings = load_settings().llm
+            llm_settings = load_settings().for_task("analysis")
+            default_system, default_user = (
+                _prompt_for(offer) if app.state.features.prompt_editor else ("", "")
+            )
             return render(
                 request,
                 "detail.html",
-                title=stored.title,
+                title=metadata_display["title"],
                 stored=stored,
                 offer=offer,
+                field_metadata=field_metadata,
+                metadata_display=metadata_display,
+                source_payload=source_payload,
+                source_payload_kind=stored.source_payload_kind,
+                experience_form=experience_form_values(offer, field_metadata),
+                remote_days_form=(
+                    metadata_display["telework"].split()[0]
+                    if metadata_display["telework"] != "-"
+                    else ""
+                ),
+                analysis_stale=request.query_params.get("metadata_updated") == "1",
                 semantic=semantic,
                 semantic_activity=semantic_activity,
                 model_settings=llm_settings,
-                default_system_prompt=_prompt_for(offer)[0],
-                default_user_prompt=_prompt_for(offer)[1],
+                default_system_prompt=default_system,
+                default_user_prompt=default_user,
+                show_token_counter=(
+                    app.state.features.token_counter and provider_of(llm_settings.model) == "ollama"
+                ),
                 saved_system_prompt=(stored.analysis_prompts or {}).get("system"),
                 saved_user_prompt=(stored.analysis_prompts or {}).get("user"),
-                analysis_schema=Analysis.model_json_schema(),
+                analysis_schema=ConciseAnalysis.model_json_schema(),
             )
+
+    @app.post("/jobs/{job_id}/metadata")
+    def update_job_metadata(
+        job_id: int,
+        csrf_token: Annotated[str, Form()],
+        title: Annotated[str, Form(max_length=500)] = "",
+        company: Annotated[str, Form(max_length=300)] = "",
+        location: Annotated[str, Form(max_length=300)] = "",
+        metadata_format: Annotated[str, Form()] = "",
+        experience_years: Annotated[str | None, Form()] = None,
+        remote_days: Annotated[str | None, Form()] = None,
+        experience_mode: Annotated[str, Form()] = "unknown",
+        experience_min: Annotated[str, Form()] = "",
+        experience_max: Annotated[str, Form()] = "",
+        experience_text: Annotated[str, Form(max_length=300)] = "",
+        contract: Annotated[str, Form()] = "UNKNOWN",
+        telework: Annotated[str, Form()] = "UNKNOWN",
+    ):
+        verify_csrf(csrf_token)
+        # Le formulaire simplifié conserve les données et provenances des champs inchangés.
+        simple = (
+            metadata_format == "simple" or experience_years is not None or remote_days is not None
+        )
+
+        def clean(value: str) -> str:
+            value = value.strip()
+            return "" if value == "-" else value
+
+        def number(value: str, maximum: int, field: str) -> int | None:
+            value = clean(value)
+            if not value:
+                return None
+            try:
+                parsed = int(value)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=f"{field} invalide") from exc
+            if not 0 <= parsed <= maximum:
+                raise HTTPException(status_code=422, detail=f"{field} : entre 0 et {maximum}")
+            return parsed
+
+        title, company, location = map(clean, (title, company, location))
+        contract = clean(contract) or "UNKNOWN"
+        allowed_contracts = (
+            {"CDI", "CDD", "INTERIM", "UNKNOWN"}
+            if simple
+            else {item.value for item in ContractType}
+        )
+        if contract not in allowed_contracts:
+            raise HTTPException(status_code=422, detail="Type de contrat invalide")
+        if simple:
+            minimum = number(experience_years or "", 60, "Expérience")
+            maximum = None
+            days = number(remote_days or "", 5, "Télétravail")
+            telework = (
+                "UNKNOWN"
+                if days is None
+                else "ONSITE"
+                if days == 0
+                else "REMOTE"
+                if days == 5
+                else "HYBRID"
+            )
+            requirements = (
+                []
+                if minimum is None
+                else [
+                    {
+                        "min_years": minimum,
+                        "max_years": None,
+                        "mandatory": True,
+                        "evidence": "Correction manuelle",
+                    }
+                ]
+            )
+        else:
+            # Compatibilité avec les anciens formulaires et appels locaux.
+            if experience_mode not in {"unknown", "range", "qualitative"}:
+                raise HTTPException(status_code=422, detail="Type d'expérience invalide")
+            if telework not in {item.value for item in RemotePolicy}:
+                raise HTTPException(status_code=422, detail="Modalité de télétravail invalide")
+            requirements = []
+            if experience_mode == "range":
+                minimum = number(experience_min, 60, "Expérience")
+                maximum = number(experience_max, 60, "Expérience")
+                if (minimum is None and maximum is None) or (
+                    minimum is not None and maximum is not None and maximum < minimum
+                ):
+                    raise HTTPException(status_code=422, detail="Bornes d'expérience invalides")
+                requirements = [
+                    {
+                        "min_years": minimum,
+                        "max_years": maximum,
+                        "mandatory": True,
+                        "evidence": "Correction manuelle",
+                    }
+                ]
+            elif experience_mode == "qualitative":
+                if not experience_text.strip():
+                    raise HTTPException(status_code=422, detail="Préciser l'expérience qualitative")
+                requirements = [
+                    {
+                        "min_years": None,
+                        "max_years": None,
+                        "mandatory": True,
+                        "evidence": experience_text,
+                        "qualitative": experience_text,
+                    }
+                ]
+            days = known_remote_days(RemotePolicy(telework), None)
+
+        with Session(engine) as session, session.begin():
+            stored = session.get(StoredJob, job_id)
+            if stored is None:
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
+            offer = JobOffer.model_validate(stored.payload)
+            metadata = dict(stored.field_metadata or field_metadata_for_offer(offer))
+            before = display_offer_metadata(offer, metadata, stored.remote_days)
+            updated = offer.model_copy(
+                update={
+                    "title": title or "Intitulé non renseigné",
+                    "company": company or "Entreprise non renseignée",
+                    "location_text": city_name(location) or None,
+                    "experience_requirements": requirements,
+                    "contract_type": ContractType(contract),
+                    "remote_policy": RemotePolicy(telework),
+                }
+            )
+            proposed_metadata = field_metadata_for_offer(updated)
+            proposed_metadata["telework"]["manual_override"] = True
+            proposed_metadata["telework"]["status"] = "known" if days is not None else "unknown"
+            after = display_offer_metadata(updated, proposed_metadata, days)
+            if not location:
+                after["location"] = "-"
+            # Une valeur effacée explicitement depuis une valeur connue reste protégée.
+            fields = {
+                "title": "title",
+                "company": "company",
+                "location": "location_text",
+                "experience": "experience_requirements",
+                "contract": "contract_type",
+                "telework": "remote_policy",
+            }
+            changed = (
+                set(fields) if not simple else {key for key in fields if before[key] != after[key]}
+            )
+            if simple and not location and before["location"] != "-":
+                changed.add("location")
+            updates = {fields[key]: getattr(updated, fields[key]) for key in changed}
+            updated = offer.model_copy(update=updates)
+            for field in changed:
+                metadata[field] = {
+                    "provenance": "manual",
+                    "status": "known"
+                    if after[field] != "-"
+                    or (not simple and field == "experience" and requirements)
+                    else "invalidated",
+                    "evidence": None,
+                    "manual_override": True,
+                }
+            stored.payload = updated.model_dump(mode="json")
+            stored.field_metadata = metadata
+            stored.title, stored.company = updated.title, updated.company
+            derived = initial_job_fields(updated)
+            for field, attr in (
+                ("location", "city"),
+                ("experience", "experience_years"),
+                ("contract", "contract_label"),
+                ("telework", "remote_label"),
+            ):
+                if field in changed:
+                    setattr(stored, attr, derived[attr])
+            if "telework" in changed:
+                stored.remote_days = days
+            stored.fingerprint = fingerprint(updated)
+        return RedirectResponse(
+            url=f"/jobs/{job_id}" + ("?metadata_updated=1" if changed else ""), status_code=303
+        )
 
     @app.post("/jobs/{job_id}/prompt")
     def save_job_prompt(
@@ -565,6 +852,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
         prompts = None
         if system_prompt is not None or user_prompt is not None:
+            if not app.state.features.prompt_editor:
+                raise HTTPException(status_code=404, detail="Éditeur de prompts désactivé")
             if not system_prompt or not user_prompt:
                 raise HTTPException(status_code=422, detail="Prompt incomplet")
             if len(system_prompt) > 16000 or len(user_prompt) > 100000:
@@ -602,6 +891,23 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             if job is None:
                 raise HTTPException(status_code=404, detail="Annonce introuvable")
             job.status = "REJECTED"
+        return RedirectResponse(url="/jobs", status_code=303)
+
+    @app.post("/jobs/{job_id}/delete")
+    def delete_job(
+        job_id: int,
+        csrf_token: Annotated[str, Form()],
+        confirm_delete: Annotated[str, Form()] = "",
+    ):
+        verify_csrf(csrf_token)
+        if confirm_delete != "yes":
+            raise HTTPException(status_code=422, detail="Confirmation de suppression requise")
+        try:
+            delete_job_permanently(engine, job_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return RedirectResponse(url="/jobs", status_code=303)
 
     @app.post("/jobs/{job_id}/restore")
@@ -705,7 +1011,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         candidate = current_profile(
             engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
-        settings = load_settings().llm
+        settings = load_settings().for_task("analysis")
         with Session(engine) as session:
             records = session.scalars(
                 select(StoredJob)
@@ -736,8 +1042,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.get("/notifications", response_class=HTMLResponse)
     def notifications(request: Request, unread_only: bool = False):
         with Session(engine) as session:
-            stmt = select(JobNotification, StoredJob).join(
-                StoredJob, StoredJob.id == JobNotification.job_id
+            stmt = (
+                select(JobNotification, StoredJob)
+                .join(StoredJob, StoredJob.id == JobNotification.job_id)
+                .where(StoredJob.status != "REJECTED")
             )
             if unread_only:
                 stmt = stmt.where(JobNotification.read_at.is_(None))

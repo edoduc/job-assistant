@@ -19,8 +19,12 @@ from job_assistant.ingestion.manual_url import (
 )
 from job_assistant.ingestion.pipeline import CollectionResult
 from job_assistant.ingestion.summary import summarize_missions
-from job_assistant.persistence.models import Base, StoredJob
-from job_assistant.persistence.repository import save_collection, save_manual_job
+from job_assistant.persistence.models import Base, SourceSnapshot, StoredJob
+from job_assistant.persistence.repository import (
+    sanitize_source_payload,
+    save_collection,
+    save_manual_job,
+)
 from job_assistant.web.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,13 +61,32 @@ def test_automatic_storage_excludes_unrelated_titles(tmp_path):
     Base.metadata.create_all(engine)
     result = CollectionResult(
         offers=[offer("AI Engineer", "one"), offer("Assistant médical", "two")],
+        source_payloads={
+            ("demo", "one"): {
+                "kind": "json",
+                "content": {
+                    "title": "AI Engineer",
+                    "authorization": "Bearer sensitive-value",
+                    "api_key": "sensitive-key",
+                },
+            }
+        },
         counts={"demo": 2},
         skipped={"demo": 0},
     )
     summary = save_collection(engine, result, searches=search_config())
     assert summary.created == 1
     with Session(engine) as session:
-        assert [j.title for j in session.scalars(select(StoredJob)).all()] == ["AI Engineer"]
+        stored = session.scalars(select(StoredJob)).one()
+        assert stored.title == "AI Engineer"
+        assert stored.city is None
+        assert stored.source_payload_kind == "json"
+        assert stored.source_payload == {
+            "title": "AI Engineer",
+            "authorization": "[masqué]",
+            "api_key": "[masqué]",
+        }
+        assert stored.field_metadata["title"]["provenance"] == "source"
     engine.dispose()
 
 
@@ -81,6 +104,51 @@ def test_manual_job_can_be_unrelated_and_is_idempotent(tmp_path):
     first = save_manual_job(engine, job)
     second = save_manual_job(engine, job)
     assert first[1] is True and second == (first[0], False)
+    engine.dispose()
+
+
+def test_source_payload_secret_redaction_handles_text_and_nested_json():
+    safe = sanitize_source_payload(
+        {
+            "nested": {"access_token": "secret-token", "description": "Public text"},
+            "raw_html": '<meta name="api_key" content="unsafe"> Authorization: Bearer secret',
+        }
+    )
+    assert safe["nested"]["access_token"] == "[masqué]"
+    assert safe["nested"]["description"] == "Public text"
+    assert "unsafe" not in safe["raw_html"]
+    assert "secret" not in safe["raw_html"]
+
+
+def test_shared_rss_snapshot_is_stored_once_for_multiple_offers(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'shared-source.db'}")
+    Base.metadata.create_all(engine)
+    feed = "<rss><channel><item><title>Two postings</title></item></channel></rss>"
+    first = offer("AI Engineer", "rss-1")
+    second = offer("AI Engineer Data", "rss-2")
+    result = CollectionResult(
+        offers=[first, second],
+        source_payloads={
+            ("demo", item.external_id): {
+                "kind": "rss-xml-feed",
+                "content": feed,
+                "shared": True,
+            }
+            for item in (first, second)
+        },
+        counts={"demo": 2},
+        skipped={"demo": 0},
+    )
+
+    save_collection(engine, result)
+
+    with Session(engine) as session:
+        jobs = session.scalars(select(StoredJob).order_by(StoredJob.external_id)).all()
+        snapshots = session.scalars(select(SourceSnapshot)).all()
+        assert len(snapshots) == 1
+        assert jobs[0].source_snapshot_id == jobs[1].source_snapshot_id == snapshots[0].id
+        assert jobs[0].source_payload is None
+        assert snapshots[0].payload == feed
     engine.dispose()
 
 
@@ -144,16 +212,22 @@ def test_web_import_form_and_result(tmp_path, monkeypatch):
     app = create_app(engine=engine)
 
     async def fake_read(_url):
-        return JobOffer(
-            title="Stage sans rapport",
-            company="Demo",
-            description="Tester une procédure interne",
-            source_id="manual",
-            external_id="stable",
-            canonical_url="https://example.com/job/42",
+        from job_assistant.ingestion.manual_url import ImportedOffer
+
+        return ImportedOffer(
+            JobOffer(
+                title="Stage sans rapport",
+                company="Demo",
+                description="Tester une procédure interne",
+                source_id="manual",
+                external_id="stable",
+                canonical_url="https://example.com/job/42",
+            ),
+            "json",
+            {"title": "Stage sans rapport", "description": "Texte original"},
         )
 
-    monkeypatch.setattr("job_assistant.web.app.read_offer_url", fake_read)
+    monkeypatch.setattr("job_assistant.web.app.read_offer_url_with_source", fake_read)
     with TestClient(app) as client:
         assert "Ajouter et analyser" in client.get("/jobs").text
         assert (
@@ -176,6 +250,10 @@ def test_web_import_form_and_result(tmp_path, monkeypatch):
         )
         assert first.status_code == 303 and first.headers["location"] == "/jobs/1"
         assert "Analyse de l'annonce" in client.get("/jobs/1").text
+        with Session(engine) as session:
+            stored = session.get(StoredJob, 1)
+            assert stored.source_payload_kind == "json"
+            assert stored.source_payload["description"] == "Texte original"
         second = client.post(
             "/jobs/import",
             data={
@@ -185,6 +263,123 @@ def test_web_import_form_and_result(tmp_path, monkeypatch):
             follow_redirects=False,
         )
         assert second.headers["location"] == "/jobs/1"
+    engine.dispose()
+
+
+def test_offer_preview_and_manual_metadata_edit_preserve_source_payload(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'metadata-edit.db'}")
+    Base.metadata.create_all(engine)
+    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
+    monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
+    app = create_app(engine=engine)
+    source_payload = {
+        "title": "Original title from API",
+        "location": "Paris",
+        "description": "Source description before normalization",
+    }
+    job = JobOffer(
+        title="Original title from API",
+        company="Acme",
+        description="Normalized description",
+        location_text="Paris",
+        contract_type="CDI",
+        remote_policy="HYBRID",
+        experience_requirements=[
+            {"min_years": 3, "max_years": 5, "mandatory": True, "evidence": "3 to 5 years"}
+        ],
+        source_id="manual",
+        external_id="source-snapshot",
+        canonical_url="https://example.com/job/source-snapshot",
+    )
+    job_id, _ = save_manual_job(
+        engine,
+        job,
+        source_payload=source_payload,
+        source_payload_kind="json",
+    )
+
+    with TestClient(app) as client:
+        preview = client.get(f"/jobs/{job_id}").text
+        assert "Données exploitées par l'application" in preview
+        assert "Données brutes de la source" in preview
+        assert "Original title from API" in preview
+        assert "source-snapshot" in preview
+        assert "offer-source-copy" in preview
+        assert "Modifier l'annonce" in preview
+
+        updated = client.post(
+            f"/jobs/{job_id}/metadata",
+            data={
+                "csrf_token": app.state.csrf_token,
+                "title": "Data Scientist",
+                "company": "Acme Research",
+                "location": "",
+                "experience_mode": "unknown",
+                "experience_min": "",
+                "experience_max": "",
+                "experience_text": "",
+                "contract": "UNKNOWN",
+                "telework": "ONSITE",
+            },
+            follow_redirects=False,
+        )
+        assert updated.status_code == 303, updated.text
+        assert updated.headers["location"].endswith("?metadata_updated=1")
+        with Session(engine) as session:
+            stored = session.get(StoredJob, job_id)
+            edited = JobOffer.model_validate(stored.payload)
+            assert edited.title == "Data Scientist"
+            assert edited.company == "Acme Research"
+            assert edited.location_text is None
+            assert edited.experience_requirements == []
+            assert edited.contract_type.value == "UNKNOWN"
+            assert edited.remote_policy.value == "ONSITE"
+            assert stored.source_payload == source_payload
+            assert stored.field_metadata["location"]["status"] == "invalidated"
+            assert stored.field_metadata["experience"]["manual_override"] is True
+            assert stored.field_metadata["contract"]["status"] == "invalidated"
+            assert stored.field_metadata["telework"]["provenance"] == "manual"
+        page = client.get(updated.headers["location"]).text
+        assert "L'analyse existante peut nécessiter une actualisation" in page
+    engine.dispose()
+
+
+def test_manual_metadata_overrides_survive_automatic_collection(tmp_path):
+    from job_assistant.persistence.job_metadata import field_metadata_for_offer
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'metadata-overrides.db'}")
+    Base.metadata.create_all(engine)
+    original = offer("AI Engineer", "stable")
+    save_collection(
+        engine,
+        CollectionResult(offers=[original], counts={"demo": 1}, skipped={"demo": 0}),
+    )
+    with Session(engine) as session, session.begin():
+        stored = session.scalar(select(StoredJob).where(StoredJob.external_id == "stable"))
+        stored.payload = {**stored.payload, "title": "Titre corrigé"}
+        stored.title = "Titre corrigé"
+        metadata = field_metadata_for_offer(original, stored.field_metadata)
+        metadata["title"] = {
+            "provenance": "manual",
+            "status": "known",
+            "evidence": None,
+            "manual_override": True,
+        }
+        stored.field_metadata = metadata
+
+    refreshed = original.model_copy(
+        update={"title": "Nouveau titre ATS", "description": "Nouvelle description source"}
+    )
+    save_collection(
+        engine,
+        CollectionResult(offers=[refreshed], counts={"demo": 1}, skipped={"demo": 0}),
+    )
+    with Session(engine) as session:
+        stored = session.scalar(select(StoredJob).where(StoredJob.external_id == "stable"))
+        assert stored.payload["title"] == "Titre corrigé"
+        assert stored.payload["description"] == "Nouvelle description source"
+        assert stored.field_metadata["title"]["provenance"] == "manual"
+        assert stored.city == refreshed.location_text
     engine.dispose()
 
 

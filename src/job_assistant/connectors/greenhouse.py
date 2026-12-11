@@ -28,6 +28,8 @@ class GreenhouseConnector:
                     source_id=self.source.id,
                     external_id=str(item["id"]),
                     payload=item,
+                    source_payload=item,
+                    source_payload_kind="api-json",
                 )
             )
         return jobs
