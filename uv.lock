@@ -213,7 +213,7 @@ wheels = [
 
 [[package]]
 name = "job-assistant"
-version = "1.1.0"
+version = "1.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

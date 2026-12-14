@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from job_assistant import __version__
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.experience import extract_experience
@@ -215,7 +216,7 @@ def test_edit_preserves_ranges_and_only_locks_changed_fields(tmp_path, monkeypat
         )
         assert 'name="contract"' not in manual
         assert 'name="remote_days"' not in manual
-        assert '<footer class="container footer">Job Assistant v1.1.0</footer>' in listing
+        assert f'<footer class="container footer">Job Assistant v{__version__}</footer>' in listing
     engine.dispose()
 
 

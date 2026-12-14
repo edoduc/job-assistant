@@ -1,4 +1,5 @@
 import json
+import tomllib
 from pathlib import Path
 
 from job_assistant import __version__
@@ -7,8 +8,11 @@ from job_assistant.cli import main
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_version(capsys) -> None:  # type: ignore[no-untyped-def]
-    assert __version__ == "1.1.0"
+def test_version() -> None:
+    with (ROOT / "pyproject.toml").open("rb") as file:
+        project = tomllib.load(file)
+
+    assert __version__ == project["project"]["version"]
 
 
 def test_config_ok(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
