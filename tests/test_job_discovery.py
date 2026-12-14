@@ -62,9 +62,7 @@ def test_llm_fields_require_source_evidence():
     assert result["contract_label"] == "CDI"
     assert result["remote_label"] == "HYBRID"
     assert result["remote_days"] == 2
-    unsupported = validated_result(
-        response(city="Paris"), offer, Candidate(), search
-    )
+    unsupported = validated_result(response(city="Paris"), offer, Candidate(), search)
     assert "city" not in unsupported
     raw["offer_facts"].update({"city": None, "remote_label": None, "remote_days": None})
     result = validated_result(raw, offer, Candidate(), search)
@@ -135,9 +133,7 @@ def test_llm_can_invalidate_an_extracted_false_experience_requirement(tmp_path):
             ],
         }
     )
-    save_collection(
-        engine, CollectionResult(offers=[job], counts={"demo": 1}, skipped={"demo": 0})
-    )
+    save_collection(engine, CollectionResult(offers=[job], counts={"demo": 1}, skipped={"demo": 0}))
     with Session(engine) as session:
         stored = session.scalar(select(StoredJob))
         stored.field_metadata = {
@@ -323,9 +319,7 @@ def test_llm_analysis_does_not_replace_manual_metadata(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'manual-metadata-analysis.db'}")
     Base.metadata.create_all(engine)
     job = sample_offer().model_copy(update={"location_text": "Aix-les-Bains"})
-    save_collection(
-        engine, CollectionResult(offers=[job], counts={"demo": 1}, skipped={"demo": 0})
-    )
+    save_collection(engine, CollectionResult(offers=[job], counts={"demo": 1}, skipped={"demo": 0}))
     search = SearchProfile(
         id="test",
         name="Test",
@@ -397,15 +391,20 @@ def test_source_llm_conflict_is_flagged_without_replacing_source_value():
         "confidence": "high",
         "invalidates_existing": False,
     }
-    analyzed = validated_result(raw, source, Candidate(), SearchProfile(
-        id="test",
-        name="Test",
-        target_roles=["AI Engineer"],
-        country_codes=["FR"],
-        remote_policies=["HYBRID"],
-        contract_types=["CDI"],
-        seniority_levels=["JUNIOR"],
-    ))
+    analyzed = validated_result(
+        raw,
+        source,
+        Candidate(),
+        SearchProfile(
+            id="test",
+            name="Test",
+            target_roles=["AI Engineer"],
+            country_codes=["FR"],
+            remote_policies=["HYBRID"],
+            contract_types=["CDI"],
+            seniority_levels=["JUNIOR"],
+        ),
+    )
     metadata = field_metadata_for_offer(source)
 
     merged, metadata = merge_analysis_fields(source, metadata, analyzed)

@@ -96,11 +96,16 @@ def test_task_model_overrides_are_independent_and_legacy_settings_fall_back():
         analysis_model="openai:gpt-6.2-sol",
     ).for_task("analysis")
     assert openai_default.num_predict == 32768
-    assert LlmSettings(
-        llm=shared,
-        cv_model="openai:gpt-6.2-sol",
-        cv_num_predict=65536,
-    ).for_task("cv").num_predict == 65536
+    assert (
+        LlmSettings(
+            llm=shared,
+            cv_model="openai:gpt-6.2-sol",
+            cv_num_predict=65536,
+        )
+        .for_task("cv")
+        .num_predict
+        == 65536
+    )
 
 
 def test_settings_page_and_post(tmp_path, monkeypatch):

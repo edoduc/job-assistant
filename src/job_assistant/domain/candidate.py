@@ -49,11 +49,9 @@ def skill_category_sort_key(name: str) -> tuple[str, str]:
     # French-friendly alphabetical order, independent of the host locale.
     folded = name.casefold()
     unaccented = "".join(
-        char for char in unicodedata.normalize("NFKD", folded)
-        if not unicodedata.combining(char)
+        char for char in unicodedata.normalize("NFKD", folded) if not unicodedata.combining(char)
     )
     return unaccented, folded
-
 
 
 def _month(value: object) -> str | None:
@@ -295,11 +293,7 @@ class Candidate(StrictModel):
             keys = [name.strip().casefold() for name in names]
             if len(keys) != len(set(keys)):
                 raise ValueError("Les compétences et qualités doivent être uniques")
-        ids = [
-            item.id
-            for item in [*self.experiences, *self.education, *self.projects]
-            if item.id
-        ]
+        ids = [item.id for item in [*self.experiences, *self.education, *self.projects] if item.id]
         if len(ids) != len(set(ids)):
             raise ValueError(
                 "Les identifiants des expériences, formations et projets doivent être uniques"

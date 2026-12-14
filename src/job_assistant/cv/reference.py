@@ -73,21 +73,31 @@ def display_label(text: str, language: str) -> str:
         return _DISPLAY_EN[text]
     for name, translated in _DISPLAY_EN.items():
         if text.startswith(name + " ("):
-            return translated + text[len(name):]
+            return translated + text[len(name) :]
     return text
 
 
 def education_fingerprint(item: dict) -> str:
     """Lie le résumé éditorial aux faits de formation effectivement approuvés."""
     fields = (
-        "qualification", "qualification_en", "institution", "institution_en",
-        "field_of_study", "field_of_study_en", "start_date", "end_date", "status",
-        "description", "description_en",
+        "qualification",
+        "qualification_en",
+        "institution",
+        "institution_en",
+        "field_of_study",
+        "field_of_study_en",
+        "start_date",
+        "end_date",
+        "status",
+        "description",
+        "description_en",
     )
     canonical = {key: item.get(key) for key in fields}
-    return hashlib.sha256(json.dumps(
-        canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    ).encode("utf-8")).hexdigest()
+    return hashlib.sha256(
+        json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    ).hexdigest()
 
 
 def generalist_reference(profile: dict, language: str, folder: Path | None = None) -> dict | None:
@@ -97,8 +107,10 @@ def generalist_reference(profile: dict, language: str, folder: Path | None = Non
     folder = folder or personal_path().parent / "cv_examples"
     try:
         french = json.loads((folder / "cv_generaliste_fr.json").read_text(encoding="utf-8"))
-        reference = french if language == "fr" else json.loads(
-            (folder / "cv_generaliste_en.json").read_text(encoding="utf-8")
+        reference = (
+            french
+            if language == "fr"
+            else json.loads((folder / "cv_generaliste_en.json").read_text(encoding="utf-8"))
         )
         experiences = {item["ref"]: item for item in profile.get("experiences", [])}
         # Empêche de transmettre un autre parcours lors d'un changement de profil.
@@ -107,7 +119,8 @@ def generalist_reference(profile: dict, language: str, folder: Path | None = Non
         for item in french["experiences"]:
             current = experiences.get(item["source_ref"], {})
             if (current.get("job_title"), current.get("organization")) != (
-                item["role"], item["company"]
+                item["role"],
+                item["company"],
             ):
                 return None
         if {item["source_ref"] for item in reference["experiences"]} != {
@@ -142,12 +155,16 @@ def generalist_reference(profile: dict, language: str, folder: Path | None = Non
             "skills": groups,
             "projects": [
                 {key: item[key] for key in ("source_ref", "description")}
-                for item in reference["projects"] if item["source_ref"] in available
+                for item in reference["projects"]
+                if item["source_ref"] in available
             ],
-            "qualities": list(dict.fromkeys(
-                canonical for name in reference["qualities"]
-                if (canonical := _QUALITY_ALIASES.get(name, name)) in qualities
-            )),
+            "qualities": list(
+                dict.fromkeys(
+                    canonical
+                    for name in reference["qualities"]
+                    if (canonical := _QUALITY_ALIASES.get(name, name)) in qualities
+                )
+            ),
         }
     except FileNotFoundError:
         return None
@@ -159,10 +176,12 @@ def generalist_reference(profile: dict, language: str, folder: Path | None = Non
 # Traductions des deux réalisations validées ; correspondance exacte avec le
 # profil courant, pas de remplacement d'une réalisation ayant été modifiée.
 _HIGHLIGHTS_EN = {
-    "Réduction du temps de préparation des géométries de 2 jours à moins de 2 heures.":
-        "Reduced geometry preparation time from 2 days to under 2 hours.",
-    "Amélioration de la mAP50 de 1,9 % à 19,1 % pour les objets de moins de 10 pixels.":
-        "Improved mAP50 from 1.9% to 19.1% for objects smaller than 10 pixels.",
+    (
+        "Réduction du temps de préparation des géométries de 2 jours à moins de 2 heures."
+    ): "Reduced geometry preparation time from 2 days to under 2 hours.",
+    (
+        "Amélioration de la mAP50 de 1,9 % à 19,1 % pour les objets de moins de 10 pixels."
+    ): "Improved mAP50 from 1.9% to 19.1% for objects smaller than 10 pixels.",
 }
 
 
@@ -172,6 +191,7 @@ def localize_highlight(fact: str, language: str) -> str:
 
 def fact_in_bullet(fact: str, bullet: str) -> bool:
     """Tolère la ponctuation, les espaces et les formulations FEM validées."""
+
     def normalize(text: str) -> str:
         return " ".join(text.casefold().replace("’", "'").split()).replace(" %", "%")
 

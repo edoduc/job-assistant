@@ -270,7 +270,8 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             "generalist_reference_used": "generalist_cv_reference" in context.payload,
             "generalist_reference_fingerprint": (
                 digest(context.payload["generalist_cv_reference"])
-                if "generalist_cv_reference" in context.payload else None
+                if "generalist_cv_reference" in context.payload
+                else None
             ),
             "offer_fingerprint": digest(context.payload["job_offer"]),
             "analysis_fingerprint": digest(context.payload["job_analysis"]),

@@ -113,6 +113,7 @@ class TaskSettings(BaseModel):
 
 class TaskTuning(BaseModel):
     """Réglages propres à une tâche ; None hérite du réglage partagé historique."""
+
     model_config = ConfigDict(extra="forbid")
     num_ctx: int | None = None
     temperature: float | None = Field(default=None, ge=0, le=1)

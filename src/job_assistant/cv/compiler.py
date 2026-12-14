@@ -77,8 +77,7 @@ def inspect_log(log: str) -> dict:
     ][:5]
     overfull = [float(value) for value in re.findall(r"Overfull \\hbox \(([\d.]+)pt too wide", log)]
     overfull_vbox = [
-        float(value)
-        for value in re.findall(r"Overfull \\vbox \(([\d.]+)pt too high", log)
+        float(value) for value in re.findall(r"Overfull \\vbox \(([\d.]+)pt too high", log)
     ]
     remaining_vertical = re.search(r"CV_REMAINING_VERTICAL_PT:([\d.]+)pt", log)
     return {
@@ -87,9 +86,7 @@ def inspect_log(log: str) -> dict:
         "header_contacts_overflow": "CV_HEADER_OVERFLOW: contact" in log,
         "overfull_pt": max(overfull, default=0.0),
         "overfull_vbox_pt": max(overfull_vbox, default=0.0),
-        "remaining_vertical_pt": float(remaining_vertical.group(1))
-        if remaining_vertical
-        else None,
+        "remaining_vertical_pt": float(remaining_vertical.group(1)) if remaining_vertical else None,
     }
 
 

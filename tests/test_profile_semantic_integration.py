@@ -135,9 +135,7 @@ def test_online_cv_import_scrubs_private_values_before_llm(monkeypatch, tmp_path
 
     monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(write_personal(tmp_path / "cfg")))
     monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "llm.yaml"))
-    settings = LlmSettings(
-        llm=TaskSettings(), cv_model="hf:meta-llama/Llama-3.3-70B-Instruct"
-    )
+    settings = LlmSettings(llm=TaskSettings(), cv_model="hf:meta-llama/Llama-3.3-70B-Instruct")
     monkeypatch.setattr(cv, "load_settings", lambda: settings)
     requests = []
 

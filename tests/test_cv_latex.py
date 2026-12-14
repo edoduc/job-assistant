@@ -166,12 +166,19 @@ def test_percentages_have_no_space(separator):
 
 def test_four_projects_and_new_headings(personal):
     content = sample_content()
-    content = CvContent.model_validate({**content.model_dump(), "projects": [
-        {**content.projects[0].model_dump(), "source_ref": f"p{i}", "title": f"Projet {i}"}
-        for i in range(4)
-    ]})
-    for lang, heading in [("fr", "PROJETS PERSONNELS ET ACADÉMIQUES"),
-                          ("en", "PERSONAL AND ACADEMIC PROJECTS")]:
+    content = CvContent.model_validate(
+        {
+            **content.model_dump(),
+            "projects": [
+                {**content.projects[0].model_dump(), "source_ref": f"p{i}", "title": f"Projet {i}"}
+                for i in range(4)
+            ],
+        }
+    )
+    for lang, heading in [
+        ("fr", "PROJETS PERSONNELS ET ACADÉMIQUES"),
+        ("en", "PERSONAL AND ACADEMIC PROJECTS"),
+    ]:
         tex = render_cv(content, personal, lang)
         assert heading in tex
         assert all(f"Projet {i}" in tex for i in range(4))

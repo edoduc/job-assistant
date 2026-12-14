@@ -42,7 +42,8 @@ CV_SHORTER_INSTRUCTION = (
 CV_FULLER_INSTRUCTION = (
     "Développe previous_cv_content avec des faits utiles du profil : expériences prioritaires, "
     "compétences ou un quatrième projet complémentaire si pertinent. Priorise les expériences "
-    "les plus utiles et conserve les éléments déjà pertinents. Ne crée aucun fait pour remplir la page."
+    "les plus utiles et conserve les éléments déjà pertinents. "
+    "Ne crée aucun fait pour remplir la page."
 )
 CV_REPAIR_INSTRUCTION = (
     "Corrige les problèmes listés dans problems et renvoie le JSON complet valide."

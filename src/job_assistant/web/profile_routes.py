@@ -128,15 +128,20 @@ def _item(kind: str, data: dict[str, str], *, profile_fields: bool = True):
         elif key == "status":
             cleaned[key] = raw.strip() if raw else None
         else:
-            cleaned[key] = (raw or "").strip() or None if key in {
-                "id",
-                "parent_experience",
-                "qualification_en",
-                "institution_en",
-                "name_en",
-                "level_en",
-                "certification_name",
-            } else (raw or "").strip()
+            cleaned[key] = (
+                (raw or "").strip() or None
+                if key
+                in {
+                    "id",
+                    "parent_experience",
+                    "qualification_en",
+                    "institution_en",
+                    "name_en",
+                    "level_en",
+                    "certification_name",
+                }
+                else (raw or "").strip()
+            )
     if model is str:
         if not cleaned["name"]:
             raise ValueError("Une qualité ne peut pas être vide")
@@ -251,7 +256,9 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         csrf(str(form.get("csrf_token", "")))
         key = skill_category_key(str(form.get("name", "")))
         if key == skill_category_key(OTHER_SKILL_CATEGORY):
-            raise HTTPException(status_code=422, detail="La catégorie Autre ne peut pas être supprimée")
+            raise HTTPException(
+                status_code=422, detail="La catégorie Autre ne peut pas être supprimée"
+            )
         candidate = profile()
         if key not in {skill_category_key(value) for value in candidate.skill_categories}:
             raise HTTPException(status_code=404, detail="Catégorie introuvable")
@@ -290,7 +297,9 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
             elif 0 <= index < len(values):
                 if kind == "skills":
                     # Keep stable IDs and historical facts not exposed in the form.
-                    item = values[index].model_copy(update={"name": item.name, "category": item.category})
+                    item = values[index].model_copy(
+                        update={"name": item.name, "category": item.category}
+                    )
                 values[index] = item
             else:
                 raise HTTPException(status_code=404, detail="Élément introuvable")

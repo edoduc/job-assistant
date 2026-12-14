@@ -92,8 +92,7 @@ def extract_experience(text: str) -> list[ExperienceRequirement]:
                     continue
                 before = match.groupdict().get("before") or ""
                 mandatory = not preferred and (
-                    bool(_MANDATORY.search(context))
-                    or bool(_RANGE_INTRO.search(before))
+                    bool(_MANDATORY.search(context)) or bool(_RANGE_INTRO.search(before))
                 )
                 # Pour une assertion « 3 years of experience » sans qualificatif,
                 # conserver l'indice mais ne pas inférer une exigence bloquante.

@@ -346,7 +346,9 @@ def test_openai_retries_one_transient_timeout(monkeypatch):
         async def create(self, **kwargs):
             calls.append(kwargs)
             if len(calls) == 1:
-                raise APITimeoutError(request=httpx.Request("POST", "https://api.openai.com/v1/responses"))
+                raise APITimeoutError(
+                    request=httpx.Request("POST", "https://api.openai.com/v1/responses")
+                )
             return response_object
 
     class FakeOpenAI:

@@ -22,9 +22,7 @@ def good() -> CompileResult:
 
 
 def roomy(remaining: float) -> CompileResult:
-    return CompileResult(
-        ok=True, pages=1, a4=True, pdf=PDF, remaining_vertical_pt=remaining
-    )
+    return CompileResult(ok=True, pages=1, a4=True, pdf=PDF, remaining_vertical_pt=remaining)
 
 
 def too_long() -> CompileResult:
@@ -104,7 +102,7 @@ def test_underfill_expansion_failure_keeps_original_conforming_cv(personal) -> N
     compiler = Scripted(roomy(220))
 
     async def fail_expansion(_content):
-           raise LlmError("provider unavailable")
+        raise LlmError("provider unavailable")
 
     result = build(original, personal, compiler, expand=fail_expansion)
 
@@ -315,7 +313,8 @@ def test_describe_messages() -> None:
 def test_required_experience_can_be_condensed_but_never_removed():
     experience = {
         **sample_content().experiences[0].model_dump(),
-        "priority": "required", "editorial_priority": "low",
+        "priority": "required",
+        "editorial_priority": "low",
         "bullets": ["A", "B", "C", "Résultat mAP50 1,9 % à 19,1 % sur petits objets"],
     }
     content = sample_content(experiences=[experience])
@@ -327,8 +326,10 @@ def test_required_experience_can_be_condensed_but_never_removed():
 def test_four_projects_reduce_to_best_three_first():
     content = sample_content()
     project = content.projects[0]
-    content.projects = [project.model_copy(update={"source_ref": str(i), "priority": priority})
-                        for i, priority in enumerate(["high", "low", "medium", "high"])]
+    content.projects = [
+        project.model_copy(update={"source_ref": str(i), "priority": priority})
+        for i, priority in enumerate(["high", "low", "medium", "high"])
+    ]
     reduced = compact(content, 1)
     assert [p.source_ref for p in reduced.projects] == ["0", "2", "3"]
     assert len(content.projects) == 4

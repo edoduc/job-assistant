@@ -74,9 +74,7 @@ def escape_tex(text: str) -> str:
         elif _supported(char):
             out.append(char)
         elif char.isprintable():
-            raise RenderError(
-                f"Caractère U+{ord(char):04X} non pris en charge par le rendu PDF."
-            )
+            raise RenderError(f"Caractère U+{ord(char):04X} non pris en charge par le rendu PDF.")
     return "".join(out).strip()
 
 

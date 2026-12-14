@@ -74,6 +74,7 @@ def ollama_model_name(model: str) -> str:
 
 def openai_strict_schema(schema: dict) -> dict:
     """Adapt a Pydantic schema to Structured Outputs' strict object requirements."""
+
     def convert(value):
         if isinstance(value, list):
             return [convert(item) for item in value]

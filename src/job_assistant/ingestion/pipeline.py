@@ -71,9 +71,11 @@ async def _collect_source(
                 kind = raw.source_payload_kind
                 source_payload = raw.source_payload
                 if kind is None:
-                    kind = "api-json" if source.provider in {
-                        "greenhouse", "lever", "smartrecruiters"
-                    } else "unavailable"
+                    kind = (
+                        "api-json"
+                        if source.provider in {"greenhouse", "lever", "smartrecruiters"}
+                        else "unavailable"
+                    )
                     source_payload = raw.payload if kind != "unavailable" else None
                 result.source_payloads[(raw.source_id, raw.external_id)] = {
                     "kind": kind,

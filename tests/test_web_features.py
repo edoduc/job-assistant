@@ -35,7 +35,8 @@ def add_job(engine):
 
 def test_hidden_tabs_prompt_and_tokens_do_not_disable_analysis(tmp_path, monkeypatch):
     config(
-        tmp_path, monkeypatch,
+        tmp_path,
+        monkeypatch,
         "tabs:\n  dashboard: false\n  profile: false\n  runs: false\n"
         "  settings: false\nprompt_editor: false\ntoken_counter: false\n",
     )
@@ -54,8 +55,12 @@ def test_hidden_tabs_prompt_and_tokens_do_not_disable_analysis(tmp_path, monkeyp
         for path in ("/profile", "/profile/tokens", "/runs", "/settings", "/jobs/1/tokens"):
             assert client.get(path).status_code == 404
         for path in (
-            "/profile/presentation", "/runs/manual", "/settings/task", "/jobs/1/prompt",
-            "/jobs/1/prompt/reset", "/jobs/1/tokens",
+            "/profile/presentation",
+            "/runs/manual",
+            "/settings/task",
+            "/jobs/1/prompt",
+            "/jobs/1/prompt/reset",
+            "/jobs/1/tokens",
         ):
             assert client.post(path).status_code == 404
         queued = claim(engine)
@@ -86,13 +91,15 @@ def test_reject_restore_and_delete_with_foreign_keys_and_shared_snapshot(tmp_pat
         session.flush()
         session.get(StoredJob, 1).source_snapshot_id = snapshot.id
         session.get(StoredJob, 2).source_snapshot_id = snapshot.id
-        session.add_all([
-            JobEvent(job_id=1, run_id=run.id, kind="CREATED", occurred_at=now_utc()),
-            JobReview(job_id=1, status="NEW", updated_at=now_utc()),
-            JobNotification(
-                job_id=1, run_id=run.id, search_id="test", score=80, compatibility="REVIEW"
-            ),
-        ])
+        session.add_all(
+            [
+                JobEvent(job_id=1, run_id=run.id, kind="CREATED", occurred_at=now_utc()),
+                JobReview(job_id=1, status="NEW", updated_at=now_utc()),
+                JobNotification(
+                    job_id=1, run_id=run.id, search_id="test", score=80, compatibility="REVIEW"
+                ),
+            ]
+        )
     task = enqueue(engine, 1, candidate(), search(), "qwen2.5:3b")
     finish(engine, task.id, result={"score": 80})
     app = create_app(engine=engine)
@@ -103,8 +110,8 @@ def test_reject_restore_and_delete_with_foreign_keys_and_shared_snapshot(tmp_pat
         assert 'class="icon-action icon-edit" id="offer-edit-open"' in page
         assert 'class="icon-action icon-delete" id="offer-delete-open"' in page
         assert 'class="danger-action action-confirm-delete"' in page
-        assert "aria-label=\"Modifier l'annonce\"" in page
-        assert "aria-label=\"Supprimer l'annonce\"" in page
+        assert 'aria-label="Modifier l\'annonce"' in page
+        assert 'aria-label="Supprimer l\'annonce"' in page
         assert client.post("/jobs/1/reject", data=csrf, follow_redirects=False).status_code == 303
         assert 'href="/jobs/1"' not in client.get("/jobs").text
         assert 'href="/jobs/1"' in client.get("/jobs?rejected=true").text
@@ -113,12 +120,18 @@ def test_reject_restore_and_delete_with_foreign_keys_and_shared_snapshot(tmp_pat
             assert session.get(LlmJobAnalysis, task.id) is not None
         assert client.post("/jobs/1/restore", data=csrf, follow_redirects=False).status_code == 303
         assert client.post("/jobs/1/delete", data=csrf).status_code == 422
-        assert client.post(
-            "/jobs/1/delete", data={"confirm_delete": "yes", "csrf_token": "wrong"}
-        ).status_code == 403
-        assert client.post(
-            "/jobs/1/delete", data={**csrf, "confirm_delete": "yes"}, follow_redirects=False
-        ).status_code == 303
+        assert (
+            client.post(
+                "/jobs/1/delete", data={"confirm_delete": "yes", "csrf_token": "wrong"}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/jobs/1/delete", data={**csrf, "confirm_delete": "yes"}, follow_redirects=False
+            ).status_code
+            == 303
+        )
         assert client.get("/jobs/1").status_code == 404
         with Session(engine) as session:
             assert session.get(StoredJob, 1) is None
@@ -127,9 +140,12 @@ def test_reject_restore_and_delete_with_foreign_keys_and_shared_snapshot(tmp_pat
                 assert session.scalar(select(table).where(table.job_id == 1)) is None
             assert session.get(SourceSnapshot, 1) is not None
             assert session.get(CollectionRun, 1) is not None
-        assert client.post(
-            "/jobs/2/delete", data={**csrf, "confirm_delete": "yes"}, follow_redirects=False
-        ).status_code == 303
+        assert (
+            client.post(
+                "/jobs/2/delete", data={**csrf, "confirm_delete": "yes"}, follow_redirects=False
+            ).status_code
+            == 303
+        )
         with Session(engine) as session:
             assert session.get(SourceSnapshot, 1) is None
     engine.dispose()
@@ -190,28 +206,46 @@ def test_task_controls_persist_independently_and_ignore_irrelevant_fields(tmp_pa
     with TestClient(app) as client:
         csrf = {"csrf_token": app.state.csrf_token}
         local = {
-            **csrf, "task": "analysis", "model": "qwen2.5:3b", "num_ctx": "8192",
-            "num_predict": "2048", "temperature": "0.4", "keep_alive": "15m",
-            "timeout_seconds": "300", "parallel": "2",
+            **csrf,
+            "task": "analysis",
+            "model": "qwen2.5:3b",
+            "num_ctx": "8192",
+            "num_predict": "2048",
+            "temperature": "0.4",
+            "keep_alive": "15m",
+            "timeout_seconds": "300",
+            "parallel": "2",
         }
         assert client.post("/settings/task", data=local, follow_redirects=False).status_code == 303
         cloud = {
-            **csrf, "task": "cv", "model": "openai:gpt-6.2-sol", "num_predict": "32768",
-            "reasoning_effort": "high", "timeout_seconds": "600", "keep_alive": "invalid",
-            "temperature": "invalid", "num_ctx": "invalid",
+            **csrf,
+            "task": "cv",
+            "model": "openai:gpt-6.2-sol",
+            "num_predict": "32768",
+            "reasoning_effort": "high",
+            "timeout_seconds": "600",
+            "keep_alive": "invalid",
+            "temperature": "invalid",
+            "num_ctx": "invalid",
         }
         assert client.post("/settings/task", data=cloud, follow_redirects=False).status_code == 303
         settings = load_settings()
         analysis, cv = settings.for_task("analysis"), settings.for_task("cv")
         assert (analysis.num_ctx, analysis.keep_alive, analysis.parallel, analysis.temperature) == (
-            8192, "15m", 2, 0.4
+            8192,
+            "15m",
+            2,
+            0.4,
         )
         assert (cv.num_predict, cv.reasoning_effort, cv.timeout_seconds) == (32768, "high", 600)
         assert cv.num_ctx == settings.model_windows[cv.model][-1]
         assert client.post("/settings/task", data={**local, "num_ctx": "12345"}).status_code == 422
-        assert client.post(
-            "/settings/task", data={**cloud, "task": "analysis"}, follow_redirects=False
-        ).status_code == 303
+        assert (
+            client.post(
+                "/settings/task", data={**cloud, "task": "analysis"}, follow_redirects=False
+            ).status_code
+            == 303
+        )
         add_job(engine)
         page = client.get("/jobs/1").text
         assert 'id="analysis-context"' not in page

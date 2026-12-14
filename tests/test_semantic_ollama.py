@@ -613,7 +613,7 @@ def test_ollama_payload_and_local_host(monkeypatch):
         assert schema["properties"]["technical_fit"]["$ref"].endswith("TechnicalFit")
         assert {
             "offer_facts",
-                "offer_metadata",
+            "offer_metadata",
             "missions",
             "technical_fit",
             "career_fit",

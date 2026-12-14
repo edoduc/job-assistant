@@ -80,9 +80,7 @@ def test_llm_compare_does_not_overwrite_existing_report(monkeypatch, tmp_path, c
     assert output.read_text(encoding="utf-8") == "keep this report"
 
 
-def test_llm_compare_uses_read_only_inputs_and_writes_json(
-    monkeypatch, tmp_path, capsys
-):
+def test_llm_compare_uses_read_only_inputs_and_writes_json(monkeypatch, tmp_path, capsys):
     from job_assistant import cli as cli_module
     from job_assistant.domain.candidate import Candidate
     from job_assistant.domain.job import JobOffer

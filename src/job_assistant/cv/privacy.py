@@ -65,9 +65,7 @@ def sanitize_text(
         text, hits = pattern.subn(" ", text)
         count += hits
     if preserve_layout:
-        text = "\n".join(
-            re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.splitlines()
-        )
+        text = "\n".join(re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.splitlines())
     else:
         text = re.sub(r"\(\s*\)", "", text)
         text = re.sub(r"[ \t]{2,}", " ", text)
@@ -287,13 +285,7 @@ def build_context(
 ) -> CvContext:
     """Construit explicitement la charge utile professionnelle, nettoyée et vérifiée."""
     profile, refs = _profile_projection(candidate)
-    skill_category_count = len(
-        {
-            skill.category
-            for skill in candidate.skills
-            if skill.category
-        }
-    )
+    skill_category_count = len({skill.category for skill in candidate.skills if skill.category})
     contract = offer.contract_type.value if offer.contract_type else None
     payload = {
         "language": language,

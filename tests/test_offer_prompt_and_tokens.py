@@ -59,9 +59,7 @@ def test_profile_template_has_per_record_token_indicators():
 
 
 def test_detail_template_exposes_prompt_and_raw_collected_payload():
-    template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text(
-        encoding="utf-8"
-    )
+    template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text(encoding="utf-8")
     assert 'id="analysis-prompt-dialog"' in template
     assert 'name="system_prompt"' in template
     assert 'name="user_prompt"' in template
@@ -288,9 +286,7 @@ def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monk
     from job_assistant.semantic.ollama import validated_result
 
     engine = _environment(tmp_path, monkeypatch, "sections.db")
-    listing = offer().model_copy(
-        update={"description": offer().description + " Salaire 45-55 k€."}
-    )
+    listing = offer().model_copy(update={"description": offer().description + " Salaire 45-55 k€."})
     with Session(engine) as session, session.begin():
         _stored_job(session, listing, external_id="sections", fingerprint="9")
     app = create_app(engine=engine)

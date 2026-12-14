@@ -172,9 +172,7 @@ def _fixed_languages(profile: dict, language: str) -> list[CvLanguage]:
     return result
 
 
-def _assemble_cv_content(
-    generated: CvGeneration, context: CvContext, language: str
-) -> CvContent:
+def _assemble_cv_content(generated: CvGeneration, context: CvContext, language: str) -> CvContent:
     profile = context.payload["candidate_profile"]
     experiences = []
     for item in generated.experiences:
@@ -481,9 +479,8 @@ async def generate_cv_content(
             "experiences": [
                 {
                     "source_ref": item.source_ref,
-                    "priority": item.editorial_priority or (
-                        "high" if item.priority == "required" else item.priority
-                    ),
+                    "priority": item.editorial_priority
+                    or ("high" if item.priority == "required" else item.priority),
                     "bullets": item.bullets,
                 }
                 for item in previous.experiences

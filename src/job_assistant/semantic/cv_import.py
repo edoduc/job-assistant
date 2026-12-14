@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 class CvImportPrivacyError(ValueError):
     """L'import en ligne ne peut pas garantir le filtrage des données privées."""
 
+
 KINDS = {"experiences", "education", "projects", "languages", "skills", "qualities", "urls"}
 
 SYSTEM = """Extrais du CV les informations professionnelles explicites, sans invention.

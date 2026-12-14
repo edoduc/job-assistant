@@ -18,13 +18,13 @@ from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from job_assistant import __version__
-from job_assistant.ingestion.field_values import city_name, known_remote_days
 from job_assistant.connectors.source_config import load_sources
 from job_assistant.connectors.source_inventory import inventory
 from job_assistant.core.config import load_searches
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
 from job_assistant.ingestion.duplicates import possible_cross_source_duplicates
+from job_assistant.ingestion.field_values import city_name, known_remote_days
 from job_assistant.ingestion.filtering import Compatibility
 from job_assistant.ingestion.manual_url import (
     ImportError as ManualImportError,
@@ -66,8 +66,8 @@ from job_assistant.persistence.profile_store import current_profile
 from job_assistant.persistence.repository import (
     delete_job_permanently,
     fingerprint,
-    new_engine,
     initial_job_fields,
+    new_engine,
     save_manual_job,
 )
 from job_assistant.semantic.ollama import (
@@ -90,8 +90,10 @@ _TEMPLATES = Jinja2Templates(directory=str(_ASSETS / "templates"))
 _CSS_REVISION = sha256((_ASSETS / "static" / "app.css").read_bytes()).hexdigest()[:16]
 _PROFILE_JS_REVISION = sha256((_ASSETS / "static" / "profile.js").read_bytes()).hexdigest()[:16]
 _TEMPLATES.env.globals.update(
-    app_version=__version__, city_name=city_name, css_revision=_CSS_REVISION,
-    profile_js_revision=_PROFILE_JS_REVISION
+    app_version=__version__,
+    city_name=city_name,
+    css_revision=_CSS_REVISION,
+    profile_js_revision=_PROFILE_JS_REVISION,
 )
 _PAGE_SIZE = 25
 
@@ -128,7 +130,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     async def enforce_web_features(request: Request, call_next):
         features = app.state.features
         path = request.url.path
-        if path == '/' and not features.tabs.dashboard:
+        if path == "/" and not features.tabs.dashboard:
             if features.home is not None:
                 return RedirectResponse(features.home, status_code=302)
             return HTMLResponse("Tous les onglets sont désactivés.", status_code=404)
@@ -297,9 +299,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                         offer, field_metadata, job.remote_days
                     ),
                 }
-                if city.strip() and city.casefold() not in row["metadata_display"][
-                    "location"
-                ].casefold():
+                if (
+                    city.strip()
+                    and city.casefold() not in row["metadata_display"]["location"].casefold()
+                ):
                     continue
                 if contract and offer.contract_type.value != contract:
                     continue
@@ -595,9 +598,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
             source_payload = source_snapshot.payload if source_snapshot else stored.source_payload
             field_metadata = stored.field_metadata or field_metadata_for_offer(offer)
-            metadata_display = display_offer_metadata(
-                offer, field_metadata, stored.remote_days
-            )
+            metadata_display = display_offer_metadata(offer, field_metadata, stored.remote_days)
             semantic, semantic_activity = latest_for_job(engine, job_id)
             if semantic is None and semantic_activity is None and stored.status != "REJECTED":
                 queue_analysis(job_id)
@@ -617,7 +618,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 source_payload=source_payload,
                 source_payload_kind=stored.source_payload_kind,
                 experience_form=experience_form_values(offer, field_metadata),
-                remote_days_form=(metadata_display["telework"].split()[0] if metadata_display["telework"] != "-" else ""),
+                remote_days_form=(
+                    metadata_display["telework"].split()[0]
+                    if metadata_display["telework"] != "-"
+                    else ""
+                ),
                 analysis_stale=request.query_params.get("metadata_updated") == "1",
                 semantic=semantic,
                 semantic_activity=semantic_activity,
@@ -651,7 +656,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         verify_csrf(csrf_token)
         # Le formulaire simplifié conserve les données et provenances des champs inchangés.
-        simple = metadata_format == "simple" or experience_years is not None or remote_days is not None
+        simple = (
+            metadata_format == "simple" or experience_years is not None or remote_days is not None
+        )
+
         def clean(value: str) -> str:
             value = value.strip()
             return "" if value == "-" else value
@@ -670,15 +678,38 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
         title, company, location = map(clean, (title, company, location))
         contract = clean(contract) or "UNKNOWN"
-        allowed_contracts = {"CDI", "CDD", "INTERIM", "UNKNOWN"} if simple else {item.value for item in ContractType}
+        allowed_contracts = (
+            {"CDI", "CDD", "INTERIM", "UNKNOWN"}
+            if simple
+            else {item.value for item in ContractType}
+        )
         if contract not in allowed_contracts:
             raise HTTPException(status_code=422, detail="Type de contrat invalide")
         if simple:
             minimum = number(experience_years or "", 60, "Expérience")
             maximum = None
             days = number(remote_days or "", 5, "Télétravail")
-            telework = "UNKNOWN" if days is None else "ONSITE" if days == 0 else "REMOTE" if days == 5 else "HYBRID"
-            requirements = [] if minimum is None else [{"min_years": minimum, "max_years": None, "mandatory": True, "evidence": "Correction manuelle"}]
+            telework = (
+                "UNKNOWN"
+                if days is None
+                else "ONSITE"
+                if days == 0
+                else "REMOTE"
+                if days == 5
+                else "HYBRID"
+            )
+            requirements = (
+                []
+                if minimum is None
+                else [
+                    {
+                        "min_years": minimum,
+                        "max_years": None,
+                        "mandatory": True,
+                        "evidence": "Correction manuelle",
+                    }
+                ]
+            )
         else:
             # Compatibilité avec les anciens formulaires et appels locaux.
             if experience_mode not in {"unknown", "range", "qualitative"}:
@@ -689,13 +720,30 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             if experience_mode == "range":
                 minimum = number(experience_min, 60, "Expérience")
                 maximum = number(experience_max, 60, "Expérience")
-                if (minimum is None and maximum is None) or (minimum is not None and maximum is not None and maximum < minimum):
+                if (minimum is None and maximum is None) or (
+                    minimum is not None and maximum is not None and maximum < minimum
+                ):
                     raise HTTPException(status_code=422, detail="Bornes d'expérience invalides")
-                requirements = [{"min_years": minimum, "max_years": maximum, "mandatory": True, "evidence": "Correction manuelle"}]
+                requirements = [
+                    {
+                        "min_years": minimum,
+                        "max_years": maximum,
+                        "mandatory": True,
+                        "evidence": "Correction manuelle",
+                    }
+                ]
             elif experience_mode == "qualitative":
                 if not experience_text.strip():
                     raise HTTPException(status_code=422, detail="Préciser l'expérience qualitative")
-                requirements = [{"min_years": None, "max_years": None, "mandatory": True, "evidence": experience_text, "qualitative": experience_text}]
+                requirements = [
+                    {
+                        "min_years": None,
+                        "max_years": None,
+                        "mandatory": True,
+                        "evidence": experience_text,
+                        "qualitative": experience_text,
+                    }
+                ]
             days = known_remote_days(RemotePolicy(telework), None)
 
         with Session(engine) as session, session.begin():
@@ -705,14 +753,16 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             offer = JobOffer.model_validate(stored.payload)
             metadata = dict(stored.field_metadata or field_metadata_for_offer(offer))
             before = display_offer_metadata(offer, metadata, stored.remote_days)
-            updated = offer.model_copy(update={
-                "title": title or "Intitulé non renseigné",
-                "company": company or "Entreprise non renseignée",
-                "location_text": city_name(location) or None,
-                "experience_requirements": requirements,
-                "contract_type": ContractType(contract),
-                "remote_policy": RemotePolicy(telework),
-            })
+            updated = offer.model_copy(
+                update={
+                    "title": title or "Intitulé non renseigné",
+                    "company": company or "Entreprise non renseignée",
+                    "location_text": city_name(location) or None,
+                    "experience_requirements": requirements,
+                    "contract_type": ContractType(contract),
+                    "remote_policy": RemotePolicy(telework),
+                }
+            )
             proposed_metadata = field_metadata_for_offer(updated)
             proposed_metadata["telework"]["manual_override"] = True
             proposed_metadata["telework"]["status"] = "known" if days is not None else "unknown"
@@ -720,25 +770,52 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             if not location:
                 after["location"] = "-"
             # Une valeur effacée explicitement depuis une valeur connue reste protégée.
-            fields = {"title": "title", "company": "company", "location": "location_text", "experience": "experience_requirements", "contract": "contract_type", "telework": "remote_policy"}
-            changed = set(fields) if not simple else {key for key in fields if before[key] != after[key]}
+            fields = {
+                "title": "title",
+                "company": "company",
+                "location": "location_text",
+                "experience": "experience_requirements",
+                "contract": "contract_type",
+                "telework": "remote_policy",
+            }
+            changed = (
+                set(fields) if not simple else {key for key in fields if before[key] != after[key]}
+            )
             if simple and not location and before["location"] != "-":
                 changed.add("location")
             updates = {fields[key]: getattr(updated, fields[key]) for key in changed}
             updated = offer.model_copy(update=updates)
             for field in changed:
-                metadata[field] = {"provenance": "manual", "status": "known" if after[field] != "-" or (not simple and field == "experience" and requirements) else "invalidated", "evidence": None, "manual_override": True}
+                metadata[field] = {
+                    "provenance": "manual",
+                    "status": (
+                        "known"
+                        if after[field] != "-"
+                        or (not simple and field == "experience" and requirements)
+                        else "invalidated"
+                    ),
+                    "evidence": None,
+                    "manual_override": True,
+                }
             stored.payload = updated.model_dump(mode="json")
             stored.field_metadata = metadata
             stored.title, stored.company = updated.title, updated.company
             derived = initial_job_fields(updated)
-            for field, attr in (("location", "city"), ("experience", "experience_years"), ("contract", "contract_label"), ("telework", "remote_label")):
+            for field, attr in (
+                ("location", "city"),
+                ("experience", "experience_years"),
+                ("contract", "contract_label"),
+                ("telework", "remote_label"),
+            ):
                 if field in changed:
                     setattr(stored, attr, derived[attr])
             if "telework" in changed:
                 stored.remote_days = days
             stored.fingerprint = fingerprint(updated)
-        return RedirectResponse(url=f"/jobs/{job_id}" + ("?metadata_updated=1" if changed else ""), status_code=303)
+        return RedirectResponse(
+            url=f"/jobs/{job_id}" + ("?metadata_updated=1" if changed else ""),
+            status_code=303,
+        )
 
     @app.post("/jobs/{job_id}/prompt")
     def save_job_prompt(
@@ -978,9 +1055,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.get("/notifications", response_class=HTMLResponse)
     def notifications(request: Request, unread_only: bool = False):
         with Session(engine) as session:
-            stmt = select(JobNotification, StoredJob).join(
-                StoredJob, StoredJob.id == JobNotification.job_id
-            ).where(StoredJob.status != "REJECTED")
+            stmt = (
+                select(JobNotification, StoredJob)
+                .join(StoredJob, StoredJob.id == JobNotification.job_id)
+                .where(StoredJob.status != "REJECTED")
+            )
             if unread_only:
                 stmt = stmt.where(JobNotification.read_at.is_(None))
             rows = session.execute(stmt.order_by(JobNotification.id.desc()).limit(100)).all()

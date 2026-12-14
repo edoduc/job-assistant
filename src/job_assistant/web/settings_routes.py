@@ -123,34 +123,42 @@ def install_settings_routes(app: FastAPI, render) -> None:
                     raise ValueError("Fenêtre de contexte incompatible")
             else:
                 context = windows[-1]
-            default_output = previous.num_predict if model == previous.model else min(
-                32768 if provider == "openai" else 4096, context
+            default_output = (
+                previous.num_predict
+                if model == previous.model
+                else min(32768 if provider == "openai" else 4096, context)
             )
             num_predict = int(str(form.get("num_predict", default_output)))
             effort = (
                 str(form.get("reasoning_effort", previous.reasoning_effort))
-                if provider == "openai" else previous.reasoning_effort
+                if provider == "openai"
+                else previous.reasoning_effort
             )
-            incoming = TaskSettings.model_validate({
-                **previous.model_dump(),
-                "model": model,
-                "num_ctx": context,
-                "num_predict": num_predict,
-                "reasoning_effort": effort,
-                "temperature": (
-                    form.get("temperature", previous.temperature)
-                    if provider != "openai" else previous.temperature
-                ),
-                "keep_alive": (
-                    form.get("keep_alive", previous.keep_alive)
-                    if provider == "ollama" else previous.keep_alive
-                ),
-                "timeout_seconds": form.get("timeout_seconds", previous.timeout_seconds),
-                "parallel": (
-                    form.get("parallel", previous.parallel)
-                    if task == "analysis" else previous.parallel
-                ),
-            })
+            incoming = TaskSettings.model_validate(
+                {
+                    **previous.model_dump(),
+                    "model": model,
+                    "num_ctx": context,
+                    "num_predict": num_predict,
+                    "reasoning_effort": effort,
+                    "temperature": (
+                        form.get("temperature", previous.temperature)
+                        if provider != "openai"
+                        else previous.temperature
+                    ),
+                    "keep_alive": (
+                        form.get("keep_alive", previous.keep_alive)
+                        if provider == "ollama"
+                        else previous.keep_alive
+                    ),
+                    "timeout_seconds": form.get("timeout_seconds", previous.timeout_seconds),
+                    "parallel": (
+                        form.get("parallel", previous.parallel)
+                        if task == "analysis"
+                        else previous.parallel
+                    ),
+                }
+            )
         except KeyError as exc:
             raise HTTPException(status_code=422, detail="Modèle inconnu") from exc
         except (ValidationError, ValueError) as exc:
@@ -171,16 +179,19 @@ def install_settings_routes(app: FastAPI, render) -> None:
                 )
         # Préserver les réglages locaux lors du choix temporaire d'un modèle distant.
         previous_tuning = config.analysis_parameters if task == "analysis" else config.cv_parameters
-        tuning = TaskTuning.model_validate({
-            **previous_tuning.model_dump(),
-            **(
-                {"num_ctx": incoming.num_ctx, "keep_alive": incoming.keep_alive}
-                if provider == "ollama" else {}
-            ),
-            **({"temperature": incoming.temperature} if provider != "openai" else {}),
-            "timeout_seconds": incoming.timeout_seconds,
-            **({"parallel": incoming.parallel} if task == "analysis" else {}),
-        })
+        tuning = TaskTuning.model_validate(
+            {
+                **previous_tuning.model_dump(),
+                **(
+                    {"num_ctx": incoming.num_ctx, "keep_alive": incoming.keep_alive}
+                    if provider == "ollama"
+                    else {}
+                ),
+                **({"temperature": incoming.temperature} if provider != "openai" else {}),
+                "timeout_seconds": incoming.timeout_seconds,
+                **({"parallel": incoming.parallel} if task == "analysis" else {}),
+            }
+        )
         changes = {
             f"{task}_model": model,
             f"{task}_reasoning_effort": incoming.reasoning_effort,

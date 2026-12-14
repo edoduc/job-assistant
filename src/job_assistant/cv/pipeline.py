@@ -60,18 +60,31 @@ def compact(
     if level >= 3:
         limits = {"required": 5, "high": 4, "medium": 2, "low": 1}
         data.experiences = [
-            item.model_copy(update={"bullets": _keep_protected_bullets(
-                item, limits[item.editorial_priority or item.priority], protected_bullets or {}
-            )})
+            item.model_copy(
+                update={
+                    "bullets": _keep_protected_bullets(
+                        item,
+                        limits[item.editorial_priority or item.priority],
+                        protected_bullets or {},
+                    )
+                }
+            )
             for item in data.experiences
         ]
     if level >= 4:
         limits = {"required": 5, "high": 3, "medium": 1, "low": 1}
         data.experiences = [
-            item.model_copy(update={"bullets": _keep_protected_bullets(
-                item, limits[item.editorial_priority or item.priority], protected_bullets or {}
-            )})
-            for item in data.experiences if item.priority != "low"
+            item.model_copy(
+                update={
+                    "bullets": _keep_protected_bullets(
+                        item,
+                        limits[item.editorial_priority or item.priority],
+                        protected_bullets or {},
+                    )
+                }
+            )
+            for item in data.experiences
+            if item.priority != "low"
         ]
     return data
 
@@ -81,7 +94,8 @@ def _keep_protected_bullets(
 ) -> list[str]:
     protected = protected_bullets.get(item.source_ref or "", ())
     selected = {
-        index for index, bullet in enumerate(item.bullets)
+        index
+        for index, bullet in enumerate(item.bullets)
         if any(fact_in_bullet(fact, bullet) for fact in protected)
     }
     target = max(limit, len(selected))
@@ -175,9 +189,7 @@ async def build_cv(
                     "removed_experiences": sorted(
                         set(before["experiences"]) - set(after["experiences"])
                     ),
-                    "removed_education": sorted(
-                        set(before["education"]) - set(after["education"])
-                    ),
+                    "removed_education": sorted(set(before["education"]) - set(after["education"])),
                     "removed_projects": sorted(set(before["projects"]) - set(after["projects"])),
                     "removed_skill_categories": sorted(
                         set(before["skills"]) - set(after["skills"])
@@ -203,11 +215,7 @@ async def build_cv(
         current: CvContent, result: CompileResult, density: int, abbreviate: int
     ) -> CvBuild:
         remaining = result.remaining_vertical_pt
-        if (
-            expand is None
-            or remaining is None
-            or remaining <= UNDERFILLED_REMAINING_PT
-        ):
+        if expand is None or remaining is None or remaining <= UNDERFILLED_REMAINING_PT:
             return finished()
         before = state.copy()
         try:
@@ -226,11 +234,7 @@ async def build_cv(
             steps.append("CV initial conservé : compilateur indisponible pour l'enrichissement.")
             return finished()
         fuller_remaining = fuller_result.remaining_vertical_pt
-        if (
-            fuller_result.ok
-            and fuller_remaining is not None
-            and fuller_remaining < remaining
-        ):
+        if fuller_result.ok and fuller_remaining is not None and fuller_remaining < remaining:
             return finished()
         state.update(before)
         steps.append(
