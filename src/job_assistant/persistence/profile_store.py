@@ -86,6 +86,7 @@ def candidate_data(candidate: Candidate) -> dict:
         ],
         "languages": [item.model_dump() for item in candidate.languages],
         "skills": [item.model_dump(mode="json", exclude_none=True) for item in candidate.skills],
+        "skill_categories": candidate.skill_categories,
         "qualities": candidate.qualities,
         "urls": [item.model_dump() for item in candidate.urls],
     }

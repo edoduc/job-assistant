@@ -61,7 +61,7 @@
   \end{tabularx}\par}
 \newcommand{\education}[3]{%
   \par\vspace{\cvEducationGap}%
-  \noindent\begin{tabularx}{\linewidth}{@{}X>{\raggedleft\arraybackslash}p{50mm}@{}}%
+  \noindent\begin{tabularx}{\linewidth}{@{}X@{\hspace{1em}}r@{}}%
     \textbf{#1} & {\mbox{\color{muted}\fontsize{9}{10.5}\selectfont #2}}%
   \end{tabularx}\par
   #3\par}
@@ -177,7 +177,7 @@
 \end{minipage}\par
 
 \ifx\cvProjects\empty\else
-  \cvsection{SELECTED PROJECTS\hfill{\normalfont\fontsize{8}{9}\selectfont\cvProjectsLink}}
+  \cvsection{PERSONAL AND ACADEMIC PROJECTS\hfill{\normalfont\fontsize{8}{9}\selectfont\cvProjectsLink}}
   \cvProjects
 \fi
 

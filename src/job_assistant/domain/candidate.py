@@ -37,6 +37,24 @@ _FRENCH_MONTHS = {
 CvPriority = Literal["required", "high", "medium", "low"]
 CvHighlight = Annotated[str, Field(min_length=1, max_length=175)]
 
+# « Autre » is a virtual group, not a removable user-defined category.
+OTHER_SKILL_CATEGORY = "Autre"
+
+
+def skill_category_key(name: str | None) -> str:
+    return (name or "").strip().casefold()
+
+
+def skill_category_sort_key(name: str) -> tuple[str, str]:
+    # French-friendly alphabetical order, independent of the host locale.
+    folded = name.casefold()
+    unaccented = "".join(
+        char for char in unicodedata.normalize("NFKD", folded)
+        if not unicodedata.combining(char)
+    )
+    return unaccented, folded
+
+
 
 def _month(value: object) -> str | None:
     """Normalise les dates du CV en AAAA-MM, format utilisé par le YAML et l'UI."""
@@ -133,6 +151,8 @@ class Education(StrictModel):
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
     def parse_month(cls, value: object) -> str | None:
+        if value is not None and re.fullmatch(r"\d{4}", str(value).strip()):
+            return str(value).strip()
         return _month(value)
 
     @field_validator("url")
@@ -142,8 +162,11 @@ class Education(StrictModel):
 
     @model_validator(mode="after")
     def dates_in_order(self) -> "Education":
-        if self.start_date and self.end_date and self.end_date < self.start_date:
-            raise ValueError("La fin ne peut pas précéder le début")
+        if self.start_date and self.end_date:
+            # Compare at the common precision when one date has only a year.
+            precision = min(len(self.start_date), len(self.end_date))
+            if self.end_date[:precision] < self.start_date[:precision]:
+                raise ValueError("La fin ne peut pas précéder le début")
         return self
 
 
@@ -194,6 +217,7 @@ class Candidate(StrictModel):
     projects: list[Project] = Field(default_factory=list)
     languages: list[Language] = Field(default_factory=list)
     skills: list[Skill] = Field(default_factory=list)
+    skill_categories: list[str] = Field(default_factory=list)
     qualities: list[str] = Field(default_factory=list)
     urls: list[ProfessionalLink] = Field(default_factory=list)
     # Anciennes données acceptées à l'import, jamais utilisées par le nouvel éditeur.
@@ -241,6 +265,29 @@ class Candidate(StrictModel):
                 items.append(entry)
             data[kind] = items
         return data
+
+    @model_validator(mode="after")
+    def normalize_skill_categories(self) -> "Candidate":
+        """Keep empty categories and infer missing categories from legacy profiles."""
+        names: dict[str, str] = {}
+        reserved = skill_category_key(OTHER_SKILL_CATEGORY)
+        for name in [*self.skill_categories, *(skill.category or "" for skill in self.skills)]:
+            key = skill_category_key(name)
+            if key and key != reserved:
+                names.setdefault(key, name.strip())
+        object.__setattr__(
+            self, "skill_categories", sorted(names.values(), key=skill_category_sort_key)
+        )
+        # None represents the virtual Autre group, including legacy explicit spellings.
+        object.__setattr__(
+            self,
+            "skills",
+            [
+                skill.model_copy(update={"category": names.get(skill_category_key(skill.category))})
+                for skill in self.skills
+            ],
+        )
+        return self
 
     @model_validator(mode="after")
     def unique_entries(self) -> "Candidate":

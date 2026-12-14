@@ -83,13 +83,11 @@ button:disabled{cursor:not-allowed;opacity:.5}
 
 /* Profil : sections et fiches compactes, fermées par défaut. */
 .profile-section.profile-collapsible{padding:.55rem .9rem;margin-bottom:.5rem}
-.profile-category-title{display:list-item;cursor:pointer;font-size:1rem;font-weight:700;line-height:1.4;list-style-position:inside}
-.profile-category-title::marker{color:#78869b;font-size:.8rem}
+.profile-category-title{cursor:pointer;font-size:1rem;font-weight:700;line-height:1.4}
 .profile-item-count{font-size:.7rem;font-weight:600;color:#64758b;background:#f0f3fa;border-radius:1rem;padding:.05rem .45rem}
 .profile-collapsible-content{margin-top:.4rem}
-.profile-record.profile-record-collapsible,.profile-record.profile-add-record{margin:.25rem 0;padding:.35rem .7rem;border:1px solid #e3e7ef;border-radius:.4rem}
-.profile-record-title{display:list-item;cursor:pointer;line-height:1.4;font-size:.84rem;color:#263750}
-.profile-record-title::marker{color:#8593a8}
+.profile-record.profile-record-collapsible{margin:.25rem 0;padding:.35rem .7rem;border:1px solid #e3e7ef;border-radius:.4rem}
+.profile-record-title{cursor:pointer;line-height:1.4;font-size:.84rem;color:#263750}
 .profile-record-main{font-weight:650}
 .profile-record-meta{font-size:.73rem;color:#728097;margin-left:.6rem;font-weight:400}
 .profile-record.profile-record-collapsible[open]>.profile-record-title{margin-bottom:.25rem}
@@ -108,8 +106,6 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .profile-collapsible .char-count{margin-top:.05rem}
 .profile-collapsible .profile-delete{margin-top:.35rem}
 .profile-collapsible .profile-delete button{font-size:.72rem;padding:.25rem .55rem}
-.profile-collapsible .profile-add-record summary{margin-bottom:0}
-.profile-collapsible .profile-add-record[open] summary{margin-bottom:.4rem}
 @media(max-width:540px){.profile-record-meta{display:block;margin-left:1.15rem}}
 
 /* Liste et fiche des annonces */
@@ -120,8 +116,8 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .jobs-table td,.jobs-table th {vertical-align:middle;padding:9px 7px}
 .favorite-star {border:0;background:transparent;color:#b58912;font-size:23px;cursor:pointer;padding:0 5px}
 .score-pair {white-space:nowrap;font-weight:600}
-.detail-actions {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
-.offer-edit-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.detail-actions {display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.offer-edit-actions {display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-left:auto;flex:none}
 .danger-action {color:#b42318;border-color:#b42318;background:#fff}
 #offer-delete-form {display:grid;gap:12px;justify-items:start}
 
@@ -249,3 +245,63 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .cv-preview-title{font-weight:650}
 @media(max-width:900px){.cv-workspace{grid-template-columns:1fr}}.task-model-form [hidden] {display:none!important}
 .task-model-form + .task-model-form {margin-top:24px;padding-top:20px;border-top:1px solid #e2e8f0}
+
+/* Profil : catégories de compétences persistantes et groupe Autre virtuel. */
+.skill-category-hint{margin:.25rem 0 .65rem;font-size:.82rem}
+.skill-category-group{position:relative;padding:.35rem .7rem;margin:.25rem 0;border:1px solid #e3e7ef;border-radius:.45rem}
+.skill-category-heading{cursor:pointer;font-size:.9rem;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+.skill-category-menu[open]>.skill-category-heading{margin-bottom:.3rem}
+.skill-category-content{padding-left:.65rem}
+.skill-category-group>.skill-category-delete{position:absolute;top:.3rem;right:.55rem;margin:0}
+.skill-category-delete button{display:inline-flex;align-items:center;justify-content:center;padding:.3rem;border-radius:.3rem}
+.skill-category-empty{font-size:.8rem;margin:.3rem 0}
+
+/* Profil : une colonne de libellés stable, même pour les textes multilignes. */
+.profile-collapsible .profile-readonly-field{display:grid;grid-template-columns:minmax(12rem,29%) minmax(0,1fr);align-items:start;gap:.35rem .8rem}
+.profile-readonly-field>*{min-width:0;overflow-wrap:anywhere;text-align:left}
+.profile-record-body .profile-readonly-field span:last-child{white-space:pre-wrap}
+.profile-readonly-field ul{margin:0;padding-left:1rem}
+/* All profile disclosure headers use one fixed marker column, independent of actions. */
+summary.profile-action-summary{display:grid;grid-template-columns:1rem minmax(0,1fr) auto;align-items:center;column-gap:.45rem;list-style:none;width:100%;min-width:0;min-height:28px;padding:0;line-height:1.4}
+.profile-action-summary::-webkit-details-marker{display:none}
+.profile-action-summary::marker{content:''}
+.profile-action-summary::before{content:'';display:block;width:10px;height:10px;justify-self:center;align-self:center;background:#78869b;clip-path:polygon(7% 0,93% 50%,7% 100%);transform:rotate(0deg)}
+details[open]>.profile-action-summary::before{transform:rotate(90deg)}
+.profile-heading-text{display:block;min-width:0;overflow-wrap:anywhere;align-self:center}
+.profile-action-summary>.profile-header-actions{display:flex;align-items:center;align-self:center;justify-self:end;justify-content:flex-end;gap:.25rem;white-space:nowrap;margin:0;padding:0}
+.skill-category-heading.profile-action-summary{padding-right:0}
+.skill-name-list{display:flex;flex-wrap:wrap;gap:.35rem .6rem;list-style:none;padding:0;margin:.35rem 0 .15rem}
+.skill-name-list li{font-size:.82rem;background:#f0f3fa;border-radius:.3rem;padding:.2rem .45rem;overflow-wrap:anywhere;max-width:100%}
+.skill-category-dialog{width:min(850px,94vw);max-height:88vh;overflow:auto;border:1px solid #d5ddeb;border-radius:12px;padding:1rem 1.2rem;color:#263750;background:#fff}
+.skill-category-dialog::backdrop{background:rgba(24,34,56,.48)}
+.skill-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.skill-dialog-header h2{margin:0;overflow-wrap:anywhere}
+.skill-category-dialog .skill-dialog-add{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:1rem 0}
+.skill-dialog-add button{align-self:end}
+.skill-dialog-row{display:flex;align-items:end;gap:.5rem;border-top:1px solid #e3e7ef;padding:.55rem 0}
+.skill-category-dialog .skill-dialog-edit{display:grid;flex:1;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:.5rem;margin:0}
+.skill-dialog-edit button{align-self:end}
+.skill-dialog-remove{flex:none;margin:0!important}
+@media(max-width:650px){.profile-collapsible .profile-readonly-field{grid-template-columns:1fr;gap:.1rem}.skill-category-dialog .skill-dialog-edit{grid-template-columns:1fr}.profile-action-summary>.profile-header-actions{gap:.15rem}}
+
+/* Shared, discreet edit/delete actions. Keep explicit text for irreversible confirmation. */
+.action-icon{display:block;width:15px;height:15px;flex:0 0 15px;pointer-events:none}
+button.icon-action,.profile-delete button.icon-action{display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px;min-width:28px;min-height:28px;margin:0;padding:0;line-height:1;vertical-align:middle;border:1px solid transparent;border-radius:5px;background:transparent;color:#45618b;box-shadow:none}
+button.icon-action.icon-delete,.profile-delete button.icon-action.icon-delete{color:#b42318}
+button.icon-action:hover,.profile-delete button.icon-action:hover{background:#edf3ff;color:#234c96}
+button.icon-action.icon-delete:hover,.profile-delete button.icon-action.icon-delete:hover{background:#fff0ed;color:#b42318}
+button.icon-action:focus-visible{outline:2px solid #6489bf;outline-offset:2px}
+button.md-tab.icon-action[aria-pressed="true"]{background:#eaf0fb;color:#234c96;border-color:#d3dceb}
+button.action-confirm-delete,button.action-edit-label{gap:5px;padding:6px 9px;font-size:12px}
+button.action-confirm-delete{color:#b42318;background:#fff;border-color:#efc4c4}
+button.action-confirm-delete:hover{color:#b42318;background:#fff0ed}
+button.action-edit-label{color:#45618b;background:#fff;border-color:#d3dceb}
+button.action-edit-label:hover{background:#edf3ff;color:#234c96}
+/* Match the compact action to the baseline of the dialog row's inputs. */
+.skill-dialog-remove button.icon-action{margin-bottom:3px}
+
+/* Add actions are modal forms, never disclosure menus. */
+.profile-add-dialog{width:min(720px,94vw)}
+.profile-add-dialog .profile-form{margin:.8rem 0 0}
+.profile-add-dialog .profile-columns{gap:.65rem .8rem}
+.profile-add-dialog .profile-form-actions{margin-top:.4rem}

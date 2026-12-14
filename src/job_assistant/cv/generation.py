@@ -61,6 +61,8 @@ class CvGenerationError(RuntimeError):
 
 
 def format_month(value: str, language: str) -> str:
+    if re.fullmatch(r"\d{4}", value):
+        return value
     year, month = value.split("-")
     return f"{_MONTHS[language][int(month) - 1]} {year}"
 
@@ -75,6 +77,8 @@ def format_period(ref: SourceRef, language: str, today: date | None = None) -> s
     start = format_month(ref.start, language)
     if ref.kind == "experience":
         return f"{start} – {format_month(ref.end, language) if ref.end else present}"
+    if ref.end and ref.start[:4] == ref.end[:4]:
+        return ref.start[:4]
     if not ref.end:
         return f"{start} – {ongoing}"
     suffix = f" ({ongoing})" if ref.end > today.strftime("%Y-%m") else ""
@@ -137,6 +141,8 @@ def _education_period(item: dict, language: str) -> str:
     end = item.get("end_date")
     start_year = start[:4] if isinstance(start, str) and len(start) >= 4 else ""
     end_year = end[:4] if isinstance(end, str) and len(end) >= 4 else ""
+    if start_year and start_year == end_year:
+        return start_year
     if item.get("status") == "in_progress":
         present = "en cours" if language == "fr" else "in progress"
         return f"{start_year} – {present}" if start_year else present
@@ -166,7 +172,9 @@ def _fixed_languages(profile: dict, language: str) -> list[CvLanguage]:
     return result
 
 
-def _assemble_cv_content(generated: CvGeneration, context: CvContext, language: str) -> CvContent:
+def _assemble_cv_content(
+    generated: CvGeneration, context: CvContext, language: str
+) -> CvContent:
     profile = context.payload["candidate_profile"]
     experiences = []
     for item in generated.experiences:
@@ -184,10 +192,6 @@ def _assemble_cv_content(generated: CvGeneration, context: CvContext, language: 
             )
         )
     education = []
-    approved_summaries = {
-        item["source_ref"]: item
-        for item in context.payload.get("generalist_cv_reference", {}).get("education", [])
-    }
     for item in profile.get("education", []):
         ref = context.refs.get(item.get("ref", ""))
         if ref is None or ref.kind != "education":
@@ -196,14 +200,12 @@ def _assemble_cv_content(generated: CvGeneration, context: CvContext, language: 
         degree = degree or item.get("qualification") or ""
         institution = item.get("institution_en") if language == "en" else None
         institution = institution or item.get("institution") or ""
-        details = item.get("description_en") if language == "en" else None
-        details = details or item.get("description") or ""
-        if summary := approved_summaries.get(item.get("ref")):
-            degree, institution, details = (
-                summary["degree"],
-                summary["institution"],
-                summary["details"],
-            )
+        # Le profil courant est la seule source du libellé et de la spécialisation.
+        # Les descriptions longues et les exemples généralistes ne sont pas des
+        # substituts au domaine de spécialisation, même si celui-ci est vide.
+        details = item.get("field_of_study_en") if language == "en" else None
+        details = details or item.get("field_of_study") or ""
+        details = " ".join(details.split())
         education.append(
             CvEducation(
                 source_ref=item.get("ref"),
@@ -224,7 +226,7 @@ def _assemble_cv_content(generated: CvGeneration, context: CvContext, language: 
                 source_ref=item.source_ref,
                 title=title,
                 description=item.description,
-                priority="required" if ref.priority == "required" else ref.priority,
+                priority="required" if ref.priority == "required" else item.priority,
             )
         )
     source_skills = {
@@ -479,8 +481,9 @@ async def generate_cv_content(
             "experiences": [
                 {
                     "source_ref": item.source_ref,
-                    "priority": item.editorial_priority
-                    or ("high" if item.priority == "required" else item.priority),
+                    "priority": item.editorial_priority or (
+                        "high" if item.priority == "required" else item.priority
+                    ),
                     "bullets": item.bullets,
                 }
                 for item in previous.experiences

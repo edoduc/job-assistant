@@ -7,13 +7,13 @@ import httpx
 
 from job_assistant.cv.compiler import CompileResult, CompilerUnavailable
 from job_assistant.cv.generation import CvGenerationError
-from job_assistant.cv.latex import RenderError, render_cv
+from job_assistant.cv.latex import render_cv
 from job_assistant.cv.personal import PersonalData
 from job_assistant.cv.reference import fact_in_bullet
 from job_assistant.cv.schema import CvContent
 from job_assistant.semantic.llm_client import LlmError
 
-UNDERFILLED_REMAINING_PT = 140.0
+UNDERFILLED_REMAINING_PT = 75.0  # environ 26 mm d’espace disponible
 
 
 class CvCancelled(RuntimeError):
@@ -40,8 +40,19 @@ def compact(
     """Réductions déterministes et cumulatives des éléments les moins prioritaires."""
     data = content.model_copy(deep=True)
     if level >= 1:
-        data.projects = [project for project in data.projects if project.priority != "low"]
+        if len(data.projects) == 4:
+            # Keep the three best projects before removing more content.
+            order = {"required": 3, "high": 2, "medium": 1, "low": 0}
+            removable = [
+                i for i, project in enumerate(data.projects) if project.priority != "required"
+            ]
+            if removable:
+                weakest = min(removable, key=lambda i: (order[data.projects[i].priority], -i))
+                data.projects.pop(weakest)
+        else:
+            data.projects = [project for project in data.projects if project.priority != "low"]
     if level >= 2:
+        data.projects = [project for project in data.projects if project.priority != "low"]
         priority_order = {"required": 0, "high": 1, "medium": 2, "low": 3}
         skills = [skill for skill in data.skills if skill.priority != "low"]
         skills.sort(key=lambda skill: priority_order[skill.priority])
@@ -210,9 +221,9 @@ async def build_cv(
             fuller_result = await attempt(
                 "Développement du contenu sous-rempli", fuller, density, abbreviate
             )
-        except (CompilerUnavailable, RenderError):
+        except CompilerUnavailable:
             state.update(before)
-            steps.append("CV initial conservé : la version enrichie ne peut pas être compilée.")
+            steps.append("CV initial conservé : compilateur indisponible pour l'enrichissement.")
             return finished()
         fuller_remaining = fuller_result.remaining_vertical_pt
         if (

@@ -105,6 +105,8 @@ def test_fixed_english_education_and_certified_language_are_assembled(monkeypatc
                     "end_date": "2027-01",
                     "description": "Formation en cours.",
                     "description_en": "Professional certification training.",
+                    "field_of_study": "Machine Learning, bases de données",
+                    "field_of_study_en": "Machine Learning, Databases",
                     "status": "in_progress",
                 }
             ],
@@ -129,7 +131,7 @@ def test_fixed_english_education_and_certified_language_are_assembled(monkeypatc
 
     assert content.education[0].degree == "Machine Learning Engineer (Work-Study)"
     assert content.education[0].dates == "2026 – in progress"
-    assert content.education[0].details == "Professional certification training."
+    assert content.education[0].details == "Machine Learning, Databases"
     assert [(item.language, item.level) for item in content.languages] == [
         ("English", "Professional, TOEIC 910/990")
     ]
@@ -145,7 +147,7 @@ def test_cv_prompt_prioritizes_experiences_and_complementary_projects() -> None:
 def test_schema_allows_priority_sized_content_and_matches_json_file() -> None:
     schema = CvGeneration.model_json_schema()
     experiences = schema["$defs"]["GeneratedExperience"]["properties"]
-    assert experiences["bullets"]["maxItems"] == 5
+    assert experiences["bullets"]["maxItems"] == 7
     assert experiences["priority"]["default"] == "medium"
     assert experiences["priority"]["enum"] == ["high", "medium", "low"]
     assert schema["properties"]["experiences"]["maxItems"] == 12
@@ -158,7 +160,7 @@ def test_schema_allows_priority_sized_content_and_matches_json_file() -> None:
         .read_text(encoding="utf-8")
     )
     static_experiences = static_schema["$defs"]["GeneratedExperience"]["properties"]
-    assert static_experiences["bullets"]["maxItems"] == 5
+    assert static_experiences["bullets"]["maxItems"] == 7
     assert static_experiences["priority"]["default"] == "medium"
     assert static_experiences["priority"]["enum"] == ["high", "medium", "low"]
     assert static_schema["properties"]["experiences"]["maxItems"] == 12
@@ -303,6 +305,7 @@ def test_format_period_cases() -> None:
     pending = SourceRef("education", "X", "2025-09", "2026-06")
     assert format_period(pending, "fr", today) == "Sept. 2025 – Juin 2026 (en cours)"
     assert format_period(SourceRef("education", "X"), "fr", today) == ""
+    assert format_period(SourceRef("education", "Liora", "2026-01", "2026"), "fr", today) == "2026"
 
 
 def test_entries_follow_reverse_chronological_order() -> None:
@@ -442,3 +445,66 @@ def test_unsupported_language_and_blocked_payload(monkeypatch, context, personal
     with pytest.raises(PrivacyError):
         run(leaking, personal)
     assert fake.calls == []
+
+
+def test_four_projects_seven_bullets_and_advisory_categories(monkeypatch, personal):
+    from job_assistant.domain.candidate import Project
+    candidate = sample_candidate()
+    candidate.projects.extend(Project(id=f"extra-{i}", name=f"Projet {i}") for i in range(3))
+    candidate.skills[0].category = "Programmation"
+    ctx = build_context(candidate, sample_offer(), sample_analysis(), personal, "fr")
+    value = generation_data()
+    value["skills"][0]["category"] = "Machine Learning"
+    value["experiences"][0]["bullets"].extend(f"Puce complémentaire {i}" for i in range(5))
+    value["projects"].extend({"source_ref": f"extra-{i}", "description": f"Description {i}", "priority": "high"} for i in range(3))
+    monkeypatch.setattr(generation, "chat", FakeChat(value))
+    result = run(ctx, personal)
+    assert len(result.projects) == 4
+    assert len(result.experiences[0].bullets) == 7
+    assert result.skills[0].category == "Machine Learning"
+    assert result.projects[-1].priority == "high"
+    assert CvGeneration.model_json_schema()["properties"]["projects"]["maxItems"] == 4
+
+
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_same_year_education_only_one_year(monkeypatch, personal, lang):
+    from job_assistant.domain.candidate import Education
+    candidate = sample_candidate()
+    candidate.education = [Education(qualification="Machine Learning Engineer", institution="Liora",
+                                     start_date="2026-01", end_date="2026", status="in_progress")]
+    ctx = build_context(candidate, sample_offer(), sample_analysis(), personal, lang)
+    monkeypatch.setattr(generation, "chat", FakeChat(generation_data()))
+    result = run(ctx, personal, language=lang)
+    assert result.education[0].institution == "Liora"
+    assert result.education[0].dates == "2026"
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_education_uses_current_titles_institutions_and_fields_only(monkeypatch, personal, language):
+    from job_assistant.domain.candidate import Education
+
+    candidate = sample_candidate()
+    candidate.education = [
+        Education(id="degree", qualification="Intitulé actuel", qualification_en="Current degree",
+                  institution="École A - École B", institution_en="School A / School B",
+                  field_of_study="Mécanique, matériaux", field_of_study_en="Mechanics, materials",
+                  description="Description longue à exclure", description_en="Long description to exclude",
+                  start_date="2026-01", end_date="2026"),
+        Education(id="empty", qualification="Autre formation", institution="Université",
+                  description="Ne pas utiliser comme remplacement", description_en="No fallback to description",
+                  start_date="2008-09", end_date="2012-06"),
+    ]
+    ctx = build_context(candidate, sample_offer(), sample_analysis(), personal, language)
+    ctx.payload["generalist_cv_reference"] = {"education": [
+        {"source_ref": "degree", "degree": "Ancien titre", "institution": "Ancienne école", "details": "Ancienne description"}
+    ]}
+    monkeypatch.setattr(generation, "chat", FakeChat(generation_data()))
+    result = run(ctx, personal, language=language)
+    first, second = result.education
+    assert (first.degree, first.institution, first.details) == (
+        ("Intitulé actuel", "École A - École B", "Mécanique, matériaux") if language == "fr"
+        else ("Current degree", "School A / School B", "Mechanics, materials")
+    )
+    assert first.dates == "2026"
+    assert second.details == ""
+    assert second.dates == "2008 – 2012"

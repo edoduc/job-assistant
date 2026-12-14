@@ -100,6 +100,11 @@ def test_reject_restore_and_delete_with_foreign_keys_and_shared_snapshot(tmp_pat
         csrf = {"csrf_token": app.state.csrf_token}
         page = client.get("/jobs/1").text
         assert 'id="offer-delete-open"' in page and "Supprimer définitivement" in page
+        assert 'class="icon-action icon-edit" id="offer-edit-open"' in page
+        assert 'class="icon-action icon-delete" id="offer-delete-open"' in page
+        assert 'class="danger-action action-confirm-delete"' in page
+        assert "aria-label=\"Modifier l'annonce\"" in page
+        assert "aria-label=\"Supprimer l'annonce\"" in page
         assert client.post("/jobs/1/reject", data=csrf, follow_redirects=False).status_code == 303
         assert 'href="/jobs/1"' not in client.get("/jobs").text
         assert 'href="/jobs/1"' in client.get("/jobs?rejected=true").text

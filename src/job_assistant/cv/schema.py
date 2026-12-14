@@ -24,7 +24,7 @@ class CvExperience(_Strict):
     dates: str
     priority: FinalPriority = "medium"
     editorial_priority: Priority | None = None
-    bullets: list[str] = Field(max_length=5)
+    bullets: list[str] = Field(max_length=7)
 
 
 class CvEducation(_Strict):
@@ -57,7 +57,7 @@ class CvLanguage(_Strict):
 class GeneratedExperience(_Strict):
     source_ref: str
     priority: Priority = "medium"
-    bullets: list[_limited(400)] = Field(min_length=1, max_length=5)
+    bullets: list[_limited(400)] = Field(min_length=1, max_length=7)
     selection_reason: _limited(300) | None = None
 
 
@@ -75,7 +75,7 @@ class CvGeneration(_Strict):
     profile: _limited(1100)
     experiences: list[GeneratedExperience] = Field(max_length=12)
     skills: list[CvSkill] = Field(max_length=8)
-    projects: list[GeneratedProject] = Field(max_length=3)
+    projects: list[GeneratedProject] = Field(max_length=4)
     qualities: list[_limited(70)] = Field(max_length=6)
 
 
@@ -86,6 +86,6 @@ class CvContent(_Strict):
     experiences: list[CvExperience] = Field(max_length=12)
     education: list[CvEducation] = Field(max_length=8)
     skills: list[CvSkill] = Field(max_length=8)
-    projects: list[CvProject] = Field(max_length=3)
+    projects: list[CvProject] = Field(max_length=4)
     qualities: list[_limited(55)] = Field(max_length=6)
     languages: list[CvLanguage] = Field(max_length=4)

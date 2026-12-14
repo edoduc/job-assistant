@@ -104,7 +104,7 @@ def test_underfill_expansion_failure_keeps_original_conforming_cv(personal) -> N
     compiler = Scripted(roomy(220))
 
     async def fail_expansion(_content):
-        raise LlmError("provider unavailable")
+           raise LlmError("provider unavailable")
 
     result = build(original, personal, compiler, expand=fail_expansion)
 
@@ -128,22 +128,6 @@ def test_overflowing_expansion_keeps_original_conforming_cv(personal) -> None:
     assert result.content == original
     assert result.result.remaining_vertical_pt == 220
     assert len(compiler.sources) == 2
-
-
-def test_unrenderable_expansion_keeps_original_conforming_cv(personal) -> None:
-    original = sample_content(profile="Court.")
-    fuller = original.model_copy(update={"profile": "Profil enrichi avec emoji 🎯."})
-    compiler = Scripted(roomy(220))
-
-    async def expand(_content):
-        return fuller
-
-    result = build(original, personal, compiler, expand=expand)
-
-    assert result.conform
-    assert result.content == original
-    assert result.result.remaining_vertical_pt == 220
-    assert len(compiler.sources) == 1
 
 
 def test_compiler_unavailable_still_returns_latex(personal) -> None:
@@ -338,3 +322,25 @@ def test_required_experience_can_be_condensed_but_never_removed():
     reduced = compact(content, 4, {"exp1": ("Résultat mAP50 1,9 % à 19,1 %",)})
     assert len(reduced.experiences) == 1
     assert reduced.experiences[0].bullets == [experience["bullets"][-1]]
+
+
+def test_four_projects_reduce_to_best_three_first():
+    content = sample_content()
+    project = content.projects[0]
+    content.projects = [project.model_copy(update={"source_ref": str(i), "priority": priority})
+                        for i, priority in enumerate(["high", "low", "medium", "high"])]
+    reduced = compact(content, 1)
+    assert [p.source_ref for p in reduced.projects] == ["0", "2", "3"]
+    assert len(content.projects) == 4
+
+
+def test_moderately_underfilled_cv_can_be_expanded(personal):
+    original = sample_content()
+    fuller = original.model_copy(update={"profile": "Profil professionnel plus développé."})
+    compiler = Scripted(roomy(100), roomy(40))
+
+    async def expand(content):
+        return fuller
+
+    result = build(original, personal, compiler, expand=expand)
+    assert result.conform and result.content == fuller

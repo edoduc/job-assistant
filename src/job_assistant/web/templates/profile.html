@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "action_icons.html" import edit_icon, delete_icon, add_icon %}
 {% set sections = [
   ('experiences', 'Expériences professionnelles', [('id','Identifiant stable'),('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations'),('mandatory','Expérience obligatoire'),('include_by_default','Inclure par défaut'),('experience_type','Type d’expérience'),('parent_experience','Identifiant de l’expérience parente'),('cv_highlights','Réalisations à préserver dans le CV (une par ligne)'),('cv_priority','Priorité éditoriale')]),
   ('education','Formation',[('id','Identifiant stable'),('qualification','Intitulé officiel (français)'),('qualification_en','Intitulé officiel (anglais)'),('institution','Établissement (français)'),('institution_en','Établissement (anglais)'),('url','Site web de la formation'),('field_of_study','Domaine de spécialisation (français)'),('field_of_study_en','Domaine de spécialisation (anglais)'),('start_date','Date de début'),('end_date','Date de fin prévisionnelle/réelle'),('status','Statut'),('description','Description de référence (français)'),('description_en','Description de référence (anglais)'),('cv_priority','Priorité éditoriale')]),
   ('projects','Projets',[('id','Identifiant stable'),('name','Nom du projet (français)'),('name_en','Nom du projet (anglais)'),('url','Lien du projet'),('description','Description et réalisations'),('cv_priority','Priorité éditoriale')]),
   ('languages','Langues',[('name','Langue (français)'),('name_en','Langue (anglais)'),('level','Niveau (français)'),('level_en','Niveau (anglais)'),('description','Informations complémentaires (français)'),('description_en','Informations complémentaires (anglais)'),('certification_name','Certification'),('certification_score','Score'),('certification_max_score','Score maximal')]),
-  ('skills','Compétences',[('id','Identifiant stable'),('name','Compétence'),('category','Catégorie'),('level','Niveau de pratique'),('years_practice','Années de pratique'),('evidence','Preuve déclarée')]),
+  ('skills','Compétences',[('name','Compétence'),('category','Catégorie (indicative, facultative)')]),
   ('urls','Liens professionnels',[('title','Intitulé'),('url','URL')])
 ] %}
-{% macro field(key, label, value='', required=false) %}
+{% macro field(key, label, value='', required=false, kind='') %}
   {% if key in ('mandatory','include_by_default') %}
     {% set checked = value if value is boolean else key == 'include_by_default' %}
     <label class="profile-binary-field"><input name="{{ key }}" type="checkbox" value="true" {% if checked %}checked{% endif %}> {{ label }}</label>
@@ -30,10 +31,8 @@
       <select name="experience_type"><option value="employment" {% if value != 'transverse_assignment' %}selected{% endif %}>Expérience professionnelle</option><option value="transverse_assignment" {% if value == 'transverse_assignment' %}selected{% endif %}>Mission transverse</option></select>
     {% elif key == 'status' %}
       <select name="status"><option value="">Non précisé</option><option value="completed" {% if value == 'completed' %}selected{% endif %}>Terminée</option><option value="in_progress" {% if value == 'in_progress' %}selected{% endif %}>En cours</option></select>
-    {% elif key == 'level' and kind == 'skills' %}
-      <select name="level"><option value="">Non précisé</option><option value="BEGINNER" {% if value == 'BEGINNER' %}selected{% endif %}>Débutant</option><option value="INTERMEDIATE" {% if value == 'INTERMEDIATE' %}selected{% endif %}>Intermédiaire</option><option value="ADVANCED" {% if value == 'ADVANCED' %}selected{% endif %}>Avancé</option><option value="EXPERT" {% if value == 'EXPERT' %}selected{% endif %}>Expert</option></select>
     {% elif key in ('start_date','end_date') %}
-      <input name="{{ key }}" type="month" value="{{ value or '' }}">
+      <input name="{{ key }}" type="{{ 'text' if kind == 'education' else 'month' }}" value="{{ value or '' }}" {% if kind == 'education' %}placeholder="AAAA ou AAAA-MM" pattern="[0-9]{4}(-[0-9]{2})?"{% endif %}>
     {% elif key in ('certification_score','certification_max_score') %}
       <input name="{{ key }}" type="number" min="0" max="1000" value="{{ value if value is not none else '' }}">
     {% else %}
@@ -56,12 +55,11 @@
     </div>
   </form>
 </div>
-<details class="panel padded profile-section profile-collapsible" id="presentation">
-  <summary class="profile-category-title">Présentation professionnelle {% if show_token_counter %}<small class="profile-token-count" data-token-key="presentation">—</small>{% endif %}</summary>
+<details class="panel padded profile-section profile-collapsible" id="presentation" data-profile-menu="section:presentation">
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">Présentation professionnelle {% if show_token_counter %}<small class="profile-token-count" data-token-key="presentation">—</small>{% endif %}</span>
+    <span class="profile-header-actions"><button type="button" class="icon-action icon-edit profile-edit-toggle" title="Modifier" aria-label="Modifier" data-edit-target="presentation-form" aria-expanded="false">{{ edit_icon() }}</button></span>
+  </summary>
   <div class="profile-collapsible-content">
-    <div class="profile-section-heading profile-section-actions">
-      <button type="button" class="secondary profile-edit-toggle" data-edit-target="presentation-form" aria-expanded="false">Modifier</button>
-    </div>
   <div class="profile-readonly" id="presentation-form-display">
     {% if candidate.presentation %}{{ candidate.presentation }}{% else %}<span class="muted">Aucune présentation renseignée.</span>{% endif %}
   </div>
@@ -79,23 +77,30 @@
   </div>
 </details>
 {% for kind, section_title, fields in sections %}
-<details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
-  <summary class="profile-category-title">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-group="{{ kind }}">—</small>{% endif %}</summary>
+{% if kind == "skills" %}
+{% include "profile_skills.html" %}
+{% else %}
+{% set add_label = {'experiences':'Ajouter une expérience', 'education':'Ajouter une formation', 'projects':'Ajouter un projet', 'languages':'Ajouter une langue', 'urls':'Ajouter un lien'}[kind] %}
+<details class="panel padded profile-section profile-collapsible" id="{{ kind }}" data-profile-menu="section:{{ kind }}">
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-group="{{ kind }}">—</small>{% endif %}</span>
+    <span class="profile-header-actions"><button type="button" class="icon-action icon-add" data-profile-add-open="profile-add-{{ kind }}" title="{{ add_label }}" aria-label="{{ add_label }}" aria-haspopup="dialog">{{ add_icon() }}</button></span>
+  </summary>
   <div class="profile-collapsible-content">
   {% for item in candidate[kind] %}
     {% set form_id = kind ~ '-edit-' ~ loop.index0 %}
-    <details class="profile-record profile-record-collapsible">
-      <summary class="profile-record-title">
-        <span class="profile-record-main">{% if kind == 'experiences' %}{{ item.job_title }} — {{ item.organization }}{% elif kind == 'education' %}{{ item.qualification }} — {{ item.institution }}{% elif kind == 'urls' %}{{ item.title }}{% else %}{{ item.name }}{% endif %}</span>
+    <details class="profile-record profile-record-collapsible" data-profile-menu="record:{{ kind }}:{{ loop.index0 }}">
+      <summary class="profile-record-title profile-action-summary">
+        <span class="profile-heading-text"><span class="profile-record-main">{% if kind == 'experiences' %}{{ item.job_title }} — {{ item.organization }}{% elif kind == 'education' %}{{ item.qualification }} — {{ item.institution }}{% elif kind == 'urls' %}{{ item.title }}{% else %}{{ item.name }}{% endif %}</span>
         {% if kind in ('experiences', 'education') %}
           <span class="profile-record-meta">{{ item.start_date or '—' }}{% if item.end_date %} – {{ item.end_date }}{% else %} – En cours{% endif %}</span>
-        {% elif kind == 'languages' %}<span class="profile-record-meta">{{ item.level }}</span>{% endif %}
-        {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}:{{ loop.index0 }}">—</small>{% endif %}
+        {% elif kind == 'languages' %}<span class="profile-record-meta">{{ item.level }}</span>{% elif kind == 'skills' and item.category %}<span class="profile-record-meta">{{ item.category }}</span>{% endif %}
+        {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}:{{ loop.index0 }}">—</small>{% endif %}</span>
+        <span class="profile-header-actions">
+          <button type="button" class="icon-action icon-edit profile-edit-toggle" title="Modifier" aria-label="Modifier" data-edit-target="{{ form_id }}" aria-expanded="false">{{ edit_icon() }}</button>
+          <button type="submit" class="icon-action icon-delete" title="Supprimer" aria-label="Supprimer" form="{{ form_id }}-delete" onclick="return confirm('Supprimer cette entrée ?')">{{ delete_icon() }}</button>
+        </span>
       </summary>
       <div class="profile-record-body">
-        <div class="profile-section-heading profile-section-actions">
-          <button type="button" class="secondary profile-edit-toggle" data-edit-target="{{ form_id }}" aria-expanded="false">Modifier</button>
-        </div>
       <div class="profile-readonly" id="{{ form_id }}-display">
         {% for key, label in fields %}
           {% set value = item[key] %}
@@ -119,7 +124,7 @@
         <input type="hidden" name="index" value="{{ loop.index0 }}">
         <div class="profile-columns">
         {% for key, label in fields %}
-          {{ field(key,label,item[key] if item[key] is not none else '', key in ('name','job_title','organization','institution','qualification','level','title') or (key == 'url' and kind == 'urls')) }}
+          {{ field(key,label,item[key] if item[key] is not none else '', key in ('name','job_title','organization','institution','qualification','level','title') or (key == 'url' and kind == 'urls'), kind) }}
         {% endfor %}
         </div>
         <div class="profile-form-actions">
@@ -127,38 +132,37 @@
           <button type="button" class="secondary profile-cancel" data-edit-target="{{ form_id }}">Annuler</button>
         </div>
       </form>
-      <form action="/profile/{{ kind }}/delete" method="post" class="profile-delete">
+      <form action="/profile/{{ kind }}/delete" method="post" id="{{ form_id }}-delete" class="profile-delete" hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="index" value="{{ loop.index0 }}">
-        <button type="submit" onclick="return confirm('Supprimer cette entrée ?')">Supprimer</button>
       </form>
       </div>
     </details>
   {% endfor %}
-  <details class="profile-record profile-add-record">
-    <summary>+ Ajouter{% if kind == 'experiences' %} une expérience{% elif kind == 'education' %} une formation{% elif kind == 'projects' %} un projet{% elif kind == 'languages' %} une langue{% else %} un lien{% endif %}</summary>
+  </div>
+</details>
+<dialog id="profile-add-{{ kind }}" class="skill-category-dialog profile-add-dialog" data-profile-add-dialog data-profile-section="{{ kind }}" aria-labelledby="profile-add-{{ kind }}-title">
+    <div class="skill-dialog-header"><h2 id="profile-add-{{ kind }}-title">{{ add_label }}</h2></div>
     <form method="post" action="/profile/{{ kind }}/save" class="profile-form profile-editor" data-kind="{{ kind }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="index" value="-1">
       <div class="profile-columns">
-        {% for key,label in fields %}{{ field(key,label,'', key in ('name','job_title','organization','institution','qualification','level','title') or (kind == 'urls' and key == 'url')) }}{% endfor %}
+        {% for key,label in fields %}{{ field(key,label,'', key in ('name','job_title','organization','institution','qualification','level','title') or (kind == 'urls' and key == 'url'), kind) }}{% endfor %}
       </div>
       <div class="profile-form-actions">
         <button type="submit">Ajouter</button>
         <button type="button" class="secondary profile-cancel-add">Annuler</button>
       </div>
     </form>
-  </details>
-  </div>
-</details>
+</dialog>
+{% endif %}
 {% endfor %}
 {% for kind, title in [('qualities','Qualités professionnelles')] %}
-<details class="panel padded profile-section profile-collapsible" id="{{ kind }}">
-  <summary class="profile-category-title">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}">—</small>{% endif %}</summary>
+<details class="panel padded profile-section profile-collapsible" id="{{ kind }}" data-profile-menu="section:{{ kind }}">
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}">—</small>{% endif %}</span>
+    <span class="profile-header-actions"><button type="button" class="icon-action icon-edit profile-edit-toggle" title="Modifier" aria-label="Modifier" data-edit-target="{{ kind }}-form" aria-expanded="false">{{ edit_icon() }}</button></span>
+  </summary>
   <div class="profile-collapsible-content">
-    <div class="profile-section-heading profile-section-actions">
-      <button type="button" class="secondary profile-edit-toggle" data-edit-target="{{ kind }}-form" aria-expanded="false">Modifier</button>
-    </div>
   <div class="profile-readonly profile-readonly-list" id="{{ kind }}-form-display">
     {% if candidate[kind] %}
       {% for item in candidate[kind] %}{{ item.name if kind == 'skills' else item }}{% if not loop.last %}, {% endif %}{% endfor %}
@@ -186,5 +190,5 @@
   </div>
 </div>
 {% endif %}
-<script src="{{ url_for('static',path='/profile.js') }}" defer></script>
+<script src="{{ url_for('static',path='/profile.js').include_query_params(v=profile_js_revision) }}" defer></script>
 {% endblock %}

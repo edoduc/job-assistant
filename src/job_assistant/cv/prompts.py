@@ -11,14 +11,18 @@ consigne à reproduire intégralement ; corrige tout écart avec le profil actue
   sous-titre séparé par des virgules, profil naturel d'environ 75–90 mots.
 - Conserve les expériences obligatoires, développe les plus pertinentes, ordonne leurs
   puces par importance. Regroupe les idées complémentaires pour utiliser les lignes
-  entières. Préserve les `cv_highlights` dans une puce, éventuellement regroupée.
+  entières. Développe les expériences les plus utiles (jusqu’à sept puces si justifié)
+  plutôt que de laisser un CV pauvre en contenu. Écris les pourcentages sans espace (19,1%).
+  Préserve les `cv_highlights` dans une puce, éventuellement regroupée.
   Respecte les statuts et les projets en cours ; ne confonds pas ancienneté IA et industrie.
   N'inclus une mission transverse facultative que si elle est réellement utile, avec
   `selection_reason` interne. Les intitulés fixes n'affichent pas de mention de statut ajoutée.
 - Choisis des compétences et qualités présentes dans le profil, avec leurs noms source
-  exacts dans les listes JSON (même en anglais). Regroupe les compétences par domaine.
-  Vise 6–8 catégories et 4–6 qualités sans remplissage artificiel. Sélectionne jusqu'à
-  trois projets complémentaires, sans répéter une expérience ou son résultat.
+  exacts dans les listes JSON (même en anglais). Les catégories du profil sont indicatives :
+  regroupe librement les compétences dans les domaines les plus pertinents pour l’offre.
+  Vise 6–8 catégories et 4–6 qualités sans remplissage artificiel. Sélectionne jusqu’à
+  quatre projets complémentaires, sans répéter une expérience ou son résultat ; privilégie
+  trois ou quatre projets utiles si la place le permet.
 - La priorité high/medium/low indique la pertinence pour cette offre, pas l'ancienneté.
   Les dates, employeurs, intitulés, formations, langues et contacts sont ajoutés par le code.
 Réponds uniquement en JSON conforme au schéma, sans LaTeX, Markdown, nom du candidat,
@@ -37,7 +41,8 @@ CV_SHORTER_INSTRUCTION = (
 )
 CV_FULLER_INSTRUCTION = (
     "Développe previous_cv_content avec des faits utiles du profil : expériences prioritaires, "
-    "compétences ou projets complémentaires. Ne crée aucun fait pour remplir la page."
+    "compétences ou un quatrième projet complémentaire si pertinent. Priorise les expériences "
+    "les plus utiles et conserve les éléments déjà pertinents. Ne crée aucun fait pour remplir la page."
 )
 CV_REPAIR_INSTRUCTION = (
     "Corrige les problèmes listés dans problems et renvoie le JSON complet valide."

@@ -1,0 +1,110 @@
+{% from "action_icons.html" import edit_icon, delete_icon, add_icon, folder_plus_icon %}
+{% macro category_select(selected=none) %}
+<label>Catégorie (indicative, facultative)
+  <select name="category">
+    <option value="" {% if not selected %}selected{% endif %}>Sans catégorie</option>
+    {% for category in candidate.skill_categories %}
+    <option value="{{ category }}" {% if selected == category %}selected{% endif %}>{{ category }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+<details class="panel padded profile-section profile-collapsible" id="skills" data-profile-menu="section:skills">
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">Compétences <span class="profile-item-count">{{ candidate.skills|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-group="skills">—</small>{% endif %}</span>
+    <span class="profile-header-actions">
+      <button type="button" class="icon-action icon-add" data-profile-add-open="profile-add-skill_categories" title="Ajouter une catégorie" aria-label="Ajouter une catégorie" aria-haspopup="dialog">{{ folder_plus_icon() }}</button>
+      <button type="button" class="icon-action icon-add" data-profile-add-open="profile-add-skills" title="Ajouter une compétence" aria-label="Ajouter une compétence" aria-haspopup="dialog">{{ add_icon() }}</button>
+    </span>
+  </summary>
+  <div class="profile-collapsible-content">
+    <p class="muted skill-category-hint">Les catégories sont indicatives : le générateur de CV peut regrouper librement les compétences selon l’offre.</p>
+    {% for category, entries in skill_groups.items() %}
+    {% set dialog_id = 'skill-category-editor-' ~ loop.index0 %}
+    <section class="skill-category-group" data-skill-category="{{ category }}">
+      <details class="skill-category-menu" data-profile-menu="category:{{ category }}">
+        <summary class="skill-category-heading profile-action-summary">
+          <span class="profile-heading-text">{{ category }} <span class="profile-item-count">{{ entries|length }}</span></span>
+          <span class="profile-header-actions">
+            <button type="button" class="icon-action icon-edit" data-skill-dialog-open="{{ dialog_id }}" title="Modifier les compétences : {{ category }}" aria-label="Modifier les compétences : {{ category }}" aria-haspopup="dialog">
+              {{ edit_icon() }}
+            </button>
+            {% if not entries and category != 'Autre' %}
+            <button type="submit" class="icon-action icon-delete" form="{{ dialog_id }}-delete" title="Supprimer la catégorie {{ category }}" aria-label="Supprimer la catégorie {{ category }}" onclick="return confirm('Supprimer cette catégorie vide ?')">
+              {{ delete_icon() }}
+            </button>
+            {% endif %}
+          </span>
+        </summary>
+        <div class="skill-category-content">
+          {% if entries %}<ul class="skill-name-list">{% for index, item in entries %}<li>{{ item.name }}</li>{% endfor %}</ul>
+          {% else %}<p class="muted skill-category-empty">Aucune compétence.</p>{% endif %}
+        </div>
+      </details>
+      {% if not entries and category != 'Autre' %}
+      <form action="/profile/skill_categories/delete" method="post" id="{{ dialog_id }}-delete" class="profile-delete skill-category-delete" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="name" value="{{ category }}">
+      </form>
+      {% endif %}
+      <dialog id="{{ dialog_id }}" class="skill-category-dialog" data-skill-dialog="{{ category }}" aria-labelledby="{{ dialog_id }}-title">
+        <div class="skill-dialog-header">
+          <h2 id="{{ dialog_id }}-title">Compétences — {{ category }}</h2>
+          <button type="button" class="secondary" data-skill-dialog-close>Fermer</button>
+        </div>
+        <form method="post" action="/profile/skills/save" class="profile-form skill-dialog-add">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="index" value="-1">
+          <input type="hidden" name="category" value="{{ '' if category == 'Autre' else category }}">
+          <label>Nouvelle compétence<input name="name" maxlength="160" required></label>
+          <button type="submit">Ajouter</button>
+        </form>
+        <div class="skill-dialog-list">
+          {% for index, item in entries %}
+          <div class="skill-dialog-row">
+            <form method="post" action="/profile/skills/save" class="profile-form skill-dialog-edit" data-skill-index="{{ index }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="index" value="{{ index }}">
+              <label>Compétence<input name="name" value="{{ item.name }}" maxlength="160" required></label>
+              {{ category_select(item.category) }}
+              <button type="submit" class="secondary">Enregistrer</button>
+            </form>
+            <form action="/profile/skills/delete" method="post" class="profile-delete skill-dialog-remove">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="index" value="{{ index }}">
+              <button type="submit" class="icon-action icon-delete" title="Supprimer {{ item.name }}" aria-label="Supprimer {{ item.name }}" onclick="return confirm('Supprimer cette compétence ?')">{{ delete_icon() }}</button>
+            </form>
+          </div>
+          {% else %}<p class="muted">Aucune compétence.</p>{% endfor %}
+        </div>
+      </dialog>
+    </section>
+    {% endfor %}
+  </div>
+</details>
+
+<dialog id="profile-add-skill_categories" class="skill-category-dialog profile-add-dialog" data-profile-add-dialog data-profile-section="skills" aria-labelledby="profile-add-skill_categories-title">
+  <div class="skill-dialog-header"><h2 id="profile-add-skill_categories-title">Ajouter une catégorie</h2></div>
+  <form method="post" action="/profile/skill_categories/save" class="profile-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Nom de la catégorie<input name="name" maxlength="160" required></label>
+          <div class="profile-form-actions">
+            <button type="submit">Ajouter</button>
+            <button type="button" class="secondary profile-cancel-add">Annuler</button>
+          </div>
+        </form>
+</dialog>
+<dialog id="profile-add-skills" class="skill-category-dialog profile-add-dialog" data-profile-add-dialog data-profile-section="skills" aria-labelledby="profile-add-skills-title">
+  <div class="skill-dialog-header"><h2 id="profile-add-skills-title">Ajouter une compétence</h2></div>
+  <form method="post" action="/profile/skills/save" class="profile-form profile-editor" data-kind="skills">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="index" value="-1">
+          <div class="profile-columns">
+            <label>Compétence<input name="name" maxlength="160" required></label>
+            {{ category_select() }}
+          </div>
+          <div class="profile-form-actions">
+            <button type="submit">Ajouter</button>
+            <button type="button" class="secondary profile-cancel-add">Annuler</button>
+          </div>
+        </form>
+</dialog>

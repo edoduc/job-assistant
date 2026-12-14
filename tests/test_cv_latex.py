@@ -17,6 +17,7 @@ from job_assistant.cv.latex import (
     split_skills,
 )
 from job_assistant.cv.personal import PersonalData
+from job_assistant.cv.schema import CvContent
 
 
 @pytest.fixture
@@ -71,7 +72,7 @@ def test_contacts_are_escaped_without_abbreviation(personal) -> None:
 def test_selected_projects_github_link_is_local_and_optional(personal) -> None:
     french = render_cv(sample_content(), personal, "fr")
     english = render_cv(sample_content(), personal, "en")
-    assert r"PROJETS SÉLECTIONNÉS" in french
+    assert r"PROJETS PERSONNELS ET ACADÉMIQUES" in french
     assert r"\href{https://github.com/jdupont-demo}{Autres projets sur GitHub}" in french
     assert r"\href{https://github.com/jdupont-demo}{More projects on GitHub}" in english
 
@@ -101,7 +102,7 @@ def test_render_fills_every_marker(personal, language) -> None:
     assert "Stagiaire développement" in tex
     assert r"R\&D" in tex
     assert r"C++ \& R" in tex
-    assert r"20 \%" in tex
+    assert r"20\%" in tex
     assert r"\renewcommand{\cvDensity}{0}" in tex
     assert "Tennis" in tex
     assert tex.count(r"\begin{document}") == 1
@@ -156,3 +157,21 @@ def test_templates_and_fragments_are_consistent(personal) -> None:
         assert r"\mbox{\color{muted}\fontsize{9}{10.5}\selectfont #3}" in template
     with pytest.raises(RenderError):
         load_template("de")
+
+
+@pytest.mark.parametrize("separator", [" ", "\u00a0", "\u202f", "\u2009", "\t", "\n"])
+def test_percentages_have_no_space(separator):
+    assert escape_tex(f"1,9{separator}% à 19.1{separator}%") == r"1,9\% à 19.1\%"
+
+
+def test_four_projects_and_new_headings(personal):
+    content = sample_content()
+    content = CvContent.model_validate({**content.model_dump(), "projects": [
+        {**content.projects[0].model_dump(), "source_ref": f"p{i}", "title": f"Projet {i}"}
+        for i in range(4)
+    ]})
+    for lang, heading in [("fr", "PROJETS PERSONNELS ET ACADÉMIQUES"),
+                          ("en", "PERSONAL AND ACADEMIC PROJECTS")]:
+        tex = render_cv(content, personal, lang)
+        assert heading in tex
+        assert all(f"Projet {i}" in tex for i in range(4))

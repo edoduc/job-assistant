@@ -55,7 +55,7 @@
             "maxLength": 400,
             "type": "string"
           },
-          "maxItems": 5,
+          "maxItems": 7,
           "minItems": 1,
           "title": "Bullets",
           "type": "array"
@@ -150,7 +150,7 @@
       "items": {
         "$ref": "#/$defs/GeneratedProject"
       },
-      "maxItems": 3,
+      "maxItems": 4,
       "title": "Projects",
       "type": "array"
     },

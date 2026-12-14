@@ -63,7 +63,8 @@ def _supported(char: str) -> bool:
 
 def escape_tex(text: str) -> str:
     """Échappe le texte pour pdfLaTeX et refuse les caractères imprimables non pris en charge."""
-    text = re.sub(r"[ \t\r\n\f\v]+", " ", unicodedata.normalize("NFC", text))
+    text = re.sub(r"(?<=\d)\s+%", "%", unicodedata.normalize("NFC", text))
+    text = re.sub(r"[ \t\r\n\f\v]+", " ", text)
     out: list[str] = []
     for char in text:
         if char in _SPECIAL:

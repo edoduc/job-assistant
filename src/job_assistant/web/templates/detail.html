@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block subtitle %}<p class="muted">{{ metadata_display.company }} · {{ metadata_display.location }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
 {% block content %}
+{% from "action_icons.html" import edit_icon, delete_icon %}
 <div class="detail-grid">
 <section class="panel padded">
   <div class="detail-head"><span class="tag">{{ stored.status }}</span><button type="button" class="secondary" id="offer-preview-open">Aperçu</button>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
@@ -52,13 +53,13 @@
   </div>
   {% if analysis_stale %}<p class="panel notice" role="status">Les métadonnées ont été modifiées. L'analyse existante peut nécessiter une actualisation ; aucune nouvelle analyse n'a été lancée.</p>{% endif %}
   <div class="detail-actions">
+    {% if stored.status == 'REJECTED' %}
+    <form action="/jobs/{{ stored.id }}/restore" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Restaurer l'annonce</button></form>
+    {% endif %}
     <div class="offer-edit-actions">
-      <button type="button" class="secondary" id="offer-edit-open">Modifier l'annonce</button>
-      {% if stored.status == 'REJECTED' %}
-      <form action="/jobs/{{ stored.id }}/restore" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Restaurer l'annonce</button></form>
-      {% endif %}
+      <button type="button" class="icon-action icon-edit" id="offer-edit-open" title="Modifier l'annonce" aria-label="Modifier l'annonce">{{ edit_icon() }}</button>
+      <button type="button" class="icon-action icon-delete" id="offer-delete-open" title="Supprimer l'annonce" aria-label="Supprimer l'annonce">{{ delete_icon() }}</button>
     </div>
-    <button type="button" class="secondary danger-action" id="offer-delete-open">Supprimer l'annonce</button>
   </div>
   <dialog id="offer-delete-dialog" class="offer-preview">
     <div class="offer-preview-header"><h2>Supprimer l'annonce</h2><button type="button" class="secondary" id="offer-delete-close">Annuler</button></div>
@@ -70,7 +71,7 @@
     <form action="/jobs/{{ stored.id }}/delete" method="post" id="offer-delete-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="check"><input type="checkbox" name="confirm_delete" value="yes" required> Confirmer la suppression définitive</label>
-      <button type="submit" class="danger-action">Supprimer définitivement</button>
+      <button type="submit" class="danger-action action-confirm-delete">{{ delete_icon() }} Supprimer définitivement</button>
     </form>
   </dialog>
   <dialog id="offer-edit-dialog" class="offer-preview">
@@ -182,7 +183,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit">{{ 'Réanalyser' if semantic else 'Analyser' }}</button>
       </form>
-      {% if features.prompt_editor %}<button type="button" class="secondary" id="analysis-prompt-open">Prompt</button>{% endif %}
+      {% if features.prompt_editor %}<button type="button" class="secondary action-edit-label" id="analysis-prompt-open" title="Consulter ou modifier le prompt">{{ edit_icon() }} Prompt</button>{% endif %}
       {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
       <button type="button" id="cv-open">Générer le CV</button>
       {% endif %}
@@ -208,7 +209,7 @@
             <label for="prompt-system">Prompt système</label>
             <span class="md-tabs" data-md-tabs hidden>
               <button type="button" class="secondary md-tab" data-md-mode="preview">Aperçu</button>
-              <button type="button" class="secondary md-tab" data-md-mode="edit">Modifier</button>
+              <button type="button" class="md-tab icon-action icon-edit" data-md-mode="edit" title="Modifier" aria-label="Modifier">{{ edit_icon() }}</button>
             </span>
           </div>
           <div class="md-preview" data-md-preview hidden></div>
@@ -219,7 +220,7 @@
             <label for="prompt-user">Prompt utilisateur (annonce et profil)</label>
             <span class="md-tabs" data-md-tabs hidden>
               <button type="button" class="secondary md-tab" data-md-mode="preview">Aperçu</button>
-              <button type="button" class="secondary md-tab" data-md-mode="edit">Modifier</button>
+              <button type="button" class="md-tab icon-action icon-edit" data-md-mode="edit" title="Modifier" aria-label="Modifier">{{ edit_icon() }}</button>
             </span>
           </div>
           <div class="md-preview" data-md-preview hidden></div>

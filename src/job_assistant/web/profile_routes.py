@@ -11,12 +11,15 @@ from pydantic import ValidationError
 from sqlalchemy.engine import Engine
 
 from job_assistant.domain.candidate import (
+    OTHER_SKILL_CATEGORY,
     Candidate,
     Education,
     Experience,
     Language,
     ProfessionalLink,
     Project,
+    skill_category_key,
+    skill_category_sort_key,
 )
 from job_assistant.domain.skills import Skill
 from job_assistant.persistence.profile_store import current_profile, save_profile
@@ -80,7 +83,7 @@ _FIELDS = {
             "certification_max_score",
         ),
     ),
-    "skills": (Skill, ("id", "name", "category", "level", "years_practice", "evidence")),
+    "skills": (Skill, ("name", "category")),
     "qualities": (str, ("name",)),
     "urls": (ProfessionalLink, ("title", "url")),
 }
@@ -118,13 +121,6 @@ def _item(kind: str, data: dict[str, str], *, profile_fields: bool = True):
                 cleaned[key] = int(raw) if raw else None
             except ValueError as exc:
                 raise ValueError("Score de certification invalide") from exc
-        elif key == "years_practice":
-            try:
-                cleaned[key] = float(raw) if raw else None
-            except ValueError as exc:
-                raise ValueError("Années de pratique invalides") from exc
-        elif key == "level" and model is Skill:
-            cleaned[key] = raw.strip() if raw else None
         elif key == "cv_priority":
             cleaned[key] = (raw or "medium").strip()
         elif key == "experience_type":
@@ -140,13 +136,13 @@ def _item(kind: str, data: dict[str, str], *, profile_fields: bool = True):
                 "name_en",
                 "level_en",
                 "certification_name",
-                "category",
-                "evidence",
             } else (raw or "").strip()
     if model is str:
         if not cleaned["name"]:
             raise ValueError("Une qualité ne peut pas être vide")
         return cleaned["name"]
+    if model is Skill:
+        return Skill(name=cleaned["name"], category=cleaned.get("category") or None)
     return model.model_validate(cleaned)
 
 
@@ -166,11 +162,22 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
 
     @app.get("/profile", response_class=HTMLResponse)
     def profile_page(request: Request):
+        candidate = profile()
+        groups = {name: [] for name in candidate.skill_categories}
+        groups[OTHER_SKILL_CATEGORY] = []
+        for index, skill in enumerate(candidate.skills):
+            groups[skill.category or OTHER_SKILL_CATEGORY].append((index, skill))
+        # Keep the original indices for POST save/delete; sort only the view.
+        for entries in groups.values():
+            entries.sort(key=lambda entry: skill_category_sort_key(entry[1].name))
+        if not groups[OTHER_SKILL_CATEGORY]:
+            del groups[OTHER_SKILL_CATEGORY]
         return render(
             request,
             "profile.html",
             title="Mon profil",
-            candidate=profile(),
+            candidate=candidate,
+            skill_groups=groups,
             cv_model_name=load_settings().for_task("cv").model,
             show_token_counter=(
                 app.state.features.token_counter
@@ -222,6 +229,42 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return RedirectResponse(f"/profile#{kind}", status_code=303)
 
+    @app.post("/profile/skill_categories/save")
+    async def add_skill_category(request: Request):
+        form = await request.form()
+        csrf(str(form.get("csrf_token", "")))
+        name = str(form.get("name", "")).strip()
+        key = skill_category_key(name)
+        if not name or len(name) > 160 or any(ord(char) < 32 for char in name):
+            raise HTTPException(status_code=422, detail="Nom de catégorie invalide")
+        if key == skill_category_key(OTHER_SKILL_CATEGORY):
+            raise HTTPException(status_code=422, detail="La catégorie Autre est réservée")
+        candidate = profile()
+        if key in {skill_category_key(value) for value in candidate.skill_categories}:
+            raise HTTPException(status_code=409, detail="Cette catégorie existe déjà")
+        persist(candidate, skill_categories=[*candidate.skill_categories, name])
+        return RedirectResponse("/profile#skills", status_code=303)
+
+    @app.post("/profile/skill_categories/delete")
+    async def delete_skill_category(request: Request):
+        form = await request.form()
+        csrf(str(form.get("csrf_token", "")))
+        key = skill_category_key(str(form.get("name", "")))
+        if key == skill_category_key(OTHER_SKILL_CATEGORY):
+            raise HTTPException(status_code=422, detail="La catégorie Autre ne peut pas être supprimée")
+        candidate = profile()
+        if key not in {skill_category_key(value) for value in candidate.skill_categories}:
+            raise HTTPException(status_code=404, detail="Catégorie introuvable")
+        if any(skill_category_key(skill.category) == key for skill in candidate.skills):
+            raise HTTPException(status_code=409, detail="La catégorie contient des compétences")
+        persist(
+            candidate,
+            skill_categories=[
+                name for name in candidate.skill_categories if skill_category_key(name) != key
+            ],
+        )
+        return RedirectResponse("/profile#skills", status_code=303)
+
     @app.post("/profile/{kind}/save")
     async def save_item(request: Request, kind: str):
         if kind not in _FIELDS:
@@ -235,10 +278,19 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
             index = int(data.get("index", "-1"))
             item = _item(kind, data)
             candidate = profile()
+            if kind == "skills":
+                key = skill_category_key(item.category)
+                names = {skill_category_key(name): name for name in candidate.skill_categories}
+                if key and key != skill_category_key(OTHER_SKILL_CATEGORY) and key not in names:
+                    raise HTTPException(status_code=422, detail="Catégorie inconnue")
+                item = item.model_copy(update={"category": names.get(key)})
             values = list(getattr(candidate, kind))
             if index == -1:
                 values.append(item)
             elif 0 <= index < len(values):
+                if kind == "skills":
+                    # Keep stable IDs and historical facts not exposed in the form.
+                    item = values[index].model_copy(update={"name": item.name, "category": item.category})
                 values[index] = item
             else:
                 raise HTTPException(status_code=404, detail="Élément introuvable")

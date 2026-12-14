@@ -135,8 +135,8 @@ def test_generate_returns_latex_and_pdf(generated) -> None:
     assert tex == data["tex"] and photo == JPEG
     assert data["has_photo"] is True
     metadata = data["generation_metadata"]
-    assert metadata["prompt_version"] == "cv-v5-generalist-reference"
-    assert metadata["schema_version"] == "cv-content-v5-editorial-priority"
+    assert metadata["prompt_version"] == "cv-v6-content-density"
+    assert metadata["schema_version"] == "cv-content-v6-four-projects"
     assert metadata["llm_attempts"] == 1 and metadata["repair_attempts"] == 0
     assert metadata["compile_attempts"] == 1 and metadata["one_page_a4"] is True
     assert metadata["candidature_cost_usd_estimate"] is None
