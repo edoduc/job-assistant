@@ -56,3 +56,4 @@ strict = true
 [tool.setuptools.package-data]
 "job_assistant.web" = ["templates/*.html", "static/*.css", "static/*.js"]
 "job_assistant.cv" = ["templates/*.tex", "cv_content.schema.json"]
+"job_assistant.cover_letter" = ["templates/*.tex"]

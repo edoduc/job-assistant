@@ -14,19 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_interface_contains_async_favorite_and_rejected_checkboxes():
-    template = (ROOT / "src/job_assistant/web/templates/jobs.html").read_text()
+    template = (ROOT / "src/job_assistant/web/templates/jobs.html").read_text(encoding="utf-8")
     assert 'class="favorite-toggle"' in template
     assert 'name="rejected"' in template
     assert 'name="favorite"' in template
     assert 'name="q"' not in template
     assert 'name="status"' not in template
-    js = (ROOT / "src/job_assistant/web/static/jobs.js").read_text()
+    js = (ROOT / "src/job_assistant/web/static/jobs.js").read_text(encoding="utf-8")
     assert "event.preventDefault()" in js
     assert "X-Requested-With" in js
 
 
 def test_detail_has_polling_overlay_preview_and_context():
-    template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text()
+    template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text(encoding="utf-8")
     assert 'id="analysis-overlay"' in template
     assert 'id="offer-preview"' in template
     assert 'class="context-bar"' in template
@@ -37,7 +37,7 @@ def test_detail_has_polling_overlay_preview_and_context():
     assert "info.languages" in template
     assert "info.travel" in template
     assert "Synthèse de l'annonce" not in template
-    js = (ROOT / "src/job_assistant/web/static/job_detail.js").read_text()
+    js = (ROOT / "src/job_assistant/web/static/job_detail.js").read_text(encoding="utf-8")
     assert "analysis-status" in js
     assert "location.reload()" in js
 

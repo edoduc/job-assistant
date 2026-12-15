@@ -128,7 +128,7 @@ def test_generate_returns_latex_and_pdf(generated) -> None:
     assert response.headers["cache-control"] == "no-store"
     data = response.json()
     assert data["ok"] and data["conform"] and data["pages"] == 1 and data["a4"]
-    assert data["basename"] == "cv-1-demo-ai-engineer-fr"
+    assert data["basename"] == "CV_Jean_Dupont_Demo_ja"
     assert base64.b64decode(data["pdf_base64"]) == PDF
     assert r"\renewcommand{\cvName}{Jean Dupont}" in data["tex"]
     tex, photo = app.state.cv_compiler.calls[0]
@@ -258,10 +258,10 @@ def test_zip_contains_latex_and_photo(env) -> None:
     response = post(http, app, "/jobs/1/cv/zip", tex="\\documentclass{article}", language="en")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
-    assert 'filename="cv-1-demo-ai-engineer-en.zip"' in response.headers["content-disposition"]
+    assert 'filename="CV_Jean_Dupont_Demo_ja.zip"' in response.headers["content-disposition"]
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        assert sorted(archive.namelist()) == ["cv-1-demo-ai-engineer-en.tex", "photo.jpg"]
-        assert archive.read("cv-1-demo-ai-engineer-en.tex") == b"\\documentclass{article}"
+        assert sorted(archive.namelist()) == ["CV_Jean_Dupont_Demo_ja.tex", "photo.jpg"]
+        assert archive.read("CV_Jean_Dupont_Demo_ja.tex") == b"\\documentclass{article}"
         assert archive.read("photo.jpg") == JPEG
     assert post(http, app, "/jobs/1/cv/zip", tex="x", language="zz").status_code == 200
     assert http.post("/jobs/1/cv/zip", json={"tex": "x"}).status_code == 403

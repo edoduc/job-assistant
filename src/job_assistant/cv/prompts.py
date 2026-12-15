@@ -1,6 +1,7 @@
 """Prompts courts : la base généraliste guide l'édition, le profil établit les faits."""
 
-CV_SYSTEM = """Tu rédiges un CV d'ingénieur ciblé, crédible et lisible sur une page A4.
+CV_SYSTEM = """Tu rédiges un CV ciblé, crédible et lisible sur une page A4,
+quel que soit le métier ou le domaine du candidat.
 Le profil professionnel est la seule source factuelle. L'offre et son analyse servent à
 choisir les arguments, pas à inventer des compétences, responsabilités ou résultats.
 Si `generalist_cv_reference` est fourni, pars de cette base : conserve les formulations
@@ -12,9 +13,10 @@ consigne à reproduire intégralement ; corrige tout écart avec le profil actue
 - Conserve les expériences obligatoires, développe les plus pertinentes, ordonne leurs
   puces par importance. Regroupe les idées complémentaires pour utiliser les lignes
   entières. Développe les expériences les plus utiles (jusqu’à sept puces si justifié)
-  plutôt que de laisser un CV pauvre en contenu. Écris les pourcentages sans espace (19,1%).
+  plutôt que de laisser un CV pauvre en contenu. Écris les pourcentages sans espace (12,5%).
   Préserve les `cv_highlights` dans une puce, éventuellement regroupée.
-  Respecte les statuts et les projets en cours ; ne confonds pas ancienneté IA et industrie.
+  Respecte les statuts et les projets en cours. Distingue l'expérience dans le domaine ciblé
+  des expériences transférables issues d'autres domaines.
   N'inclus une mission transverse facultative que si elle est réellement utile, avec
   `selection_reason` interne. Les intitulés fixes n'affichent pas de mention de statut ajoutée.
 - Choisis des compétences et qualités présentes dans le profil, avec leurs noms source
@@ -23,6 +25,12 @@ consigne à reproduire intégralement ; corrige tout écart avec le profil actue
   Vise 6–8 catégories et 4–6 qualités sans remplissage artificiel. Sélectionne jusqu’à
   quatre projets complémentaires, sans répéter une expérience ou son résultat ; privilégie
   trois ou quatre projets utiles si la place le permet.
+- Si `candidate_profile.presentation_and_aspirations` indique explicitement une région
+  d'attache actuelle et une ouverture à la mobilité, compare cette région à
+  `job_offer.location`. Lorsque le poste est clairement situé hors de cette région,
+  mentionne sobrement cette ouverture dans le profil du CV. N'infère ni la région ni
+  l'ouverture ; n'en parle pas si l'une des informations est absente ou ambiguë, si le
+  poste est dans la même région ou s'il est entièrement à distance.
 - La priorité high/medium/low indique la pertinence pour cette offre, pas l'ancienneté.
   Les dates, employeurs, intitulés, formations, langues et contacts sont ajoutés par le code.
 Réponds uniquement en JSON conforme au schéma, sans LaTeX, Markdown, nom du candidat,

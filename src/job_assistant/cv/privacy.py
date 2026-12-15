@@ -5,13 +5,14 @@ import re
 from dataclasses import dataclass, replace
 
 from job_assistant.cv.personal import PersonalData
-from job_assistant.cv.reference import generalist_reference, localize_highlight
+from job_assistant.cv.reference import generalist_reference
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.job import JobOffer
 
 _URL = re.compile(
     r"(?i)(?:https?://|www\.)[^\s<>\"')\]]+"
-    r"|\b(?:linkedin|github|gitlab|twitter|x|medium|kaggle|huggingface)\.(?:com|co|io)/[^\s<>\"')\]]*"
+    r"|\b(?:linkedin|github|gitlab|twitter|x|medium|kaggle|huggingface)"
+    r"\.(?:com|co|io)/[^\s<>\"')\]]*"
 )
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(
@@ -114,11 +115,18 @@ def assert_clean(payload: dict, personal: PersonalData) -> None:
         )
 
 
-def _profile_projection(candidate: Candidate) -> tuple[dict, dict[str, SourceRef]]:
+def _profile_projection(
+    candidate: Candidate, language: str = "fr"
+) -> tuple[dict, dict[str, SourceRef]]:
     refs: dict[str, SourceRef] = {}
     experiences = []
     for index, item in enumerate(candidate.experiences, start=1):
         ref = item.id or f"exp{index}"
+        highlights = (
+            item.cv_highlights_en
+            if language == "en" and item.cv_highlights_en
+            else item.cv_highlights
+        )
         refs[ref] = SourceRef(
             "experience",
             item.organization,
@@ -127,7 +135,7 @@ def _profile_projection(candidate: Candidate) -> tuple[dict, dict[str, SourceRef
             item.end_date is None,
             item.job_title,
             "required" if item.mandatory or item.cv_priority == "required" else item.cv_priority,
-            tuple(item.cv_highlights),
+            tuple(highlights),
             item.mandatory or item.cv_priority == "required",
             item.include_by_default,
             item.experience_type,
@@ -150,7 +158,7 @@ def _profile_projection(candidate: Candidate) -> tuple[dict, dict[str, SourceRef
                 "cv_priority": "high"
                 if item.mandatory or item.cv_priority == "required"
                 else item.cv_priority,
-                "cv_highlights": item.cv_highlights,
+                "cv_highlights": highlights,
             }
         )
     education = []
@@ -284,7 +292,7 @@ def build_context(
     language: str,
 ) -> CvContext:
     """Construit explicitement la charge utile professionnelle, nettoyée et vérifiée."""
-    profile, refs = _profile_projection(candidate)
+    profile, refs = _profile_projection(candidate, language)
     skill_category_count = len({skill.category for skill in candidate.skills if skill.category})
     contract = offer.contract_type.value if offer.contract_type else None
     payload = {
@@ -329,9 +337,6 @@ def build_context(
             if ref_id in roles:
                 if language == "en":
                     refs[ref_id] = replace(refs[ref_id], source_title_en=roles[ref_id])
-                experience["cv_highlights"] = [
-                    localize_highlight(fact, language) for fact in experience["cv_highlights"]
-                ]
     cleaned, removed = sanitize_value(payload, personal)
     assert_clean(cleaned, personal)
     for experience in cleaned["candidate_profile"]["experiences"]:

@@ -360,8 +360,8 @@ def test_settings_markup_slider_has_model_specific_catalog(tmp_path, monkeypatch
     with TestClient(app) as client:
         parser = Contexts()
         parser.feed(client.get("/settings").text)
-        assert len(parser.values) == 2
-        assert parser.values[0] == parser.values[1]
+        assert len(parser.values) == 3
+        assert parser.values[0] == parser.values[1] == parser.values[2]
         assert parser.values[0]["llama3.2:1b"] == [2048, 4096, 8192, 16384]
         assert parser.values[0]["mistral:7b"][-1] == 32768
     engine.dispose()
@@ -410,10 +410,11 @@ def test_settings_tabs_navigation_and_profile_footer(tmp_path, monkeypatch):
         settings = client.get("/settings").text
         assert "data-settings-tab=" not in settings
         assert settings.count('class="panel padded settings-section"') == 1
-        assert settings.count('action="/settings/task"') == 2
+        assert settings.count('action="/settings/task"') == 3
         assert 'id="task-models"' in settings
         assert "Analyse des offres" in settings
         assert "Génération et import CV" in settings
+        assert "Lettres de motivation et messages" in settings
         assert "settings-form" in settings
         profile = client.get("/profile").text
         assert "Volume transmis au modèle" not in profile

@@ -88,6 +88,241 @@ def test_generation_uses_dedicated_prompt_and_schema(monkeypatch, context, perso
     assert [item.language for item in content.languages] == ["Français"]
 
 
+def test_cv_generation_accepts_candidates_from_different_non_ai_domains(
+    monkeypatch, personal, tmp_path
+):
+    from job_assistant.domain.candidate import Candidate, Education, Experience
+
+    monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(tmp_path / "personal.yaml"))
+    profiles = [
+        (
+            Candidate(
+                presentation="Jeune diplômée en comptabilité.",
+                education=[
+                    Education(qualification="Licence comptable", institution="Université Exemple")
+                ],
+                skills=[{"name": "Comptabilité", "category": "Finance"}],
+            ),
+            "Comptable junior",
+        ),
+        (
+            Candidate(
+                presentation="Professionnel expérimenté de la logistique.",
+                experiences=[
+                    Experience(
+                        job_title="Responsable logistique",
+                        organization="Entreprise Exemple",
+                        description="Coordination des flux et des stocks.",
+                    )
+                ],
+                skills=[{"name": "Gestion des stocks", "category": "Logistique"}],
+            ),
+            "Responsable des opérations",
+        ),
+        (
+            Candidate(
+                presentation="En reconversion vers la médiation culturelle.",
+                experiences=[
+                    Experience(
+                        job_title="Enseignante",
+                        organization="Établissement Exemple",
+                        description="Préparation des cours et accompagnement des élèves.",
+                    )
+                ],
+                education=[
+                    Education(qualification="Formation en médiation", institution="Centre Exemple")
+                ],
+                skills=[{"name": "Pédagogie", "category": "Formation"}],
+            ),
+            "Médiateur culturel",
+        ),
+        (
+            Candidate(
+                presentation="Spécialiste des analyses chimiques en laboratoire.",
+                experiences=[
+                    Experience(
+                        job_title="Technicienne de laboratoire",
+                        organization="Laboratoire Exemple",
+                        description="Préparation des échantillons et contrôle qualité.",
+                    )
+                ],
+                skills=[{"name": "Chromatographie", "category": "Chimie"}],
+            ),
+            "Technicien de laboratoire",
+        ),
+    ]
+    for candidate, title in profiles:
+        offer = sample_offer().model_copy(
+            update={
+                "title": title,
+                "company": "Employeur de démonstration",
+                "description": f"Missions et compétences attendues pour le poste de {title}.",
+            }
+        )
+        context = build_context(candidate, offer, {}, personal, "fr")
+        candidate_profile = context.payload["candidate_profile"]
+        grouped_skills = {}
+        for skill in candidate_profile["skills"]:
+            grouped_skills.setdefault(skill["category"], []).append(skill["name"])
+        response = {
+            "title": title,
+            "subtitle": ", ".join(skill["name"] for skill in candidate_profile["skills"]),
+            "profile": candidate_profile["presentation_and_aspirations"],
+            "experiences": [
+                {
+                    "source_ref": item["ref"],
+                    "priority": "high",
+                    "bullets": [item["description"] or item["job_title"]],
+                }
+                for item in candidate_profile["experiences"]
+            ],
+            "skills": [
+                {"category": category, "items": names, "priority": "medium"}
+                for category, names in grouped_skills.items()
+            ],
+            "projects": [],
+            "qualities": candidate_profile["qualities"],
+        }
+        fake = FakeChat(response)
+        monkeypatch.setattr(generation, "chat", fake)
+
+        generated = run(context, personal)
+
+        assert generated.title == title
+        assert len(fake.calls) == 1
+        assert "candidate_profile" in fake.calls[0]["user"]
+
+
+def test_english_generation_uses_profile_translation_for_protected_highlight(
+    monkeypatch, personal, tmp_path
+):
+    monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(tmp_path / "personal.yaml"))
+    candidate = sample_candidate()
+    fact_fr = "Temps de préparation réduit de 6 heures à moins d'une heure."
+    fact_en = "Preparation time reduced from 6 hours to under one hour."
+    experience = candidate.experiences[0].model_copy(
+        update={"cv_highlights": [fact_fr], "cv_highlights_en": [fact_en]}
+    )
+    candidate = candidate.model_copy(update={"experiences": [experience]})
+    context = build_context(candidate, sample_offer(), sample_analysis(), personal, "en")
+    response = generation_data()
+    response["experiences"][0]["bullets"] = [fact_en]
+    fake = FakeChat(response)
+    monkeypatch.setattr(generation, "chat", fake)
+
+    result = run(context, personal, language="en")
+
+    user = fake.calls[0]["user"]
+    assert fact_en in user
+    assert fact_fr not in user
+    assert result.experiences[0].bullets == [fact_en]
+
+
+def test_generation_supports_young_experienced_reconversion_and_non_ai_profiles(
+    monkeypatch, personal, tmp_path
+):
+    from job_assistant.domain.candidate import Candidate, Education, Experience
+
+    monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(tmp_path / "personal.yaml"))
+    cases = [
+        (
+            Candidate(
+                presentation="Jeune diplômée en comptabilité.",
+                education=[
+                    Education(qualification="Licence comptable", institution="Université Exemple")
+                ],
+                skills=[{"name": "Comptabilité", "category": "Finance"}],
+            ),
+            "Comptable junior",
+        ),
+        (
+            Candidate(
+                presentation="Professionnel expérimenté de la logistique.",
+                experiences=[
+                    Experience(
+                        job_title="Responsable logistique",
+                        organization="Entreprise Exemple",
+                        description="Coordination des flux et des stocks.",
+                    )
+                ],
+                skills=[{"name": "Gestion des stocks", "category": "Logistique"}],
+            ),
+            "Responsable des opérations",
+        ),
+        (
+            Candidate(
+                presentation="En reconversion vers la médiation culturelle.",
+                experiences=[
+                    Experience(
+                        job_title="Enseignante",
+                        organization="Établissement Exemple",
+                        description="Préparation des cours et accompagnement des élèves.",
+                    )
+                ],
+                education=[
+                    Education(qualification="Formation en médiation", institution="Centre Exemple")
+                ],
+                skills=[{"name": "Pédagogie", "category": "Formation"}],
+            ),
+            "Médiateur culturel",
+        ),
+        (
+            Candidate(
+                presentation="Spécialiste des analyses chimiques en laboratoire.",
+                experiences=[
+                    Experience(
+                        job_title="Technicienne de laboratoire",
+                        organization="Laboratoire Exemple",
+                        description="Préparation des échantillons et contrôle qualité.",
+                    )
+                ],
+                skills=[{"name": "Chromatographie", "category": "Chimie"}],
+            ),
+            "Technicien de laboratoire",
+        ),
+    ]
+    for candidate, title in cases:
+        offer = sample_offer().model_copy(
+            update={
+                "title": title,
+                "company": "Employeur de démonstration",
+                "description": f"Missions et compétences attendues pour le poste de {title}.",
+            }
+        )
+        ctx = build_context(candidate, offer, {}, personal, "fr")
+        source_profile = ctx.payload["candidate_profile"]
+        grouped_skills = {}
+        for skill in source_profile["skills"]:
+            grouped_skills.setdefault(skill["category"], []).append(skill["name"])
+        response = {
+            "title": title,
+            "subtitle": ", ".join(skill["name"] for skill in source_profile["skills"]),
+            "profile": source_profile["presentation_and_aspirations"],
+            "experiences": [
+                {
+                    "source_ref": item["ref"],
+                    "priority": "high",
+                    "bullets": [item["description"] or item["job_title"]],
+                }
+                for item in source_profile["experiences"]
+            ],
+            "skills": [
+                {"category": category, "items": names, "priority": "medium"}
+                for category, names in grouped_skills.items()
+            ],
+            "projects": [],
+            "qualities": source_profile["qualities"],
+        }
+        fake = FakeChat(response)
+        monkeypatch.setattr(generation, "chat", fake)
+
+        result = run(ctx, personal)
+
+        assert result.title == title
+        assert len(fake.calls) == 1
+        assert "candidate_profile" in fake.calls[0]["user"]
+
+
 def test_fixed_english_education_and_certified_language_are_assembled(monkeypatch, personal):
     from job_assistant.domain.candidate import Candidate
 
@@ -99,10 +334,10 @@ def test_fixed_english_education_and_certified_language_are_assembled(monkeypatc
                     "id": "ml-engineer",
                     "qualification": "Machine Learning Engineer en alternance",
                     "qualification_en": "Machine Learning Engineer (Work-Study)",
-                    "institution": "DataScientest",
-                    "institution_en": "DataScientest",
-                    "start_date": "2026-01",
-                    "end_date": "2027-01",
+                    "institution": "Institut de démonstration",
+                    "institution_en": "Demonstration Institute",
+                    "start_date": "2024-01",
+                    "end_date": "2025-01",
                     "description": "Formation en cours.",
                     "description_en": "Professional certification training.",
                     "field_of_study": "Machine Learning, bases de données",
@@ -116,9 +351,9 @@ def test_fixed_english_education_and_certified_language_are_assembled(monkeypatc
                     "name_en": "English",
                     "level": "Professionnel",
                     "level_en": "Professional",
-                    "certification_name": "TOEIC",
-                    "certification_score": 910,
-                    "certification_max_score": 990,
+                    "certification_name": "Certification C1",
+                    "certification_score": 85,
+                    "certification_max_score": 100,
                 }
             ],
         }
@@ -130,10 +365,10 @@ def test_fixed_english_education_and_certified_language_are_assembled(monkeypatc
     content = run(fixed_context, personal, language="en")
 
     assert content.education[0].degree == "Machine Learning Engineer (Work-Study)"
-    assert content.education[0].dates == "2026 – in progress"
+    assert content.education[0].dates == "2024 – in progress"
     assert content.education[0].details == "Machine Learning, Databases"
     assert [(item.language, item.level) for item in content.languages] == [
-        ("English", "Professional, TOEIC 910/990")
+        ("English", "Professional, Certification C1 85/100")
     ]
 
 
@@ -212,9 +447,9 @@ def test_optional_transverse_assignment_needs_internal_reason(monkeypatch, perso
     optional = Experience(
         id="duty",
         job_title="Duty Officer de rang 1",
-        organization="GTT",
-        start_date="2020-08",
-        end_date="2023-08",
+        organization="Entreprise maritime fictive",
+        start_date="2019-08",
+        end_date="2022-08",
         description="Assistance d'urgence et analyse d'incidents maritimes.",
         mandatory=False,
         include_by_default=False,
@@ -306,7 +541,12 @@ def test_format_period_cases() -> None:
     pending = SourceRef("education", "X", "2025-09", "2026-06")
     assert format_period(pending, "fr", today) == "Sept. 2025 – Juin 2026 (en cours)"
     assert format_period(SourceRef("education", "X"), "fr", today) == ""
-    assert format_period(SourceRef("education", "Liora", "2026-01", "2026"), "fr", today) == "2026"
+    assert (
+        format_period(
+            SourceRef("education", "Institut de démonstration", "2024-01", "2024"), "fr", today
+        )
+        == "2024"
+    )
 
 
 def test_entries_follow_reverse_chronological_order() -> None:
@@ -479,17 +719,17 @@ def test_same_year_education_only_one_year(monkeypatch, personal, lang):
     candidate.education = [
         Education(
             qualification="Machine Learning Engineer",
-            institution="Liora",
-            start_date="2026-01",
-            end_date="2026",
+            institution="Institut de démonstration",
+            start_date="2024-01",
+            end_date="2024",
             status="in_progress",
         )
     ]
     ctx = build_context(candidate, sample_offer(), sample_analysis(), personal, lang)
     monkeypatch.setattr(generation, "chat", FakeChat(generation_data()))
     result = run(ctx, personal, language=lang)
-    assert result.education[0].institution == "Liora"
-    assert result.education[0].dates == "2026"
+    assert result.education[0].institution == "Institut de démonstration"
+    assert result.education[0].dates == "2024"
 
 
 @pytest.mark.parametrize("language", ["fr", "en"])

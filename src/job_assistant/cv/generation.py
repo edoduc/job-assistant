@@ -33,6 +33,7 @@ from job_assistant.cv.schema import (
     CvProject,
 )
 from job_assistant.ingestion.llm import validate_ollama_url
+from job_assistant.semantic.document_prompts import render_prompt
 from job_assistant.semantic.llm_client import chat
 from job_assistant.semantic.settings import TaskSettings, load_settings, provider_of
 
@@ -260,10 +261,11 @@ def _assemble_cv_content(generated: CvGeneration, context: CvContext, language: 
                 details.append(f"{years} ans" if language == "fr" else f"{years} years")
             items.append(f"{name} ({', '.join(details)})" if details else name)
         skills.append(group.model_copy(update={"items": items}))
+    summary = generated.profile
     return CvContent(
         title=generated.title,
         subtitle=generated.subtitle,
-        profile=generated.profile,
+        profile=summary,
         experiences=_chronological(experiences, context.refs),
         education=_chronological(education, context.refs),
         skills=skills,
@@ -402,11 +404,18 @@ async def _ask(
     trace: dict[str, object] | None = None,
     personal: PersonalData | None = None,
     capture_debug: bool = False,
+    prompt_overrides: dict | None = None,
+    step: str = "standard",
 ) -> str:
     # Charge utile sérialisée en JSON : aucune concaténation non échappée.
     user = f"{instruction}\n\n{json.dumps(payload, ensure_ascii=False, indent=2)}"
+    system = CV_SYSTEM
+    if prompt_overrides and step in prompt_overrides:
+        system, user = render_prompt("cv", step, payload, prompt_overrides)
+    if find_private_data(system + "\n" + user, personal):
+        raise CvGenerationError("Donnée personnelle détectée dans le prompt.")
     reply = await chat(
-        client, settings, CV_SYSTEM, user, CvGeneration.model_json_schema(), ollama_url=url
+        client, settings, system, user, CvGeneration.model_json_schema(), ollama_url=url
     )
     if trace is not None:
         calls = trace.setdefault("llm_calls", [])
@@ -431,7 +440,7 @@ async def _ask(
         if isinstance(debug_calls, list):
             debug_calls.append(
                 {
-                    "system_prompt": CV_SYSTEM,
+                    "system_prompt": system,
                     "user_prompt": user,
                     "raw_response": "[masquée : donnée personnelle détectée]"
                     if private
@@ -455,6 +464,7 @@ async def generate_cv_content(
     previous: CvContent | None = None,
     trace: dict[str, object] | None = None,
     capture_debug: bool = False,
+    prompt_overrides: dict | None = None,
 ) -> CvContent:
     if language not in LANGUAGES:
         raise CvGenerationError("Langue non prise en charge")
@@ -507,7 +517,16 @@ async def generate_cv_content(
         assert_clean(payload, personal)
         async with httpx.AsyncClient(timeout=settings.timeout_seconds, trust_env=False) as client:
             raw = await _ask(
-                client, settings, url, payload, instruction, trace, personal, capture_debug
+                client,
+                settings,
+                url,
+                payload,
+                instruction,
+                trace,
+                personal,
+                capture_debug,
+                prompt_overrides,
+                density,
             )
             attempts += 1
             content, problems = _parse(raw, context, personal)
@@ -535,6 +554,8 @@ async def generate_cv_content(
                     trace,
                     personal,
                     capture_debug,
+                    prompt_overrides,
+                    "repair",
                 )
                 attempts += 1
                 content, problems = _parse(raw, context, personal)

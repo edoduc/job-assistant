@@ -1,0 +1,57 @@
+{% if features.prompt_editor %}
+<dialog id="document-prompt-dialog" class="offer-preview prompt-dialog">
+  <div class="offer-preview-header"><h2 id="document-prompt-title">Prompts</h2><button type="button" class="secondary" id="document-prompt-close">Fermer</button></div>
+  <p class="muted small">Modifications propres à cette annonce et à cet onglet (session du navigateur). La balise <code>{% raw %}{{context}}{% endraw %}</code> injecte les données actualisées, sans coordonnées personnelles. Les étapes de révision reçoivent le contenu précédent au moment de l'appel.</p>
+  <div class="document-prompt-selectors">
+    <label>Étape<select id="document-prompt-step"></select></label>
+    <label>Langue de l'aperçu<select id="document-prompt-language"><option value="fr">Français</option><option value="en">English</option></select></label>
+  </div>
+  <label for="document-prompt-system">Prompt système brut</label>
+  <textarea id="document-prompt-system" rows="9" spellcheck="false"></textarea>
+  <label for="document-prompt-user">Prompt utilisateur brut (gabarit)</label>
+  <textarea id="document-prompt-user" rows="9" spellcheck="false"></textarea>
+  <details><summary>Aperçu des messages réellement envoyés pour l'appel initial</summary><pre class="offer-raw-data" id="document-prompt-preview"></pre></details>
+  <p class="muted small" id="document-prompt-status" role="status"></p>
+  <div class="cv-actions">
+    <button type="button" id="document-prompt-save">Enregistrer les modifications</button>
+    <button type="button" class="secondary" id="document-prompt-reset">Rétablir les prompts d'origine</button>
+  </div>
+</dialog>
+{% endif %}
+<dialog id="letter-choice" class="offer-preview cv-language">
+  <h2>Générer la lettre de motivation</h2>
+  <p class="muted small">Choisis le format et la langue. Les coordonnées restent locales. Le dernier CV généré dans cette page est utilisé s'il existe.</p>
+  <label for="message-max-chars">Nombre maximal de caractères (message au recruteur uniquement)</label>
+  <input id="message-max-chars" type="number" min="1" step="1" inputmode="numeric"
+         placeholder="Sans limite explicite" aria-describedby="message-max-chars-help">
+  <p id="message-max-chars-help" class="muted small">Facultatif · Espaces, sauts de ligne et signature compris. La limite ne modifie pas le budget de tokens du modèle.</p>
+  <div class="letter-choice-grid">
+    {% for kind, language, title, subtitle in [('letter','fr','Lettre de motivation','Français · LaTeX et PDF'),('letter','en','Cover letter','English · LaTeX et PDF'),('message','fr','Message au recruteur','Français · Texte court'),('message','en','Recruiter message','English · Texte court')] %}
+    <button type="button" class="secondary" data-letter-kind="{{ kind }}" data-letter-language="{{ language }}"><strong>{{ title }}</strong><span>{{ subtitle }}</span></button>
+    {% endfor %}
+  </div>
+  <button type="button" class="secondary" id="letter-choice-close">Annuler</button>
+</dialog>
+<dialog id="letter-dialog" class="offer-preview cv-dialog" aria-labelledby="letter-title">
+  <div class="offer-preview-header"><h2 id="letter-title">Lettre de motivation</h2><span class="cv-status" id="letter-status" role="status"></span></div>
+  <p id="letter-model" class="muted small"></p>
+  <div class="cv-loading" id="letter-loading" hidden><span class="analysis-spinner" aria-hidden="true"></span><span>Génération ou compilation en cours…</span><button type="button" class="secondary" id="letter-cancel">Annuler</button></div>
+  <p id="letter-error" role="alert" class="context-warning"></p>
+  <div id="letter-workspace" class="cv-workspace" hidden>
+    <div><label for="letter-source">Code LaTeX (modifiable)</label><textarea id="letter-source" rows="30" spellcheck="false"></textarea></div>
+    <div><span class="cv-preview-title">Aperçu PDF</span><iframe id="letter-preview" title="Aperçu de la lettre"></iframe><p class="muted small" id="letter-preview-note"></p></div>
+  </div>
+  <div id="message-workspace" hidden>
+    <label for="message-source">Message (modifiable)</label><textarea id="message-source" rows="12"></textarea>
+    <p id="message-count" class="muted small"></p>
+  </div>
+  <details id="letter-details" hidden><summary>Détails de compilation</summary><pre id="letter-log" class="offer-raw-data"></pre></details>
+  <div class="cv-actions">
+    <button type="button" id="letter-recompile" disabled>Recompiler</button>
+    <button type="button" id="letter-save-tex" disabled>Enregistrer le LaTeX</button>
+    <button type="button" id="letter-save-pdf" disabled>Enregistrer le PDF</button>
+    <button type="button" id="message-copy" hidden>Copier le texte</button>
+    <button type="button" id="message-save" hidden>Enregistrer le TXT</button>
+    <button type="button" class="secondary" id="letter-close">Fermer</button>
+  </div>
+</dialog>

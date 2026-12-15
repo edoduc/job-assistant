@@ -1,10 +1,10 @@
 # Exemple à fusionner MANUELLEMENT dans config/sources.yaml.
 # Ne PAS remplacer les sources Mirakl ; ne pas activer sans vérifier l'API.
 sources:
-  - id: alten
+  - id: exemple_smartrecruiters
     provider: smartrecruiters
-    organization: "ALTEN"
-    board_identifier: ALTEN
+    organization: "Entreprise exemple SmartRecruiters"
+    board_identifier: TO_BE_CONFIGURED
     country: FR
     enabled: false
     poll_interval_minutes: 120

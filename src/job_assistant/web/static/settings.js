@@ -8,12 +8,25 @@
     const temperature = form.elements.namedItem('temperature');
     const savedContexts = new Map([[model.value, Number(context.dataset.current)]]);
     let lastModel = model.value;
-    function updateLimit() {
+    const presets = JSON.parse(output.dataset.presets);
+    function updateLimit(preferred = Number(output.value), preserveCurrent = true) {
       const windows = limits[model.value];
       const local = model.selectedOptions[0].dataset.provider === 'ollama';
       const max = Math.min(128000, local ? Number(context.value) : windows.at(-1));
-      output.max = String(max);
-      if (Number(output.value) > max) output.value = String(max);
+      const choices = presets.filter(n => n <= max);
+      if (!choices.length) choices.push(max);
+      // Preserve an existing non-standard value rather than changing it on an unrelated save.
+      if (preserveCurrent && preferred >= 256 && preferred <= max && !choices.includes(preferred)) {
+        choices.push(preferred);
+      }
+      choices.sort((a, b) => a - b);
+      const selected = choices.includes(preferred) ? preferred
+        : choices.filter(n => n <= preferred).at(-1) ?? choices[0];
+      output.replaceChildren(...choices.map(n => new Option(
+        n.toLocaleString('fr-FR') + (!presets.includes(n) && n !== max ? ' (valeur actuelle)' : ''),
+        String(n)
+      )));
+      output.value = String(selected);
     }
     function updateModel() {
       const provider = model.selectedOptions[0].dataset.provider;
@@ -28,14 +41,16 @@
         element.hidden = !visible;
         element.querySelectorAll('input, select, button').forEach(control => { control.disabled = !visible; });
       });
-      if (lastModel !== model.value) {
-        output.value = String(provider === 'openai' ? 32768 : Math.min(4096, Number(context.value)));
-      }
+      const changed = lastModel !== model.value;
       lastModel = model.value;
-      updateLimit();
+      if (changed) {
+        updateLimit(provider === 'openai' ? 32768 : presets[0], false);
+      } else {
+        updateLimit();
+      }
     }
     model.addEventListener('change', updateModel);
-    context.addEventListener('change', updateLimit);
+    context.addEventListener('change', () => updateLimit());
     temperature.addEventListener('input', () => {
       form.querySelector('.temperature-value').textContent = temperature.value;
     });

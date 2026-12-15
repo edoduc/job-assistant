@@ -1,0 +1,82 @@
+\documentclass[a4paper,11pt]{article}
+% Compile with pdfLaTeX (UTF-8). No external assets required.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[american]{babel}
+\usepackage[scale=0.98]{tgheros}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a4paper,left=25mm,right=25mm,top=25mm,bottom=25mm]{geometry}
+\usepackage{microtype,xcolor,fix-cm}
+\usepackage{ragged2e}
+\usepackage{hyperref}
+\definecolor{linkblue}{HTML}{005EA8}
+\hypersetup{colorlinks=true,urlcolor=linkblue,linkcolor=linkblue}
+\urlstyle{same}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{1em}
+\clubpenalty=10000
+\widowpenalty=10000
+
+% ===== Donnees personnelles / Personal data =====
+% Local only: replace this block from personal.yaml; never send it to the LLM.
+%%LETTER:PERSONAL%%
+
+% ===== Offre / Job information =====
+%%LETTER:JOB%%
+
+% ===== Texte adapte / Tailored text =====
+% The body is a list of complete paragraphs, separated by \par.
+% Escape all LaTeX special characters in plain text before injection.
+%%LETTER:BODY%%
+
+% ===== Mise en page fixe / Fixed layout =====
+\newcommand{\letterSalutation}{Dear Hiring Team,}
+\newcommand{\letterClosing}{Kind regards,}
+% 0: standard; 1: slightly compact. Never truncate the content.
+%%LETTER:DENSITY%%
+\newcommand{\letterSize}{11}
+\newcommand{\letterLeading}{15.5}
+\newcommand{\letterParagraphGap}{9pt}
+\newcommand{\letterSubjectGap}{12mm}
+\newcommand{\letterGreetingGap}{7mm}
+\newcommand{\letterClosingGap}{10mm}
+\ifnum\letterDensity=1\relax
+  \renewcommand{\letterSize}{10.5}
+  \renewcommand{\letterLeading}{14}
+  \renewcommand{\letterParagraphGap}{7pt}
+  \renewcommand{\letterSubjectGap}{9mm}
+  \renewcommand{\letterGreetingGap}{5mm}
+  \renewcommand{\letterClosingGap}{8mm}
+\fi
+\hypersetup{pdfauthor={\letterName},pdftitle={\letterSubject}}
+\begin{document}
+\fontsize{\letterSize}{\letterLeading}\selectfont
+% Sender: left, no location or date.
+{\fontsize{10.5}{13}\selectfont
+\letterName\par
+\ifx\letterEmail\empty\else\href{\letterEmailURL}{\underline{\letterEmail}}\par\fi
+\ifx\letterPhone\empty\else\letterPhone\par\fi
+\ifx\letterLinkedinURL\empty\else\href{\letterLinkedinURL}{\underline{\letterLinkedinLabel}}\par\fi}
+\vspace{5mm}
+% Recipient: right.
+{\raggedleft
+\letterCompany\par
+\letterRecipient\par}
+\vspace{\letterSubjectGap}
+% Subject and salutation.
+\noindent\textbf{\underline{Subject:}}\enspace\letterSubject\par
+\vspace{\letterGreetingGap}
+\letterSalutation\par
+\vspace{4mm}
+% Body: full justification (not raggedright).
+{\justifying
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{\letterParagraphGap}
+\letterBody\par}
+\vspace{\letterClosingGap}
+\letterClosing\par
+\vspace{8mm}
+\letterName\par
+\end{document}

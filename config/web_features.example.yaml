@@ -1,0 +1,13 @@
+# Configuration locale générique de l'interface web.
+# Copier vers config/web_features.yaml puis adapter les onglets et outils à son usage.
+tabs:
+  dashboard: true
+  profile: true
+  jobs: true
+  duplicates: true
+  ranking: true
+  notifications: true
+  runs: true
+  settings: true
+prompt_editor: true
+token_counter: true

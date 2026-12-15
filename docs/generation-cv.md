@@ -25,6 +25,14 @@ Copy-Item config/personal.example.yaml config/personal.yaml
 | `contact.linkedin` / `github` | URL `https://` et libellé |
 | `interests.fr` / `en` | Centres d'intérêt (8 maximum, 40 caractères chacun) |
 
+Il n'y a pas de réglage dédié à la mobilité. Pour que le CV l'évoque, indiquer dans la
+présentation du profil une région d'attache actuelle et une ouverture explicite à la
+mobilité. Le prompt compare cette déclaration à la localisation de l'offre et demande de la
+mentionner si le poste est clairement hors de cette région. Il ne l'infère pas si la région
+ou l'ouverture manque, si la localisation est ambiguë ou si le poste est à distance. La
+déclaration est exclue du prompt d'analyse sémantique et n'affecte pas le score. Les
+anciennes clés `mobility` de `personal.yaml` sont acceptées pour compatibilité, mais ignorées.
+
 Ce fichier et `config/assets/` sont ignorés par Git. Les messages d'erreur ne reprennent jamais les valeurs saisies. Sans photo, le modèle affiche un pictogramme.
 
 ## Base généraliste de rédaction (FR/EN)
@@ -36,7 +44,7 @@ Le dossier local `config/cv_examples/` contient les deux références validées 
 
 Le dossier est ignoré par Git et exclu du contexte de build Docker ; il est accessible au service `web` via le montage existant de `config/`. Le chemin est résolu relativement au dossier de `PERSONAL_CONFIG_PATH` (par défaut `config/personal.yaml`). Si les fichiers manquent, sont illisibles, ou si les références des expériences ne correspondent pas au parcours actif, la génération fonctionne sans exemple. Pour les modifications ultérieures des exemples, mettre à jour aussi la projection JSON : aucune conversion LaTeX automatique n'est exécutée.
 
-Le profil professionnel actif reste la seule source factuelle. Le modèle reçoit la base correspondant à la langue, le profil complet, l'offre et son analyse, puis adapte uniquement les choix éditoriaux. Les compétences et qualités de l'exemple sont rapprochées des libellés exacts du profil et les projets absents en sont retirés. Les intitulés anglais validés des expériences sont injectés localement, sans ajout de mention de statut ; la traduction des deux réalisations chiffrées et des principaux libellés anglais est déterministe. Les libellés non couverts par cette table restent ceux du profil. Les résumés courts de formation issus des exemples sont utilisés uniquement si l'empreinte des données de formation courantes correspond à celle enregistrée ; sinon le code reprend le profil actuel. Les dates restent calculées depuis le profil. Ne pas modifier artificiellement les empreintes pour forcer un ancien résumé après modification du profil.
+Le profil professionnel actif reste la seule source factuelle. Le modèle reçoit la base correspondant à la langue, le profil complet, l'offre et son analyse, puis adapte uniquement les choix éditoriaux. Les compétences et qualités de l'exemple sont rapprochées des libellés exacts du profil et les projets absents en sont retirés. Les intitulés anglais validés des expériences sont injectés localement, sans ajout de mention de statut. Les réalisations à préserver sont définies par expérience dans `cv_highlights`; leurs traductions explicites se placent dans `cv_highlights_en`, dans le même ordre. En l'absence de traduction, l'ancien texte source reste utilisé pour préserver les profils existants. Les résumés courts de formation issus des exemples sont utilisés uniquement si l'empreinte des données de formation courantes correspond à celle enregistrée ; sinon le code reprend le profil actuel. Les dates restent calculées depuis le profil. Ne pas modifier artificiellement les empreintes pour forcer un ancien résumé après modification du profil.
 
 Les prompts ont été raccourcis. Le nombre de projets (jusqu'à trois), de catégories de compétences (environ six à huit) et la longueur du profil sont des objectifs éditoriaux, pas des motifs de rejet en cas de réponse plus courte. Le schéma conserve des bornes de sécurité et les validations de provenance, de confidentialité, de références obligatoires et des réalisations protégées. Une puce regroupée est admise lorsqu'elle conserve le passage protégé (avec les variantes FEM approuvées, ponctuation et espaces tolérés). Il ne s'agit pas d'une validation sémantique exhaustive. La priorité éditoriale est distincte de l'obligation de conserver une expérience ; la compaction peut donc réduire une expérience obligatoire sans la supprimer. Le profil est justifié, sans retrait de première ligne, dans les deux templates.
 
@@ -89,7 +97,14 @@ Quand la première compilation tient sur une page A4 mais laisse un espace verti
 - **Recompiler** : compile exactement le code affiché.
 - **Enregistrer le LaTeX** : fichier `.tex` ; **LaTeX + photo (ZIP)** : archive compilable ailleurs.
 - **Enregistrer le PDF** : disponible seulement si le PDF correspond au LaTeX affiché et respecte une page A4 ; après toute modification, il faut recompiler. Le PDF exporté est donc toujours celui du dernier LaTeX édité.
-- **Fermer** : une confirmation est demandée si des modifications ne sont pas enregistrées. Le CV n'est pas stocké par l'application.
+- **Fermer** : une confirmation est demandée si des modifications ne sont pas enregistrées. Le CV n'est pas enregistré de façon persistante par l'application.
+
+Le téléchargement intégré au visionneur PDF utilise le même nom que l'export de l'application.
+Le PDF est disponible via une URL locale à jeton aléatoire pendant une heure au maximum
+(16 aperçus maximum en mémoire, sans écriture sur disque ni en base, cache HTTP désactivé).
+Ces URL ne sont pas journalisées par le serveur web fourni. Après expiration ou redémarrage,
+recompiler pour actualiser l'aperçu ; le bouton Enregistrer le PDF reste utilisable tant
+que le PDF correspondant est disponible dans la page.
 
 ## Traçabilité
 

@@ -51,6 +51,7 @@
     buttons.zip.disabled = !ready;
     buttons.pdf.disabled = !ready;
     buttons.close.disabled = false;
+    $('cv-letter').disabled = !ready || !window.jobDocumentState?.cv;
   }
 
   function setBusy(busy, text) {
@@ -95,13 +96,15 @@
   // Un nouveau résultat remplace l'aperçu et l'état « compilé » pour le texte exact envoyé.
   function applyResult(result, tex) {
     clearPreview();
+    state.basename = result.basename || state.basename;
     const notes = [...(result.errors || []), ...(result.warnings || [])];
     state.compiled = null;
     if (result.pdf_base64) {
       const blob = pdfBlob(result.pdf_base64);
       state.compiled = {tex, blob, conform: Boolean(result.conform)};
-      state.previewUrl = URL.createObjectURL(blob);
-      preview.src = state.previewUrl;
+      // L’URL HTTP nommée donne au visionneur natif le même nom que l’export.
+      if (!result.preview_url) state.previewUrl = URL.createObjectURL(blob);
+      preview.src = result.preview_url || state.previewUrl;
       previewNote.textContent = '';
     } else {
       previewNote.textContent = 'Aucun aperçu : corrige le code LaTeX puis recompile.';
@@ -114,7 +117,7 @@
   }
 
   function markStale() {
-    if (!state.compiled && !state.previewUrl) return;
+    if (!state.compiled) return;
     if (isCurrent()) {
       previewNote.textContent = '';
       return;
@@ -215,8 +218,13 @@
     showMessages([]);
     setBusy(true, 'Génération du CV en cours (modèle, mise en page, compilation)…');
     try {
-      const result = await post('generate', {language}, state.controller.signal);
+      const result = await post('generate', {language, prompts: window.jobDocumentState?.prompts('cv') || {}}, state.controller.signal);
       state.basename = result.basename || 'cv';
+      if (window.jobDocumentState) {
+        window.jobDocumentState.cv = {content: result.cv_content, language};
+        window.jobDocumentState.refresh('letter');
+        window.jobDocumentState.refresh('cv', {language});
+      }
       state.hasContent = true;
       source.value = result.tex;
       state.savedTex = result.tex;
@@ -277,6 +285,10 @@
   buttons.zip.addEventListener('click', saveZip);
   buttons.pdf.addEventListener('click', savePdf);
   buttons.close.addEventListener('click', closeModal);
+  $('cv-letter').addEventListener('click', () => {
+    closeModal();
+    if (!dialog.open) window.jobDocumentState?.openLetter(window.jobDocumentState.cv?.language || state.language);
+  });
   buttons.cancel.addEventListener('click', () => state.controller && state.controller.abort());
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeModal(); });
   refreshButtons();

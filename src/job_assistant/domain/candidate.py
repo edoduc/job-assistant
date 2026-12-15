@@ -108,6 +108,7 @@ class Experience(StrictModel):
     parent_experience: str | None = Field(default=None, max_length=100)
     cv_priority: CvPriority = "medium"
     cv_highlights: list[CvHighlight] = Field(default_factory=list, max_length=5)
+    cv_highlights_en: list[CvHighlight] = Field(default_factory=list, max_length=5)
     # Ancien schéma : accepté à l'import, fusionné dans la description.
     responsibilities: list[str] = Field(default_factory=list, exclude=True)
     achievements: list[str] = Field(default_factory=list, exclude=True)
@@ -127,6 +128,10 @@ class Experience(StrictModel):
     def dates_in_order(self) -> "Experience":
         if self.start_date and self.end_date and self.end_date < self.start_date:
             raise ValueError("La fin ne peut pas précéder le début")
+        if self.cv_highlights_en and len(self.cv_highlights_en) != len(self.cv_highlights):
+            raise ValueError(
+                "Les réalisations anglaises doivent correspondre aux réalisations françaises"
+            )
         return self
 
 

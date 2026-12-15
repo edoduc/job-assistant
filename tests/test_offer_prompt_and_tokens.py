@@ -66,8 +66,9 @@ def test_detail_template_exposes_prompt_and_raw_collected_payload():
     assert "Données exploitées par l'application" in template
     assert "Données brutes de la source" in template
     assert "stored.source_payload" in template
-    assert 'id="analysis-context-bar"' in template
-    assert 'class="context-breakdown"' in template
+    assert 'id="{{ task }}-context-bar"' in template
+    assert 'class="context-breakdown task-context"' in template
+    assert 'class="task-context-legend"' in template
 
 
 def test_exact_ollama_token_count_and_truncation(monkeypatch):

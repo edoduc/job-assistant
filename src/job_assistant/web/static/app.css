@@ -305,3 +305,47 @@ button.action-edit-label:hover{background:#edf3ff;color:#234c96}
 .profile-add-dialog .profile-form{margin:.8rem 0 0}
 .profile-add-dialog .profile-columns{gap:.65rem .8rem}
 .profile-add-dialog .profile-form-actions{margin-top:.4rem}
+
+/* Offer header: independent application status and compact metadata. */
+.offer-header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.offer-header-actions .button,.offer-header-actions button{height:42px;padding:0 17px;gap:6px;white-space:nowrap}
+.offer-header-actions button.secondary{background:#fff;color:#3157a0;border-color:#d3dceb}
+.offer-header-actions button.secondary:hover{background:#edf3ff}
+.offer-header-actions form{margin:0;display:flex;align-items:center}
+.offer-header-actions button.offer-applied-button{width:42px;padding:0;color:#9aa3b1}
+.offer-header-actions button.offer-applied-button:hover{color:#718096}
+.offer-header-actions .offer-applied-button.is-applied,.offer-header-actions .offer-applied-button.is-applied:hover{color:#21833d}
+.offer-applied-button .action-icon{width:20px;height:20px;flex-basis:20px;display:block}
+.offer-rejected-status{margin-left:auto;color:#b42318;font-weight:700;font-size:13px}
+.offer-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding-top:0}
+.score-pair .score-high,.applied-indicator{color:#21833d}
+.score-pair .score-low{color:#b42318}
+.jobs-table .applied-cell{text-align:center}
+.applied-indicator{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+.applied-indicator .action-icon{width:16px;height:16px;flex-basis:16px}
+@media(max-width:480px){.offer-summary-grid{grid-template-columns:1fr;gap:8px}}
+
+/* Three independent LLM commands; one legend for all local tokenizer graphs. */
+.task-controls{display:flex;flex-direction:column;gap:.8rem;margin-top:1rem}
+.task-row{display:grid;grid-template-columns: minmax(210px,250px) 28px minmax(0,1fr);align-items:center;gap:.6rem}
+.task-row>form{margin:0}.task-row>form>button,.task-row>button:not(.task-prompt){width:100%;min-height:38px}
+.task-row .task-prompt{justify-self:center}.task-row .task-model{grid-column:3;min-width:0}
+.task-row .analysis-model-summary{margin:0;overflow-wrap:anywhere}
+.task-row .task-context{width:100%;margin-top:5px}.context-numbers{font-size:11px;margin-top:4px}
+.task-context-legend{display:flex;gap:.7rem;flex-wrap:wrap;font-size:11px;color:#617087}
+.task-context-legend span{display:inline-flex;align-items:center;gap:4px}
+.task-context-legend i{width:10px;height:10px;display:inline-block;border-radius:2px}
+.task-context-legend .context-free{background:#e6eaf2}
+.letter-choice-grid,.document-prompt-selectors{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:1rem 0}
+.letter-choice-grid button{display:flex;flex-direction:column;gap:.35rem;align-items:center;padding:1rem;text-align:center}
+.letter-choice-grid button span{font-size:12px;font-weight:400}
+#letter-preview{width:100%;height:65vh;border:1px solid #d5deea;background:#f4f6fa}
+#letter-source{width:100%;min-height:65vh;font-family:monospace;font-size:12px}
+#message-source,#document-prompt-dialog textarea{width:100%}
+#letter-dialog [hidden],#document-prompt-dialog [hidden]{display:none!important}
+@media(max-width:780px){.task-row{grid-template-columns:minmax(0,1fr) 28px}.task-row .task-model{grid-column:1/-1}.letter-choice-grid{grid-template-columns:1fr}}
+
+.context-unclassified{background:#94a3b8}
+.task-controls.no-prompt-editor .task-row{grid-template-columns:minmax(210px,250px) minmax(0,1fr)}
+.task-controls.no-prompt-editor .task-model{grid-column:2}
+@media(max-width:780px){.task-controls.no-prompt-editor .task-row{grid-template-columns:1fr}.task-controls.no-prompt-editor .task-model{grid-column:1}}

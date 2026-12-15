@@ -16,6 +16,7 @@ from job_assistant.cv.privacy import find_private_data, sanitize_text
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
+from job_assistant.domain.mobility import without_relocation_sentences
 from job_assistant.domain.search import SearchProfile
 from job_assistant.ingestion.experience import extract_experience
 from job_assistant.ingestion.extraction import contract_from_text, remote_from_text
@@ -252,9 +253,8 @@ def _duration_label(start: str | None, end: str | None, today: date | None = Non
 
 def profile_fragments(candidate: Candidate) -> dict[str, str]:
     """Fiches exactes assemblées pour le texte transmis au matching."""
-    fragments = {
-        "presentation": "PRÉSENTATION ET OBJECTIFS PROFESSIONNELS\n" + candidate.presentation
-    }
+    presentation = without_relocation_sentences(candidate.presentation)
+    fragments = {"presentation": "PRÉSENTATION ET OBJECTIFS PROFESSIONNELS\n" + presentation}
     for i, e in enumerate(candidate.experiences):
         duration = _duration_label(e.start_date, e.end_date)
         fragments[f"experiences:{i}"] = "\n".join(
@@ -618,6 +618,7 @@ def _or_missing(text: str) -> str:
 def user_prompt_values(offer: JobOffer, candidate: Candidate) -> dict[str, str]:
     """Données de l'offre et du profil insérées dans le prompt utilisateur."""
     fragments = profile_fragments(candidate)
+    presentation = without_relocation_sentences(candidate.presentation)
     skills = ", ".join(skill.name for skill in candidate.skills)
     languages = " ; ".join(
         f"{lang.name} ({lang.level}{' — ' + lang.description if lang.description else ''})"
@@ -626,7 +627,7 @@ def user_prompt_values(offer: JobOffer, candidate: Candidate) -> dict[str, str]:
     competences = skills + (f"\n\nLangues : {languages}" if languages else "")
     unknown_contract = offer.contract_type == ContractType.UNKNOWN
     return {
-        "presentation": _or_missing(candidate.presentation),
+        "presentation": _or_missing(presentation),
         "experiences": _or_missing(_joined(fragments, "experiences")),
         "formations": _or_missing(_joined(fragments, "education")),
         "projets": _or_missing(_joined(fragments, "projects")),

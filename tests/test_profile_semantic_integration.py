@@ -43,23 +43,23 @@ def test_analysis_serializes_skill_proficiency_and_language_certification():
                 name="Python",
                 category="Programmation",
                 level="ADVANCED",
-                years_practice=8,
+                years_practice=3,
             )
         ],
         languages=[
             Language(
                 name="Anglais",
                 level="Professionnel",
-                certification_name="TOEIC",
-                certification_score=910,
-                certification_max_score=990,
+                certification_name="Certification C1",
+                certification_score=85,
+                certification_max_score=100,
             )
         ],
     )
     text = profile_text(person)
     assert "Python; catégorie : Programmation; niveau : ADVANCED" in text
-    assert "années de pratique : 8" in text
-    assert "certification : TOEIC 910/990" in text
+    assert "années de pratique : 3" in text
+    assert "certification : Certification C1 85/100" in text
 
 
 def test_context_configuration():

@@ -173,22 +173,6 @@ def generalist_reference(profile: dict, language: str, folder: Path | None = Non
         return None
 
 
-# Traductions des deux réalisations validées ; correspondance exacte avec le
-# profil courant, pas de remplacement d'une réalisation ayant été modifiée.
-_HIGHLIGHTS_EN = {
-    (
-        "Réduction du temps de préparation des géométries de 2 jours à moins de 2 heures."
-    ): "Reduced geometry preparation time from 2 days to under 2 hours.",
-    (
-        "Amélioration de la mAP50 de 1,9 % à 19,1 % pour les objets de moins de 10 pixels."
-    ): "Improved mAP50 from 1.9% to 19.1% for objects smaller than 10 pixels.",
-}
-
-
-def localize_highlight(fact: str, language: str) -> str:
-    return _HIGHLIGHTS_EN.get(fact, fact) if language == "en" else fact
-
-
 def fact_in_bullet(fact: str, bullet: str) -> bool:
     """Tolère la ponctuation, les espaces et les formulations FEM validées."""
 
@@ -197,10 +181,4 @@ def fact_in_bullet(fact: str, bullet: str) -> bool:
 
     expected = normalize(fact).rstrip(". ")
     actual = normalize(bullet)
-    # Variantes présentes dans les deux CV généralistes, sans modifier le résultat.
-    if expected in {normalize(item).rstrip(". ") for item in _HIGHLIGHTS_EN} | {
-        normalize(item).rstrip(". ") for item in _HIGHLIGHTS_EN.values()
-    }:
-        actual = actual.replace("géométries pour simulation fem", "géométries")
-        actual = actual.replace("preparation time for fem simulation", "preparation time")
     return bool(expected and re.search(r"(?<!\w)" + re.escape(expected) + r"(?!\w)", actual))

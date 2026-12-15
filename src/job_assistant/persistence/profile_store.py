@@ -44,6 +44,7 @@ def candidate_data(candidate: Candidate) -> dict:
                     "parent_experience",
                     "cv_priority",
                     "cv_highlights",
+                    "cv_highlights_en",
                 )
             }
             for item in candidate.experiences

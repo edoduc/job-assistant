@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.orm import Session
@@ -257,7 +258,7 @@ def test_migration_0004(tmp_path):
             session.execute(
                 __import__("sqlalchemy").text("SELECT version_num FROM alembic_version")
             ).scalar()
-            == "0010"
+            == ScriptDirectory.from_config(config).get_current_head()
         )
     engine.dispose()
 

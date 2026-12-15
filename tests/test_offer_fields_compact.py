@@ -106,14 +106,10 @@ def test_contract_and_unknown_display():
         display_offer_metadata(job(remote_policy=RemotePolicy.REMOTE))["telework"]
         == "5 jours/semaine"
     )
-    assert (
-        display_offer_metadata(
-            job().model_copy(
-                update={"description": "Sans télétravail. 2 jours de télétravail par semaine."}
-            )
-        )["telework"]
-        == "-"
+    contradictory = job().model_copy(
+        update={"description": "Sans télétravail. 2 jours de télétravail par semaine."}
     )
+    assert display_offer_metadata(contradictory)["telework"] == "-"
     assert display_offer_metadata(job()) == {
         "title": "AI Engineer",
         "company": "Exemple",
@@ -152,7 +148,7 @@ def test_edit_preserves_ranges_and_only_locks_changed_fields(tmp_path, monkeypat
         assert 'name="experience_years"' in page
         assert 'name="remote_days"' in page
         assert 'name="experience_mode"' not in page
-        assert "<strong>Lyon</strong>" in page
+        assert '<p class="muted">Exemple · Lyon</p>' in page
         assert "<strong>3 ans</strong>" in page
         assert "<strong>2 jours/semaine</strong>" in page
         form = {
@@ -198,12 +194,10 @@ def test_edit_preserves_ranges_and_only_locks_changed_fields(tmp_path, monkeypat
             client.post(f"/jobs/{job_id}/metadata", data={**form, "remote_days": "6"}).status_code
             == 422
         )
-        assert (
-            client.post(
-                f"/jobs/{job_id}/metadata", data={**form, "contract": "FREELANCE"}
-            ).status_code
-            == 422
+        invalid_contract = client.post(
+            f"/jobs/{job_id}/metadata", data={**form, "contract": "FREELANCE"}
         )
+        assert invalid_contract.status_code == 422
         assert "Intérim" in client.get("/jobs?contract=INTERIM").text
         listing = client.get("/jobs").text
         manual = listing.split('<details class="manual-paste">', 1)[1].split("</details>", 1)[0]

@@ -163,7 +163,7 @@ présenter une certitude injustifiée. Ces scores restent indicatifs.
 
 ```powershell
 # Collecter sans modifier PostgreSQL
-docker compose run --rm app job-assistant collect --source alten --diagnostics --show-incompatible
+docker compose run --rm app job-assistant collect --source exemple_smartrecruiters --diagnostics --show-incompatible
 
 # Collecter et enregistrer les annonces ciblées
 docker compose run --rm app job-assistant collect --save --diagnostics

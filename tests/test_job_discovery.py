@@ -301,7 +301,7 @@ def test_listing_opened_favorite_and_result_persistence(tmp_path, monkeypatch):
             stored = session.get(StoredJob, 1)
             assert stored.payload["location_text"] == "Paris"
             assert stored.field_metadata["location"]["provenance"] == "llm"
-        assert "76 / 89" in listing.text
+        assert '<span>76</span> / <span class="score-high">89</span>' in listing.text
         token = app.state.csrf_token
         web.post("/jobs/1/favorite", data={"csrf_token": token})
         assert "AI Engineer" in web.get("/jobs?favorite=true").text

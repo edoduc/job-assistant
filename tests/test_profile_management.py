@@ -7,6 +7,7 @@ import pytest
 import yaml
 from docx import Document
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 
 from job_assistant.core.config import load_profile
@@ -51,6 +52,24 @@ def test_yaml_is_only_source_even_when_database_has_profile(environment):
     assert list(tmp_path for tmp_path in path.parent.glob(".profile-*.yaml.tmp")) == []
 
 
+def test_mobility_is_written_in_presentation_without_a_dedicated_field(environment):
+    client, app, _engine, profile_path = environment
+    page = client.get("/profile").text
+    assert 'id="mobility"' not in page
+    assert "/profile/mobility" not in page
+    assert "Ouverture à la mobilité" not in page
+    assert client.post("/profile/mobility").status_code == 404
+
+    presentation = "Actuellement basé en Île-de-France, je suis ouvert à la mobilité."
+    response = client.post(
+        "/profile/presentation",
+        data={"csrf_token": app.state.csrf_token, "presentation": presentation},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert load_profile(profile_path).candidate.presentation == presentation
+
+
 def test_structured_cv_profile_metadata_round_trips_yaml(environment):
     from job_assistant.domain.candidate import Language, Project
     from job_assistant.domain.skills import Skill
@@ -64,6 +83,8 @@ def test_structured_cv_profile_metadata_round_trips_yaml(environment):
                 organization="Example",
                 mandatory=True,
                 include_by_default=True,
+                cv_highlights=["Prototype livré en trois mois."],
+                cv_highlights_en=["Prototype delivered in three months."],
             ),
             Experience(
                 id="transverse-duty",
@@ -78,15 +99,15 @@ def test_structured_cv_profile_metadata_round_trips_yaml(environment):
         education=[
             Education(
                 id="degree",
-                qualification="Mastère Spécialisé IA",
-                qualification_en="Specialized Master in AI",
-                institution="Télécom Paris",
-                institution_en="Télécom Paris",
+                qualification="Master en informatique",
+                qualification_en="Master of Computing",
+                institution="Institut de démonstration",
+                institution_en="Demonstration Institute",
                 description="Machine Learning.",
                 description_en="Machine learning.",
                 status="completed",
-                start_date="2023-09",
-                end_date="2025-02",
+                start_date="2019-09",
+                end_date="2021-02",
             )
         ],
         projects=[Project(id="project", name="Projet", name_en="Project")],
@@ -96,9 +117,9 @@ def test_structured_cv_profile_metadata_round_trips_yaml(environment):
                 name_en="English",
                 level="Professionnel",
                 level_en="Professional",
-                certification_name="TOEIC",
-                certification_score=910,
-                certification_max_score=990,
+                certification_name="Certification C1",
+                certification_score=85,
+                certification_max_score=100,
             )
         ],
         skills=[
@@ -107,7 +128,7 @@ def test_structured_cv_profile_metadata_round_trips_yaml(environment):
                 name="Python",
                 category="Programmation",
                 level="ADVANCED",
-                years_practice=8,
+                years_practice=3,
                 evidence="Développement en entreprise",
             )
         ],
@@ -117,12 +138,23 @@ def test_structured_cv_profile_metadata_round_trips_yaml(environment):
     assert loaded.experiences[1].parent_experience == "project-manager"
     assert loaded.experiences[1].experience_type == "transverse_assignment"
     assert loaded.experiences[1].include_by_default is False
-    assert loaded.education[0].qualification_en == "Specialized Master in AI"
+    assert loaded.experiences[0].cv_highlights_en == ["Prototype delivered in three months."]
+    assert loaded.education[0].qualification_en == "Master of Computing"
     assert loaded.education[0].status == "completed"
-    assert loaded.languages[0].certification_score == 910
+    assert loaded.languages[0].certification_score == 85
     assert loaded.skills[0].category == "Programmation"
     skill_data = yaml.safe_load(path.read_text(encoding="utf-8"))["candidate"]["skills"][0]
     assert skill_data["id"] == "skill-python"
+
+
+def test_english_highlights_must_align_with_french_highlights():
+    with pytest.raises(ValidationError, match="réalisations anglaises"):
+        Experience(
+            job_title="Rôle de démonstration",
+            organization="Entreprise Exemple",
+            cv_highlights=["Réalisation A", "Réalisation B"],
+            cv_highlights_en=["Achievement A"],
+        )
 
 
 @pytest.mark.parametrize(
@@ -138,7 +170,10 @@ def test_structured_cv_profile_metadata_round_trips_yaml(environment):
                 "url": "https://acme.test",
                 "description": "Python, entraînement et RAG",
                 "cv_priority": "required",
-                "cv_highlights": "mAP50 de 1,9 % à 19,1 %\nPrototype validé sur jeux métier",
+                "cv_highlights": "Score de validation de 72 % à 88 %\nPrototype de démonstration",
+                "cv_highlights_en": (
+                    "Validation score improved from 72% to 88%\nDemonstration prototype"
+                ),
             },
         ),
         (
@@ -187,8 +222,12 @@ def test_add_edit_delete_each_section(environment, kind, values):
         assert getattr(candidate, kind)[0].cv_priority == values["cv_priority"]
     if kind == "experiences":
         assert candidate.experiences[0].cv_highlights == [
-            "mAP50 de 1,9 % à 19,1 %",
-            "Prototype validé sur jeux métier",
+            "Score de validation de 72 % à 88 %",
+            "Prototype de démonstration",
+        ]
+        assert candidate.experiences[0].cv_highlights_en == [
+            "Validation score improved from 72% to 88%",
+            "Demonstration prototype",
         ]
     if kind == "skills":
         skill_data = yaml.safe_load(path.read_text())["candidate"]["skills"][0]

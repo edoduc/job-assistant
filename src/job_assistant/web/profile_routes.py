@@ -5,6 +5,7 @@ import secrets
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import ValidationError
@@ -47,6 +48,7 @@ _FIELDS = {
             "parent_experience",
             "cv_priority",
             "cv_highlights",
+            "cv_highlights_en",
         ),
     ),
     "education": (
@@ -113,6 +115,8 @@ def _item(kind: str, data: dict[str, str], *, profile_fields: bool = True):
     for key in fields:
         raw = data.get(key)
         if key == "cv_highlights":
+            cleaned[key] = [line.strip() for line in (raw or "").splitlines() if line.strip()]
+        elif key == "cv_highlights_en":
             cleaned[key] = [line.strip() for line in (raw or "").splitlines() if line.strip()]
         elif key in {"mandatory", "include_by_default"}:
             cleaned[key] = raw is not None and raw.casefold() in {"true", "1", "on", "yes"}
@@ -333,7 +337,7 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         configured = load_settings().for_task("analysis")
         try:
             result = await profile_token_info(saved_text)
-        except Exception:
+        except (httpx.HTTPError, ValueError, OSError, TypeError, AttributeError):
             result = {
                 "model": configured.model,
                 "context_used": configured.num_ctx,

@@ -1,6 +1,7 @@
 candidate:
   presentation: ""
   # Experiences: optional stable id, mandatory/include_by_default and transverse parent.
+  # cv_highlights_en aligns by index with cv_highlights; omit it for untranslated legacy facts.
   # Education/languages: optional _en fields, status and certification_* fields.
   # Skills may be strings or objects: {id, name, category, level, years_practice, evidence}.
   # Each experience/project/education may define cv_priority: required|high|medium|low.

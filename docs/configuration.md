@@ -26,12 +26,12 @@ Les listes de modalités et de séniorité décrivent ce qui est accepté, et no
 
 ```yaml
 sources:
-  - id: alten
+  - id: exemple_smartrecruiters
     provider: smartrecruiters
-    organization: ALTEN
-    board_identifier: ALTEN
-    country: FR
-    enabled: true
+    organization: "Entreprise exemple SmartRecruiters"
+    board_identifier: TO_BE_CONFIGURED
+    country: DE
+    enabled: false
     poll_interval_minutes: 120
 ```
 
@@ -64,7 +64,10 @@ pour l'obligation et incluses par défaut.
 Dans une expérience, le champ facultatif `cv_highlights` permet d'indiquer jusqu'à
 cinq réalisations exactes à préserver, une par ligne dans l'éditeur. Elles doivent
 être reprises textuellement dans une puce du CV ; une réduction de page ne les retire
-pas. Éviter d'y saisir des coordonnées personnelles.
+pas. `cv_highlights_en`, facultatif, associe les traductions anglaises par position et
+doit donc contenir autant d'éléments que `cv_highlights`. S'il est absent ou vide, les
+anciens profils restent valides et le texte source est conservé. Éviter d'y saisir des
+coordonnées personnelles.
 
 Les formations acceptent `qualification_en`, `institution_en`,
 `field_of_study_en`, `description_en` et `status` (`completed` ou `in_progress`).
@@ -81,6 +84,14 @@ aucun niveau de pratique n'est inféré.
 Le service `web` monte `./config` en **lecture/écriture** pour enregistrer le profil.
 `app` et `scheduler` conservent un accès en lecture seule. Protéger `profile.yaml` et
 ne pas le committer : il contient des informations personnelles.
+
+Il n'y a pas de champ dédié à la mobilité. Pour qu'elle puisse être mentionnée dans un
+document, indiquer dans la présentation du profil la région d'attache actuelle et une
+ouverture explicite à la mobilité. Les prompts CV/lettre comparent ces éléments à la
+localisation de l'offre et ne font pas d'inférence si l'un manque, est ambigu ou si le poste
+est à distance. Cette déclaration est retirée du prompt d'analyse sémantique et n'influence
+pas le matching. Les anciennes clés `mobility` d'un `personal.yaml` existant sont tolérées
+pour compatibilité, mais ignorées.
 
 ### Import depuis la v1
 

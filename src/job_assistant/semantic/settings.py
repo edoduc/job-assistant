@@ -139,10 +139,15 @@ class LlmSettings(BaseModel):
     analysis_parameters: TaskTuning = Field(default_factory=TaskTuning)
     cv_parameters: TaskTuning = Field(default_factory=TaskTuning)
 
-    def for_task(self, task: Literal["analysis", "cv"]) -> TaskSettings:
-        model = self.analysis_model if task == "analysis" else self.cv_model
-        effort = self.analysis_reasoning_effort if task == "analysis" else self.cv_reasoning_effort
-        task_num_predict = self.analysis_num_predict if task == "analysis" else self.cv_num_predict
+    letter_model: str | None = None
+    letter_reasoning_effort: ReasoningEffort = "medium"
+    letter_num_predict: int | None = Field(default=None, ge=256, le=128000)
+    letter_parameters: TaskTuning = Field(default_factory=TaskTuning)
+
+    def for_task(self, task: Literal["analysis", "cv", "letter"]) -> TaskSettings:
+        model = getattr(self, f"{task}_model")
+        effort = getattr(self, f"{task}_reasoning_effort")
+        task_num_predict = getattr(self, f"{task}_num_predict")
         model = model or self.llm.model
         windows = self.model_windows[model]
         if model == self.llm.model:
@@ -153,7 +158,7 @@ class LlmSettings(BaseModel):
             )
         else:
             context = windows[-1]
-        tuning = self.analysis_parameters if task == "analysis" else self.cv_parameters
+        tuning = getattr(self, f"{task}_parameters")
         provider = provider_of(model)
         if provider == "ollama" and tuning.num_ctx in windows:
             context = tuning.num_ctx
@@ -183,7 +188,7 @@ class LlmSettings(BaseModel):
         unknown = set(self.model_windows) - set(MODEL_CONTEXTS)
         if unknown:
             raise ValueError("Catalogue de modèles inconnu")
-        task_models = (self.analysis_model, self.cv_model)
+        task_models = (self.analysis_model, self.cv_model, self.letter_model)
         if any(model is not None and model not in MODEL_CONTEXTS for model in task_models):
             raise ValueError("Modèle de tâche non autorisé")
         for name, defaults in MODEL_CONTEXTS.items():

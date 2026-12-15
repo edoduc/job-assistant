@@ -1,4 +1,8 @@
 {% extends "base.html" %}
+{% from "action_icons.html" import check_icon %}
+{% macro list_score(value) -%}
+{% if value is none %}<span class="muted">—</span>{% else %}<span{% if value >= 80 %} class="score-high"{% elif value < 60 %} class="score-low"{% endif %}>{{ value }}</span>{% endif %}
+{%- endmacro %}
 {% block subtitle %}<p class="muted">{{ count }} annonce(s)</p><script src="{{ url_for('static', path='/jobs.js') }}" defer></script>
 {% endblock %}
 {% block content %}
@@ -29,7 +33,7 @@
     <label>Lieu<input name="city" value="{{ city_filter }}" maxlength="150"></label>
     <label>Contrat<select name="contract"><option value="">Tous</option>{% for val, label in [('CDI','CDI'),('CDD','CDD'),('INTERIM','Intérim')] %}<option value="{{ val }}" {% if contract == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label>Télétravail<select name="remote"><option value="">Tous</option>{% for val in range(6) %}<option value="{{ val }}" {% if remote == val|string %}selected{% endif %}>{{ val }} {{ 'jour' if val == 1 else 'jours' }}/semaine</option>{% endfor %}</select></label>
-    <label class="filter-small">Trier<select name="sort"><option value="recent">Plus récentes</option><option value="skills" {% if sort=='skills' %}selected{% endif %}>Score compétences</option><option value="aspirations" {% if sort=='aspirations' %}selected{% endif %}>Score aspirations</option></select></label>
+    <label class="filter-small">Trier<select name="sort"><option value="recent">Plus récentes</option><option value="skills" {% if sort=='skills' %}selected{% endif %}>Score compétences</option><option value="aspirations" {% if sort=='aspirations' %}selected{% endif %}>Score aspirations</option><option value="applied" {% if sort=='applied' %}selected{% endif %}>Annonces postulées</option></select></label>
     <label class="filter-tiny">Par page<select name="page_size">{% for val in [10,25,50,100] %}<option value="{{ val }}" {% if page_size == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
   </div>
   <div class="offer-filters-actions">
@@ -39,7 +43,7 @@
   </div>
 </form>
 <section class="panel"><div class="table-wrap"><table class="jobs-table"><thead><tr>
-<th>★</th><th>Intitulé</th><th>Entreprise</th><th>Lieu</th><th>Expérience</th><th>Contrat</th><th>Télétravail</th><th>Scores<br><span class="small muted">Comp. / Asp.</span></th><th>Lu</th><th>CV</th>
+<th>★</th><th>Intitulé</th><th>Entreprise</th><th>Lieu</th><th>Expérience</th><th>Contrat</th><th>Télétravail</th><th>Scores<br><span class="small muted">Comp. / Asp.</span></th><th>Lu</th><th class="applied-cell" title="Candidature envoyée">Post.</th>
 </tr></thead><tbody>
 {% for row in rows %}{% set job = row.stored %}{% set result = row.result %}
 <tr>
@@ -50,9 +54,9 @@
 <td>{{ row.metadata_display.experience }}</td>
 <td>{{ row.metadata_display.contract }}</td>
 <td>{{ row.metadata_display.telework }}</td>
-<td class="score-pair">{{ result.get('skills_score') if result.get('skills_score') is not none else '—' }} / {{ result.get('aspirations_score') if result.get('aspirations_score') is not none else '—' }}</td>
+<td class="score-pair">{{ list_score(result.get('skills_score')) }} / {{ list_score(result.get('aspirations_score')) }}</td>
 <td>{{ job.opened_at.strftime('%d/%m/%Y') if job.opened_at else '—' }}</td>
-<td>{{ job.cv_generated_at.strftime('%d/%m/%Y') if job.cv_generated_at else '—' }}</td>
+<td class="applied-cell">{% if job.applied_at %}<span class="applied-indicator" title="Postulée le {{ job.applied_at.strftime('%d/%m/%Y') }}" role="img" aria-label="Postulée">{{ check_icon() }}</span>{% else %}<span class="muted" title="Non postulée" aria-label="Non postulée">—</span>{% endif %}</td>
 </tr>{% else %}<tr><td colspan="10" class="empty">Aucune annonce ne correspond aux filtres.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% if last_page > 1 %}<div class="pagination"><span>Page {{ page }} / {{ last_page }}</span><div>{% if page > 1 %}<a class="button secondary" href="{{ request.url.include_query_params(page=page-1) }}">Précédent</a>{% endif %} {% if page < last_page %}<a class="button secondary" href="{{ request.url.include_query_params(page=page+1) }}">Suivant</a>{% endif %}</div></div>{% endif %}

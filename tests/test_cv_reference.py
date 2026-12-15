@@ -7,7 +7,7 @@ from cv_support import sample_candidate, sample_content, sample_offer, sample_pe
 
 from job_assistant.cv.latex import render_cv
 from job_assistant.cv.privacy import build_context
-from job_assistant.cv.reference import fact_in_bullet, generalist_reference, localize_highlight
+from job_assistant.cv.reference import fact_in_bullet, generalist_reference
 
 
 def _reference(folder: Path, role: str, language: str) -> None:
@@ -66,23 +66,36 @@ def test_reference_absent_invalid_or_unrelated(tmp_path):
     assert generalist_reference(profile, "fr", tmp_path) is None
 
 
-def test_protected_facts_accept_grouped_bullets_but_not_changed_numbers():
-    fact = "Réduction du temps de préparation des géométries de 2 jours à moins de 2 heures."
+def test_protected_facts_use_aligned_language_values_and_legacy_fallback():
+    candidate = sample_candidate()
+    fact_fr = "Temps de préparation réduit de 6 heures à moins d'une heure."
+    fact_en = "Preparation time reduced from 6 hours to under one hour."
+    first = candidate.experiences[0].model_copy(
+        update={"cv_highlights": [fact_fr], "cv_highlights_en": [fact_en]}
+    )
+    candidate = candidate.model_copy(update={"experiences": [first]})
+
+    from job_assistant.cv.privacy import _profile_projection
+
+    profile_fr, refs_fr = _profile_projection(candidate, "fr")
+    profile_en, refs_en = _profile_projection(candidate, "en")
+    assert profile_fr["experiences"][0]["cv_highlights"] == [fact_fr]
+    assert profile_en["experiences"][0]["cv_highlights"] == [fact_en]
+    assert refs_fr["exp1"].protected_facts == (fact_fr,)
+    assert refs_en["exp1"].protected_facts == (fact_en,)
     assert fact_in_bullet(
-        fact,
-        "Réduction du temps de préparation des géométries pour simulation FEM de "
-        "2 jours à moins de 2 heures grâce à l'automatisation",
+        fact_fr, "Prototype ; temps de préparation réduit de 6 heures à moins d'une heure."
     )
-    translated = localize_highlight(fact, "en")
     assert fact_in_bullet(
-        translated,
-        "Reduced geometry preparation time for FEM simulation from 2 days to under "
-        "2 hours through process automation",
+        fact_en, "Preparation time reduced from 6 hours to under one hour with automation."
     )
-    assert not fact_in_bullet(
-        translated, "Reduced geometry preparation time from 2 days to under 20 hours"
-    )
-    assert fact_in_bullet("mAP50 de 1,9 % à 19,1 %", "mAP50 de 1,9% à 19,1% pour les petits objets")
+    assert not fact_in_bullet(fact_en, "Preparation time reduced from 6 hours to under ten hours.")
+
+    legacy = candidate.experiences[0].model_copy(update={"cv_highlights_en": []})
+    legacy_candidate = candidate.model_copy(update={"experiences": [legacy]})
+    legacy_en, legacy_refs = _profile_projection(legacy_candidate, "en")
+    assert legacy_en["experiences"][0]["cv_highlights"] == [fact_fr]
+    assert legacy_refs["exp1"].protected_facts == (fact_fr,)
 
 
 def test_profile_justified_and_known_labels_translated(tmp_path):

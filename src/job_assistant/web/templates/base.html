@@ -18,7 +18,7 @@
     </div>
   </header>
   <main class="container">
-    <div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>
+    {% block page_header %}<div class="page-header"><p class="eyebrow">RECHERCHE D'EMPLOI · ESPACE PERSONNEL</p><h1>{{ title }}</h1>{% block subtitle %}{% endblock %}</div>{% endblock %}
     {% block content %}{% endblock %}
   </main>
   <footer class="container footer">Job Assistant v{{ app_version }}</footer>

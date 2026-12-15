@@ -10,7 +10,8 @@ COPY pyproject.toml README.md ./
 COPY src/ ./src/
 COPY migrations/ ./migrations/
 COPY tests/ ./tests/
-COPY config/ ./config/
+COPY config/*.example.yaml ./config/
+COPY config/profile.demo.yaml ./config/profile.demo.yaml
 
 # Image de développement locale : outils de tests inclus.
 RUN python -m pip install --no-cache-dir ".[dev]"

@@ -459,6 +459,27 @@ def test_blocking_or_unconfirmed_skills_send_the_offer_to_review():
     value = response()
     value["technical_fit"]["blocking_requirements"] = ["5 ans d'expérience en ML"]
     assert validated_result(value, offer(), candidate(), search())["compatibility"] == "REVIEW"
+
+
+def test_job_city_does_not_change_scores_for_same_llm_result():
+    candidate_profile = candidate()
+    assert "mobility" not in candidate_profile.model_dump(mode="json")
+    judgement = response()
+    paris = offer().model_copy(update={"location_text": "Paris, France"})
+    lyon = offer().model_copy(update={"location_text": "Lyon, France"})
+
+    paris_result = validated_result(judgement, paris, candidate_profile, search())
+    lyon_result = validated_result(judgement, lyon, candidate_profile, search())
+
+    for key in (
+        "score",
+        "skills_score",
+        "aspirations_score",
+        "rules_score",
+        "compatibility",
+        "reasons",
+    ):
+        assert paris_result[key] == lyon_result[key]
     value = response()
     value["technical_fit"]["unconfirmed_skills"] = ["MongoDB : pratique non renseignée"]
     assert validated_result(value, offer(), candidate(), search())["compatibility"] == "REVIEW"
@@ -798,6 +819,7 @@ def test_no_external_ollama():
 def test_latest_migrations_include_source_snapshots(tmp_path):
     from alembic import command
     from alembic.config import Config
+    from alembic.script import ScriptDirectory
     from sqlalchemy import inspect, text
 
     root = Path(__file__).parents[1]
@@ -813,7 +835,8 @@ def test_latest_migrations_include_source_snapshots(tmp_path):
         column["name"] for column in inspector.get_columns("job_offers")
     }
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+        current = conn.scalar(text("SELECT version_num FROM alembic_version"))
+        assert current == ScriptDirectory.from_config(config).get_current_head()
 
 
 def test_web_llm_queue_and_cached_result(tmp_path, monkeypatch):

@@ -1,4 +1,4 @@
-# Service de compilation LaTeX des CV : TeX Live + outils minimaux, sans accès réseau à l'exécution.
+# Service de compilation LaTeX des CV et lettres : TeX Live + outils minimaux, sans accès réseau à l'exécution.
 # Image volontairement séparée de l'application : aucun secret, aucune base de données.
 FROM python:3.12-slim
 
@@ -33,10 +33,30 @@ RUN wget -q -O /tmp/fontawesome5.zip https://mirrors.ctan.org/fonts/fontawesome5
     && kpsewhich fontawesome5.sty ufontawesomefree0.fd FontAwesome5Free-Solid.pfb \
     && rm -rf /tmp/fontawesome5 /tmp/fontawesome5.zip
 
+# Vérifier le chargement effectif des polices par pdfLaTeX, pas seulement les fichiers .sty.
+RUN tmpdir="$(mktemp -d)" \
+    && printf '%s\n' \
+        '\documentclass{article}' \
+        '\usepackage[T1]{fontenc}' \
+        '\usepackage[scale=0.98]{tgheros}' \
+        '\renewcommand{\familydefault}{\sfdefault}' \
+        '\usepackage{fontawesome5}' \
+        '\begin{document}' \
+        'TeX Gyre Heros 0123 \textbf{Bold} \textit{Italic} \textbf{\textit{Bold italic}} \faEnvelope' \
+        '\end{document}' > "$tmpdir/font-test.tex" \
+    && pdflatex -halt-on-error -interaction=nonstopmode -no-shell-escape \
+        -output-directory="$tmpdir" "$tmpdir/font-test.tex" \
+    && rm -rf "$tmpdir"
+
 RUN pip install --no-cache-dir "pypdf>=5.0,<7" \
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin cv
 
 WORKDIR /app
+# Le service isolé ne reçoit que le compilateur, pas le package complet.
+# Générer ses métadonnées depuis la source unique de version.
+COPY pyproject.toml ./pyproject.toml
+RUN python -c "import pathlib,tomllib; v=tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version']; p=pathlib.Path('job_assistant-'+v+'.dist-info'); p.mkdir(); (p/'METADATA').write_text('Metadata-Version: 2.1\\nName: job-assistant\\nVersion: '+v+'\\n')" \
+    && rm pyproject.toml
 COPY src/job_assistant/__init__.py ./job_assistant/__init__.py
 COPY src/job_assistant/cv/__init__.py ./job_assistant/cv/__init__.py
 COPY src/job_assistant/cv/compiler.py ./job_assistant/cv/compiler.py

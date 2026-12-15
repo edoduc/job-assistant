@@ -10,7 +10,7 @@
 ## Préparer le projet
 
 ```powershell
-cd D:\Documents\Travail\job-assistant
+    # Depuis le dossier racine du dépôt Job Assistant
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 uv sync --extra dev
 if (-not (Test-Path config/profile.yaml)) {
@@ -59,7 +59,7 @@ docker compose run --rm app job-assistant health
 docker compose exec db psql -U jobassistant -d jobassistant -c "SELECT version_num FROM alembic_version;"
 ```
 
-La dernière migration de cette évolution est `0010`. Les migrations sont **cumulatives**, appliquées par `job-assistant db upgrade` sur une base existante comme sur une base neuve.
+La dernière migration de cette évolution est `0011`. Les migrations sont **cumulatives**, appliquées par `job-assistant db upgrade` sur une base existante comme sur une base neuve.
 
 ## Arrêt et redémarrage
 

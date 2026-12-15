@@ -168,58 +168,46 @@ async function refreshContext(edited = false) {
   }
   const bar = document.getElementById('analysis-context-bar');
   const legend = document.getElementById('analysis-context-legend');
-  const warning = document.getElementById('analysis-context-warning');
   legend.textContent = 'Comptage des tokens en cours…';
   bar.replaceChildren();
-  warning.hidden = true;
   try {
     const response = await fetch(endpoint, options);
     if (!response.ok) throw new Error('Comptage indisponible');
-    const data = await response.json();
-    const caption = document.getElementById('analysis-context-caption');
-    if (caption) caption.textContent = `Fenêtre de contexte : ${data.max} tokens`;
-    legend.replaceChildren();
-    const values = [
-      ['Profil', data.parts.Profil, 'context-1'],
-      ['Annonce', data.parts.Annonce, 'context-2'],
-      ['Instructions', data.parts.Instructions, 'context-3'],
-      ['Réponse réservée', data.reserved, 'context-4']
-    ];
-    for (const [label, amount, css] of values) {
-      const valid = Number.isInteger(amount) && amount >= 0;
-      const line = document.createElement('span');
-      line.className = css;
-      line.textContent = `${label} : ${valid ? amount.toLocaleString('fr-FR') + ' tokens' : '—'}`;
-      legend.append(line);
-      if (valid) {
-        const part = document.createElement('span');
-        part.className = `context-segment ${css}`;
-        part.style.width = `${Math.max(0, Math.min(100, amount / data.max * 100))}%`;
-        bar.append(part);
-      }
-    }
-    if (Number.isInteger(data.prompt_total)) {
-      const total = document.createElement('span');
-      total.className = 'context-remaining';
-      total.textContent = `Prompt complet : ${data.prompt_total.toLocaleString('fr-FR')} tokens`;
-      legend.append(total);
-      const remaining = data.max - data.prompt_total - data.reserved;
-      const available = document.createElement('span');
-      available.className = 'context-remaining';
-      available.textContent = `Disponible : ${Math.max(0, remaining).toLocaleString('fr-FR')} tokens`;
-      legend.append(available);
-      if (remaining < 0) {
-        warning.hidden = false;
-        warning.textContent = 'Le prompt et la réponse dépassent la fenêtre configurée.';
-      }
-    } else {
-      warning.hidden = false;
-      warning.textContent = data.unavailable
-        || 'Comptage exact indisponible pour ce modèle ou ce contexte.';
-    }
+    renderTaskContext(context, await response.json());
   } catch (error) {
     legend.textContent = 'Comptage exact indisponible.';
   }
 }
-if (context) refreshContext();
-// Le comptage du prompt enregistré est recalculé au rechargement de la fiche.
+
+function renderTaskContext(element, data) {
+  const task = element.dataset.task;
+  const bar = document.getElementById(`${task}-context-bar`);
+  const legend = document.getElementById(`${task}-context-legend`);
+  const warning = document.getElementById(`${task}-context-warning`);
+  bar.replaceChildren();
+  warning.hidden = true;
+  const total = data.prompt_total;
+  if (!Number.isInteger(total) || !data.max) {
+    legend.textContent = data.unavailable || 'Comptage exact indisponible.';
+    return;
+  }
+  const parts = data.parts || {};
+  const valid = [parts.Profil, parts.Annonce, parts.Instructions].every(Number.isInteger) && parts.Profil + parts.Annonce + parts.Instructions === total;
+  const values = valid ? [parts.Profil, parts.Annonce, parts.Instructions] : [0, 0, total];
+  values.push(data.reserved);
+  values.forEach((amount, index) => {
+    const part = document.createElement('span');
+    part.className = !valid && index === 2 ? "context-segment context-unclassified" : `context-segment context-${index + 1}`;
+    part.style.width = `${Math.max(0, Math.min(100, amount / data.max * 100))}%`;
+    part.title = `${!valid && index === 2 ? 'Prompt non ventilé' : ['Profil', 'Annonce', 'Instructions', 'Réponse réservée'][index]} : ${amount} tokens`;
+    bar.append(part);
+  });
+  const remaining = data.max - total - data.reserved;
+  legend.textContent = `Prompt : ${total.toLocaleString('fr-FR')} · Réservé : ${data.reserved.toLocaleString('fr-FR')} · Disponible : ${Math.max(0, remaining).toLocaleString('fr-FR')} tokens`;
+  if (!valid) legend.textContent += ' · Répartition indisponible';
+  if (remaining < 0) {
+    warning.hidden = false;
+    warning.textContent = 'Le prompt et la réponse dépassent la fenêtre configurée.';
+  }
+}
+// Les trois compteurs sont démarrés en série par documents.js.

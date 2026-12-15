@@ -107,7 +107,7 @@ def install_settings_routes(app: FastAPI, render) -> None:
         if not secrets.compare_digest(str(form.get("csrf_token", "")), app.state.csrf_token):
             raise HTTPException(status_code=403, detail="Jeton invalide")
         task = str(form.get("task", ""))
-        if task not in {"analysis", "cv"}:
+        if task not in {"analysis", "cv", "letter"}:
             raise HTTPException(status_code=422, detail="Tâche LLM inconnue")
         model = str(form.get("model", ""))
         config = load_settings()
@@ -178,7 +178,7 @@ def install_settings_routes(app: FastAPI, render) -> None:
                     status_code=422, detail="Modèle non installé : ollama pull " + model
                 )
         # Préserver les réglages locaux lors du choix temporaire d'un modèle distant.
-        previous_tuning = config.analysis_parameters if task == "analysis" else config.cv_parameters
+        previous_tuning = getattr(config, f"{task}_parameters")
         tuning = TaskTuning.model_validate(
             {
                 **previous_tuning.model_dump(),

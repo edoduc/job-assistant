@@ -1,4 +1,4 @@
-"""Routes du CV personnalisé : JSON uniquement, aucune donnée personnelle journalisée ni stockée."""
+"""Routes du CV personnalisé : génération et export sans persistance des documents."""
 
 import base64
 import io
@@ -34,8 +34,10 @@ from job_assistant.cv.versions import CV_PROMPT_VERSION, CV_SCHEMA_VERSION
 from job_assistant.domain.job import JobOffer
 from job_assistant.persistence.llm_analysis import digest, latest_for_job
 from job_assistant.persistence.models import StoredJob
+from job_assistant.semantic.document_prompts import validate_overrides
 from job_assistant.semantic.llm_client import LlmError
 from job_assistant.semantic.settings import load_settings, provider_of
+from job_assistant.web.pdf_preview import install_pdf_preview, preview_fields
 
 LOG = logging.getLogger(__name__)
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -50,11 +52,22 @@ class _UnavailableCompiler:
 
 
 def safe_basename(job_id: int, offer: JobOffer, language: str) -> str:
-    """Nom de fichier ASCII sûr, propre à l'offre et à la langue."""
+    """Ancien format conservé pour les messages au recruteur."""
     raw = f"{offer.company} {offer.title}"
     ascii_text = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:40].strip("-")
     return f"cv-{job_id}-{slug or 'offre'}-{language}"
+
+
+def document_basename(name: str, company: str, *, letter: bool = False) -> str:
+    """Nom d'export sûr pour Windows et les archives ZIP, construit localement."""
+
+    def component(value: str, limit: int, fallback: str) -> str:
+        ascii_text = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+        return re.sub(r"[^A-Za-z0-9]+", "_", ascii_text).strip("_")[:limit].rstrip("_") or fallback
+
+    prefix = "Lettre_motivation" if letter else "CV"
+    return f"{prefix}_{component(name, 120, 'Candidat')}_{component(company, 90, 'Entreprise')}_ja"
 
 
 def _serialize(
@@ -101,6 +114,7 @@ def _result_fields(result) -> dict:
 
 def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
     app.state.cv_running = set()
+    install_pdf_preview(app)
 
     def csrf(value: object) -> None:
         if not isinstance(value, str) or not secrets.compare_digest(value, app.state.csrf_token):
@@ -177,10 +191,22 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                 context = build_context(candidate, offer, analysis, personal, language)
             except PrivacyError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from None
+            try:
+                overrides = validate_overrides("cv", payload.get("prompts"), personal)
+            except (ValueError, PrivacyError):
+                raise HTTPException(status_code=422, detail="Prompts invalides") from None
+            if overrides and not app.state.features.prompt_editor:
+                raise HTTPException(status_code=404, detail="Éditeur de prompts désactivé")
             settings = load_settings().for_task("cv")
+            prompt_kwargs = {"prompt_overrides": overrides} if overrides else {}
             generation_trace: dict[str, object] = {}
             content = await generate_cv_content(
-                context, language, personal, settings=settings, trace=generation_trace
+                context,
+                language,
+                personal,
+                settings=settings,
+                trace=generation_trace,
+                **prompt_kwargs,
             )
 
             async def shorter(previous):
@@ -192,6 +218,7 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                     density="shorter",
                     previous=previous,
                     trace=generation_trace,
+                    **prompt_kwargs,
                 )
 
             async def fuller(previous):
@@ -203,6 +230,7 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                     density="fuller",
                     previous=previous,
                     trace=generation_trace,
+                    **prompt_kwargs,
                 )
 
             protected_bullets = {
@@ -257,7 +285,9 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             "model": settings.model,
             "prompt_version": CV_PROMPT_VERSION,
             "schema_version": CV_SCHEMA_VERSION,
-            "prompt_fingerprint": digest(CV_SYSTEM),
+            "prompt_fingerprint": digest({"system": CV_SYSTEM, "overrides": overrides})
+            if overrides
+            else digest(CV_SYSTEM),
             "generated_at": generation_started_at.isoformat(),
             "generation_seconds": round(time.perf_counter() - generation_started, 1),
             "llm_attempts": generation_trace.get("llm_attempts", 0),
@@ -325,8 +355,13 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                     "log_excerpt": compile_log,
                 },
             }
+        basename = document_basename(personal.config.name, offer.company)
         return JSONResponse(
-            _serialize(build, safe_basename(job_id, offer, language), personal, metadata),
+            {
+                **_serialize(build, basename, personal, metadata),
+                **preview_fields(app, build.result, basename),
+                "cv_content": sanitize_value(build.content.model_dump(mode="json"), personal)[0],
+            },
             headers=_NO_STORE,
         )
 
@@ -334,13 +369,25 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
     async def compile_cv(job_id: int, request: Request):
         payload = await read_json(request)
         tex = tex_from(payload)
-        load_job(job_id)
+        offer = load_job(job_id)
         try:
             result = await compiler().compile(tex, photo_or_none())
         except CompilerUnavailable as error:
             raise HTTPException(status_code=503, detail=str(error)) from None
+        try:
+            name = load_personal(include_photo=False).config.name
+        except PersonalError:
+            name = "Candidat"
+        basename = document_basename(name, offer.company)
         return JSONResponse(
-            {"ok": result.ok, "conform": result.ok, "density": None, **_result_fields(result)},
+            {
+                "ok": result.ok,
+                "conform": result.ok,
+                "density": None,
+                "basename": basename,
+                **_result_fields(result),
+                **preview_fields(app, result, basename),
+            },
             headers=_NO_STORE,
         )
 
@@ -348,8 +395,12 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
     async def zip_cv(job_id: int, request: Request):
         payload = await read_json(request)
         tex = tex_from(payload)
-        language = payload.get("language") if payload.get("language") in ("fr", "en") else "fr"
-        base = safe_basename(job_id, load_job(job_id), language)
+        offer = load_job(job_id)
+        try:
+            name = load_personal(include_photo=False).config.name
+        except PersonalError:
+            name = "Candidat"
+        base = document_basename(name, offer.company)
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr(f"{base}.tex", tex)

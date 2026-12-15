@@ -1,5 +1,10 @@
 .env
+.env.*
+!.env.example
 .venv/
+venv/
+env/
+node_modules/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -14,12 +19,39 @@ htmlcov/
 /data/
 /config/profile.yaml
 /config/llm.yaml
+/config/searches.yaml
+/config/sources.yaml
+/config/web_features.yaml
 # Données personnelles du CV (nom, contacts, photo) : jamais versionnées
 /config/personal.yaml
 /config/assets/
-# /config/searches.yaml
-# /config/sources.yaml
 /config/sources.local.yaml
+/config/cv_examples/
 .DS_Store
 /backups/
-/config/cv_examples/
+/exports/
+/generated/
+*.pdf
+*.docx
+*.jpg
+*.jpeg
+*.png
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.log
+*.tmp
+*.zip
+*.patch
+*.diff
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+/docs/PROFESSIONAL_PROFILE.md
+/docs/JOB_ASSISTANT_CONTEXT.md
+/docs/CV_GENERATION_GUIDELINES.md
+/src/job_assistant/update_liora_profile.py

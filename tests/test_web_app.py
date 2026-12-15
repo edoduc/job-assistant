@@ -178,3 +178,244 @@ def test_analysis_status_is_available_for_polling(client) -> None:
     assert status["status"] == "SUCCESS"
     assert isinstance(status["analysis_id"], int)
     assert http.get("/jobs/99/analysis-status").status_code == 404
+
+
+def test_application_status_is_independent_and_persistent(client) -> None:
+    http, app, engine = client
+    token = app.state.csrf_token
+    page = http.get("/jobs/1").text
+    assert 'aria-pressed="false"' in page
+    assert 'title="Marquer comme postulée"' in page
+    assert 'class="offer-rejected-status"' not in page
+    assert 'title="Non postulée"' in http.get("/jobs").text
+    url = "/jobs/1/applied"
+    assert http.post(url, data={"csrf_token": "bad", "applied": "true"}).status_code == 403
+    assert http.post(url, data={"csrf_token": token, "applied": "invalid"}).status_code == 422
+    assert (
+        http.post("/jobs/99/applied", data={"csrf_token": token, "applied": "true"}).status_code
+        == 404
+    )
+    with Session(engine) as session, session.begin():
+        job = session.get(StoredJob, 1)
+        # Generating a CV must not mark the job as applied.
+        job.cv_generated_at = job.first_seen_at
+    assert 'title="Non postulée"' in http.get("/jobs").text
+    for attempt in range(2):
+        result = http.post(
+            url, data={"csrf_token": token, "applied": "true"}, follow_redirects=False
+        )
+        assert result.status_code == 303
+        assert result.headers["location"] == "/jobs/1"
+        with Session(engine) as session:
+            job = session.get(StoredJob, 1)
+            assert job.applied_at is not None
+            assert job.status == "OPEN"
+            if attempt == 0:
+                applied_at = job.applied_at
+            else:
+                assert job.applied_at == applied_at
+    assert 'title="Annuler le statut postulée"' in http.get("/jobs/1").text
+    assert 'class="applied-indicator"' in http.get("/jobs").text
+    http.post("/jobs/1/reject", data={"csrf_token": token})
+    rejected = http.get("/jobs/1").text
+    assert '<span class="offer-rejected-status">REJECTED</span>' in rejected
+    assert 'href="/jobs?rejected=true">← Retour aux annonces' in rejected
+    assert 'class="applied-indicator"' in http.get("/jobs?rejected=true").text
+    http.post("/jobs/1/restore", data={"csrf_token": token})
+    assert 'class="applied-indicator"' in http.get("/jobs").text
+    http.post(url, data={"csrf_token": token, "applied": "false"})
+    with Session(engine) as session:
+        job = session.get(StoredJob, 1)
+        assert job.applied_at is None
+        assert job.cv_generated_at is not None
+        assert job.status == "OPEN"
+    assert 'title="Non postulée"' in http.get("/jobs").text
+
+
+@pytest.mark.parametrize(
+    "skills,aspirations,expected",
+    [
+        (80, 59, '<span class="score-high">80</span> / <span class="score-low">59</span>'),
+        (60, 79, "<span>60</span> / <span>79</span>"),
+        (0, 100, '<span class="score-low">0</span> / <span class="score-high">100</span>'),
+        (None, None, '<span class="muted">—</span> / <span class="muted">—</span>'),
+    ],
+)
+def test_listing_score_thresholds(client, skills, aspirations, expected) -> None:
+    http, _, engine = client
+    from job_assistant.persistence.llm_analysis import claim, finish
+
+    http.get("/jobs/1")
+    task = claim(engine)
+    assert task is not None
+    finish(engine, task[0], result={"skills_score": skills, "aspirations_score": aspirations})
+    listing = http.get("/jobs").text
+    assert expected in listing
+    assert '<th class="applied-cell" title="Candidature envoyée">Post.</th>' in listing
+    assert "<th>CV</th>" not in listing
+
+
+def test_sort_applied_first(client) -> None:
+    http, app, engine = client
+    from job_assistant.persistence.models import now_utc
+
+    with Session(engine) as session, session.begin():
+        original = session.get(StoredJob, 1)
+        payload = {**original.payload, "external_id": "43", "title": "Autre annonce"}
+        session.add(
+            StoredJob(
+                source_id=original.source_id,
+                external_id="43",
+                title="Autre annonce",
+                company=original.company,
+                fingerprint="b" * 64,
+                payload=payload,
+                first_seen_at=now_utc(),
+                last_seen_at=now_utc(),
+            )
+        )
+    http.post("/jobs/1/applied", data={"csrf_token": app.state.csrf_token, "applied": "true"})
+    listing = http.get("/jobs?sort=applied").text
+    assert listing.index('href="/jobs/1"') < listing.index('href="/jobs/2"')
+    recent = http.get("/jobs").text
+    assert recent.index('href="/jobs/2"') < recent.index('href="/jobs/1"')
+
+
+def test_application_header_in_browser(client) -> None:
+    """Render real FastAPI HTML/CSS/JS and simulate form navigation in Chromium."""
+    import os
+    import shutil
+
+    from job_assistant.persistence.llm_analysis import claim, finish
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    executable = (
+        os.getenv("CHROMIUM_EXECUTABLE")
+        or shutil.which("chromium")
+        or shutil.which("chromium-browser")
+    )
+    if not executable:
+        pytest.skip("Chromium n'est pas installé")
+    http, app, engine = client
+    http.get("/jobs/1")
+    task = claim(engine)
+    assert task is not None
+    finish(engine, task[0], result={"skills_score": 80, "aspirations_score": 59})
+    with Session(engine) as session, session.begin():
+        job = session.get(StoredJob, 1)
+        job.source_payload = {"description": "Raw source example"}
+        job.source_payload_kind = "json"
+        job.payload = {**job.payload, "location_text": "Paris"}
+        job.field_metadata = None
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=executable,
+            headless=True,
+            args=["--no-sandbox", "--disable-dev-shm-usage"],
+        )
+        try:
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+
+            def render(path):
+                nonlocal page
+                import re
+
+                html = http.get(path).text
+                css_url = re.search(r'<link rel="stylesheet" href="([^"]+)"', html)[1]
+                css = http.get(css_url).text
+                html = re.sub(r'<link rel="stylesheet"[^>]*>', "", html)
+                scripts = re.findall(r'<script src="([^"]+)" defer></script>', html)
+                html = re.sub(r'<script src="[^"]+" defer></script>', "", html)
+                # A fresh document avoids redeclaring top-level JS constants.
+                viewport = page.viewport_size
+                page.close()
+                page = browser.new_page(viewport=viewport)
+                page.set_content(html)
+                page.add_style_tag(content=css)
+                for url in dict.fromkeys(scripts):
+                    page.add_script_tag(content=http.get(url).text)
+                page.evaluate("""() => {
+                    window.submitted = null;
+                    document.addEventListener('submit', event => {
+                        if (!event.target.classList.contains('offer-applied-form')) return;
+                        event.preventDefault();
+                        window.submitted = {
+                            action: event.target.getAttribute('action'),
+                            fields: Object.fromEntries(new FormData(event.target)),
+                        };
+                    });
+                }""")
+
+            def submit_application(name):
+                page.get_by_role("button", name=name).click()
+                submitted = page.evaluate("window.submitted")
+                assert submitted is not None
+                response = http.post(
+                    submitted["action"], data=submitted["fields"], follow_redirects=False
+                )
+                assert response.status_code == 303
+                render(response.headers["location"])
+
+            render("/jobs/1")
+            header = page.locator(".offer-header-actions")
+            controls = header.locator("a, button")
+            assert controls.count() == 4
+            assert controls.nth(0).inner_text() == "← Retour aux annonces"
+            assert controls.nth(2).inner_text().strip() == "Données brutes"
+            assert page.locator(".offer-page-header h1").inner_text() == "AI Engineer"
+            assert page.locator(".offer-page-header .muted").inner_text() == "Demo · Paris"
+            assert page.locator(".offer-summary-grid > div").count() == 3
+            styles = controls.evaluate_all("""els => els.map(el => {
+                const rect = el.getBoundingClientRect();
+                const style = getComputedStyle(el);
+                return {y: rect.y, height: rect.height, background: style.backgroundColor,
+                        border: style.borderColor, color: style.color};
+            })""")
+            assert len({(s["y"], s["height"], s["background"], s["border"]) for s in styles}) == 1
+            assert styles[1]["color"] == "rgb(154, 163, 177)"
+            assert styles[0]["background"] == "rgb(255, 255, 255)"
+            assert (
+                page.locator(".offer-summary-grid > div").evaluate_all(
+                    "els => new Set(els.map(el => el.getBoundingClientRect().y)).size"
+                )
+                == 1
+            )
+            page.get_by_role("button", name="Données brutes").click()
+            assert page.locator("#offer-preview").evaluate("el => el.open")
+            assert page.locator("#offer-source-data").is_visible()
+            assert "Raw source example" in page.locator("#offer-source-data").inner_text()
+            page.locator("#offer-preview-close").click()
+            submit_application("Marquer comme postulée")
+            button = page.get_by_role("button", name="Annuler le statut postulée")
+            assert button.get_attribute("aria-pressed") == "true"
+            assert button.evaluate("el => getComputedStyle(el).color") == "rgb(33, 131, 61)"
+            render(page.get_by_role("link", name="Retour aux annonces").get_attribute("href"))
+            assert page.locator(".applied-indicator").count() == 1
+            assert (
+                page.locator(".score-high").evaluate("el => getComputedStyle(el).color")
+                == "rgb(33, 131, 61)"
+            )
+            assert (
+                page.locator(".score-low").evaluate("el => getComputedStyle(el).color")
+                == "rgb(180, 35, 24)"
+            )
+            http.post("/jobs/1/reject", data={"csrf_token": app.state.csrf_token})
+            render("/jobs/1")
+            rejected = page.locator(".offer-rejected-status")
+            assert rejected.inner_text() == "REJECTED"
+            assert rejected.evaluate("el => getComputedStyle(el).color") == "rgb(180, 35, 24)"
+            assert (
+                abs(
+                    rejected.bounding_box()["x"]
+                    + rejected.bounding_box()["width"]
+                    - page.locator(".offer-header-actions").bounding_box()["x"]
+                    - page.locator(".offer-header-actions").bounding_box()["width"]
+                )
+                < 1
+            )
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            submit_application("Annuler le statut postulée")
+            assert page.get_by_role("button", name="Marquer comme postulée").is_visible()
+        finally:
+            browser.close()

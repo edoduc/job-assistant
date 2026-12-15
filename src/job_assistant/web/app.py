@@ -79,6 +79,7 @@ from job_assistant.semantic.ollama import (
 from job_assistant.semantic.settings import load_settings, provider_of
 from job_assistant.semantic.token_count import count_chat_tokens, count_many
 from job_assistant.web.cv_routes import install_cv_routes
+from job_assistant.web.document_routes import install_document_routes
 from job_assistant.web.features import NAVIGATION, load_features
 from job_assistant.web.profile_routes import install_profile_routes
 from job_assistant.web.settings_routes import install_settings_routes
@@ -94,6 +95,10 @@ _TEMPLATES.env.globals.update(
     city_name=city_name,
     css_revision=_CSS_REVISION,
     profile_js_revision=_PROFILE_JS_REVISION,
+    asset_revisions={
+        file.name: sha256(file.read_bytes()).hexdigest()[:16]
+        for file in (_ASSETS / "static").glob("*.js")
+    },
 )
 _PAGE_SIZE = 25
 
@@ -261,7 +266,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         if page_size not in {10, 25, 50, 100}:
             raise HTTPException(status_code=422, detail="Pagination invalide")
-        if sort not in {"recent", "skills", "aspirations"}:
+        if sort not in {"recent", "skills", "aspirations", "applied"}:
             raise HTTPException(status_code=422, detail="Tri inconnu")
         with Session(engine) as session:
             stmt = select(StoredJob)
@@ -323,6 +328,15 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                         -(row["result"].get(key) or 0),
                         -row["stored"].id,
                     )
+                )
+            elif sort == "applied":
+                rows.sort(
+                    key=lambda row: (
+                        row["stored"].applied_at is not None,
+                        row["stored"].last_seen_at,
+                        row["stored"].id,
+                    ),
+                    reverse=True,
                 )
             else:
                 rows.sort(
@@ -603,7 +617,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             if semantic is None and semantic_activity is None and stored.status != "REJECTED":
                 queue_analysis(job_id)
                 semantic, semantic_activity = latest_for_job(engine, job_id)
-            llm_settings = load_settings().for_task("analysis")
+            configuration = load_settings()
+            llm_settings = configuration.for_task("analysis")
+            task_settings = {
+                task: configuration.for_task(task) for task in ("analysis", "cv", "letter")
+            }
             default_system, default_user = (
                 _prompt_for(offer) if app.state.features.prompt_editor else ("", "")
             )
@@ -627,6 +645,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 semantic=semantic,
                 semantic_activity=semantic_activity,
                 model_settings=llm_settings,
+                task_settings=task_settings,
+                provider_of=provider_of,
                 default_system_prompt=default_system,
                 default_user_prompt=default_user,
                 show_token_counter=(
@@ -896,6 +916,23 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             return JSONResponse({"favorite": is_favorite})
         return RedirectResponse(url="/jobs", status_code=303)
 
+    @app.post("/jobs/{job_id}/applied")
+    def set_applied(
+        job_id: int,
+        csrf_token: Annotated[str, Form()],
+        applied: Annotated[bool, Form()],
+    ):
+        verify_csrf(csrf_token)
+        with Session(engine) as session, session.begin():
+            job = session.get(StoredJob, job_id)
+            if job is None:
+                raise HTTPException(status_code=404, detail="Annonce introuvable")
+            if applied and job.applied_at is None:
+                job.applied_at = now_utc()
+            elif not applied:
+                job.applied_at = None
+        return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
+
     @app.post("/jobs/{job_id}/reject")
     def reject_job(job_id: int, csrf_token: Annotated[str, Form()]):
         verify_csrf(csrf_token)
@@ -1149,5 +1186,6 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     install_profile_routes(app, engine, render)
     install_cv_routes(app, engine, _candidate)
+    install_document_routes(app, engine, _candidate)
     install_settings_routes(app, render)
     return app

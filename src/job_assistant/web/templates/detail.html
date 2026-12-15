@@ -1,13 +1,29 @@
 {% extends "base.html" %}
-{% block subtitle %}<p class="muted">{{ metadata_display.company }} · {{ metadata_display.location }} · {{ stored.source_id }}/{{ stored.external_id }}</p>{% endblock %}
+{% from "action_icons.html" import edit_icon, delete_icon, check_icon, code_icon, prompt_icon %}
+{% block page_header %}
+<div class="page-header offer-page-header">
+  <div class="offer-header-actions">
+    <a class="button secondary" href="{{ '/jobs?rejected=true' if stored.status == 'REJECTED' else '/jobs' }}">← Retour aux annonces</a>
+    <form method="post" action="/jobs/{{ stored.id }}/applied" class="offer-applied-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="applied" value="{{ 'false' if stored.applied_at else 'true' }}">
+      {% set applied_label = 'Annuler le statut postulée' if stored.applied_at else 'Marquer comme postulée' %}
+      <button type="submit" class="secondary offer-applied-button{% if stored.applied_at %} is-applied{% endif %}" title="{{ applied_label }}" aria-label="{{ applied_label }}" aria-pressed="{{ 'true' if stored.applied_at else 'false' }}">{{ check_icon() }}</button>
+    </form>
+    <button type="button" class="secondary" id="offer-preview-open" title="Consulter les données brutes récupérées depuis la source">{{ code_icon() }} Données brutes</button>
+    {% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}
+    {% if stored.status == 'REJECTED' %}<span class="offer-rejected-status">REJECTED</span>{% endif %}
+  </div>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ metadata_display.company }} · {{ metadata_display.location }}</p>
+</div>
+{% endblock %}
 {% block content %}
-{% from "action_icons.html" import edit_icon, delete_icon %}
 <div class="detail-grid">
 <section class="panel padded">
-  <div class="detail-head"><span class="tag">{{ stored.status }}</span><button type="button" class="secondary" id="offer-preview-open">Aperçu</button>{% if stored.canonical_url|safe_external_url %}<a class="button secondary" target="_blank" rel="noopener noreferrer" href="{{ stored.canonical_url|safe_external_url }}">Voir l'annonce originale ↗</a>{% endif %}</div>
   <dialog id="offer-preview" class="offer-preview">
     <div class="offer-preview-header">
-      <h2>Aperçu de l'annonce</h2>
+      <h2>Données brutes de la source</h2>
       <button type="button" class="secondary" id="offer-preview-close">Fermer</button>
     </div>
     <section aria-labelledby="offer-normalized-heading">
@@ -21,7 +37,7 @@
         <div><dt>Télétravail</dt><dd>{{ metadata_display.telework }}</dd></div>
       </dl>
     </section>
-    <details class="offer-source-details">
+    <details class="offer-source-details" open>
       <summary>Données brutes de la source</summary>
       {% if source_payload is none %}
         {% if stored.source_payload_kind == 'unavailable' %}
@@ -43,10 +59,7 @@
       {% endif %}
     </details>
   </dialog>
-  <div class="meta-grid">
-    <div><span>Intitulé</span><strong>{{ metadata_display.title }}</strong></div>
-    <div><span>Entreprise</span><strong>{{ metadata_display.company }}</strong></div>
-    <div><span>Lieu</span><strong>{{ metadata_display.location }}</strong></div>
+  <div class="meta-grid offer-summary-grid">
     <div><span>Expérience demandée</span><strong>{{ metadata_display.experience }}</strong></div>
     <div><span>Contrat</span><strong>{{ metadata_display.contract }}</strong></div>
     <div><span>Télétravail</span><strong>{{ metadata_display.telework }}</strong></div>
@@ -178,17 +191,46 @@
     {% else %}
       <p class="muted">Aucune analyse terminée pour cette annonce.</p>
     {% endif %}
-    <div class="analysis-controls">
-      <form action="/jobs/{{ stored.id }}/analyze" method="post" id="analysis-request-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit">{{ 'Réanalyser' if semantic else 'Analyser' }}</button>
-      </form>
-      {% if features.prompt_editor %}<button type="button" class="secondary action-edit-label" id="analysis-prompt-open" title="Consulter ou modifier le prompt">{{ edit_icon() }} Prompt</button>{% endif %}
-      {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
-      <button type="button" id="cv-open">Générer le CV</button>
+    {% set cv_ready = semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
+    <div class="task-controls{% if not features.prompt_editor %} no-prompt-editor{% endif %}" id="document-tasks" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}">
+      {% for task, label in [('analysis', 'Réanalyser' if semantic else 'Analyser'), ('cv', 'Générer le CV'), ('letter', 'Générer la lettre de motivation')] %}
+      {% set entry = task_settings[task] %}
+      {% set provider = provider_of(entry.model) %}
+      <div class="task-row">
+        {% if task == 'analysis' %}
+        <form action="/jobs/{{ stored.id }}/analyze" method="post" id="analysis-request-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">{{ label }}</button>
+        </form>
+        {% elif task == 'cv' and not cv_ready %}
+        <button type="button" disabled title="Une analyse réussie est requise">{{ label }}</button>
+        {% else %}
+        <button type="button" id="{{ task }}-open">{{ label }}</button>
+        {% endif %}
+        {% if features.prompt_editor %}
+        <button type="button" class="icon-action icon-edit task-prompt" id="{% if task == 'analysis' %}analysis-prompt-open{% else %}{{ task }}-prompt-open{% endif %}" title="Consulter et modifier les prompts — {{ label }}" aria-label="Consulter et modifier les prompts — {{ label }}" {% if task == 'cv' and not cv_ready %}disabled{% endif %}>{{ prompt_icon() }}</button>
+        {% endif %}
+        <div class="task-model">
+          <p class="muted small analysis-model-summary">Modèle : {{ entry.model }}{% if provider == 'openai' %} | Raisonnement : {{ entry.reasoning_effort }}{% elif provider == 'ollama' %} | Fenêtre de contexte : {{ entry.num_ctx }} tokens{% endif %}</p>
+          {% if features.token_counter and provider == 'ollama' and (task != 'cv' or cv_ready) %}
+          <div class="context-breakdown task-context" id="{{ task }}-context" data-job-id="{{ stored.id }}" data-max="{{ entry.num_ctx }}" data-task="{{ task }}">
+            <div class="context-caption" id="{{ task }}-context-caption"></div>
+            <div class="context-bar" id="{{ task }}-context-bar" aria-label="Occupation de la fenêtre de contexte"></div>
+            <div class="context-numbers" id="{{ task }}-context-legend">Comptage des tokens en cours…</div>
+            <p class="context-warning" id="{{ task }}-context-warning" hidden></p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      {% if features.token_counter and (provider_of(task_settings.analysis.model) == 'ollama' or (cv_ready and provider_of(task_settings.cv.model) == 'ollama') or provider_of(task_settings.letter.model) == 'ollama') %}
+      <div class="task-context-legend" aria-label="Légende des compteurs de tokens">
+        {% for color, label in [('context-1', 'Profil'), ('context-2', 'Annonce'), ('context-3', 'Instructions et contexte complémentaire'), ('context-4', 'Réponse réservée'), ('context-free', 'Disponible'), ('context-unclassified', 'Prompt non ventilé')] %}
+        <span><i class="{{ color }}"></i>{{ label }}</span>
+        {% endfor %}
+      </div>
       {% endif %}
     </div>
-    <p class="muted small analysis-model-summary">Modèle : {{ model_settings.model }} | Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</p>
     {% if features.prompt_editor %}
     <dialog id="analysis-prompt-dialog" class="offer-preview prompt-dialog">
       <div class="offer-preview-header">
@@ -237,17 +279,6 @@
     <form id="analysis-prompt-reset-form" action="/jobs/{{ stored.id }}/prompt/reset" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     </form>
-    {% endif %}
-    {% if show_token_counter %}
-    <div class="context-breakdown" id="analysis-context"
-         data-job-id="{{ stored.id }}" data-max="{{ model_settings.num_ctx }}">
-      <div class="context-caption" id="analysis-context-caption">Fenêtre de contexte : {{ model_settings.num_ctx }} tokens</div>
-      <div class="context-bar" id="analysis-context-bar" aria-label="Occupation de la fenêtre de contexte"></div>
-      <div class="context-legend" id="analysis-context-legend">
-        <span>Comptage des tokens en cours…</span>
-      </div>
-      <p class="context-warning" id="analysis-context-warning" hidden></p>
-    </div>
     {% endif %}
   </section>
   <div id="analysis-overlay" class="analysis-overlay" role="status" aria-live="polite" {% if not semantic_activity or semantic_activity.status not in ['PENDING', 'RUNNING'] %}hidden{% endif %}>
@@ -298,12 +329,15 @@
       <button type="button" id="cv-save-tex" disabled>Enregistrer le LaTeX</button>
       <button type="button" id="cv-save-zip" disabled>LaTeX + photo (ZIP)</button>
       <button type="button" id="cv-save-pdf" disabled>Enregistrer le PDF</button>
+      <button type="button" class="secondary" id="cv-letter" disabled>Générer la lettre de motivation</button>
       <button type="button" class="secondary" id="cv-close">Fermer</button>
     </div>
   </dialog>
-  <script src="{{ url_for('static', path='/cv.js') }}" defer></script>
+  <script src="{{ url_for('static', path='/cv.js').include_query_params(v=asset_revisions['cv.js']) }}" defer></script>
   {% endif %}
-  <script src="{{ url_for('static', path='/job_detail.js') }}" defer></script>
+  {% include "document_dialogs.html" %}
+  <script src="{{ url_for('static', path='/job_detail.js').include_query_params(v=asset_revisions['job_detail.js']) }}" defer></script>
+  <script src="{{ url_for('static', path='/documents.js').include_query_params(v=asset_revisions['documents.js']) }}" defer></script>
 </section>
 </div>
 {% endblock %}

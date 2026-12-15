@@ -2,14 +2,17 @@
 
 import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import RLock
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 _EMAIL = re.compile(r"[^@\s{}\\%]+@[^@\s{}\\%]+\.[A-Za-z]{2,}")
+_LOCK = RLock()
 
 
 class PersonalError(ValueError):
@@ -72,11 +75,28 @@ class _Interests(_Strict):
         return [item.strip() for item in values if item.strip()]
 
 
+class MobilityPreferences(_Strict):
+    """Local document-writing preferences; never part of the scoring profile."""
+
+    residence_region: str | None = Field(default=None, max_length=120)
+    residence_country: str | None = Field(default=None, max_length=120)
+    open_to_relocation: bool | None = None
+
+    @field_validator("residence_region", "residence_country", mode="before")
+    @classmethod
+    def empty_to_none(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+
 class PersonalConfig(_Strict):
     name: str = Field(min_length=1, max_length=120)
     photo_path: str = Field(default="", max_length=260)
     contact: _Contact = Field(default_factory=_Contact)
     interests: _Interests = Field(default_factory=_Interests)
+    mobility: MobilityPreferences = Field(default_factory=MobilityPreferences)
 
 
 @dataclass(frozen=True)
@@ -162,3 +182,38 @@ def load_personal(path: Path | None = None, *, include_photo: bool = True) -> Pe
         raise PersonalError(f"personal.yaml invalide — {_describe(error)}") from None
     photo, warnings = _read_photo(config, path.resolve().parent) if include_photo else (None, [])
     return PersonalData(config=config, photo=photo, warnings=warnings)
+
+
+def save_personal_config(config: PersonalConfig, path: Path | None = None) -> Path:
+    """Atomically save local personal settings while preserving all other fields."""
+    path = path or personal_path()
+    validated = PersonalConfig.model_validate(config.model_dump(mode="python"))
+    content = yaml.safe_dump(
+        validated.model_dump(mode="json"), allow_unicode=True, sort_keys=False, width=100
+    )
+    with _LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=path.parent,
+                prefix=".personal-",
+                suffix=".yaml.tmp",
+                delete=False,
+            ) as temporary:
+                temporary_path = Path(temporary.name)
+                temporary.write(content)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            mode = (path.stat().st_mode & 0o777) if path.exists() else 0o600
+            os.chmod(temporary_path, mode)
+            PersonalConfig.model_validate(
+                yaml.safe_load(temporary_path.read_text(encoding="utf-8"))
+            )
+            os.replace(temporary_path, path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+    return path

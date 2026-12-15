@@ -61,6 +61,7 @@ class StoredJob(Base):
     favorite: Mapped[bool] = mapped_column(nullable=False, default=False)
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cv_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     city: Mapped[str | None] = mapped_column(String(150))
     experience_years: Mapped[int | None] = mapped_column(Integer)
     remote_days: Mapped[int | None] = mapped_column(Integer)

@@ -161,7 +161,7 @@ def test_templates_and_fragments_are_consistent(personal) -> None:
 
 @pytest.mark.parametrize("separator", [" ", "\u00a0", "\u202f", "\u2009", "\t", "\n"])
 def test_percentages_have_no_space(separator):
-    assert escape_tex(f"1,9{separator}% à 19.1{separator}%") == r"1,9\% à 19.1\%"
+    assert escape_tex(f"2,4{separator}% à 16.8{separator}%") == r"2,4\% à 16.8\%"
 
 
 def test_four_projects_and_new_headings(personal):

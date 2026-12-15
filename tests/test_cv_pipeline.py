@@ -285,17 +285,17 @@ def test_compaction_preserves_protected_fact_in_later_bullet() -> None:
     experience = {
         **sample_content().experiences[0].model_dump(),
         "priority": "high",
-        "bullets": ["A", "B", "C", "D", "Résultat mAP50 1,9 % à 19,1 %"],
+        "bullets": ["A", "B", "C", "D", "Score de validation de 72 % à 88 %"],
     }
     content = sample_content(experiences=[experience])
-    protected = {"exp1": ("Résultat mAP50 1,9 % à 19,1 %",)}
+    protected = {"exp1": ("Score de validation de 72 % à 88 %",)}
 
     reduced = compact(content, 4, protected)
 
     assert reduced.experiences[0].bullets == [
         "A",
         "B",
-        "Résultat mAP50 1,9 % à 19,1 %",
+        "Score de validation de 72 % à 88 %",
     ]
 
 
@@ -315,10 +315,10 @@ def test_required_experience_can_be_condensed_but_never_removed():
         **sample_content().experiences[0].model_dump(),
         "priority": "required",
         "editorial_priority": "low",
-        "bullets": ["A", "B", "C", "Résultat mAP50 1,9 % à 19,1 % sur petits objets"],
+        "bullets": ["A", "B", "C", "Score de validation de 72 % à 88 % sur des images"],
     }
     content = sample_content(experiences=[experience])
-    reduced = compact(content, 4, {"exp1": ("Résultat mAP50 1,9 % à 19,1 %",)})
+    reduced = compact(content, 4, {"exp1": ("Score de validation de 72 % à 88 %",)})
     assert len(reduced.experiences) == 1
     assert reduced.experiences[0].bullets == [experience["bullets"][-1]]
 

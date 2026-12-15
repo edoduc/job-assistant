@@ -44,11 +44,18 @@ Documents CV : data/profile-documents/ (dossier persistant sur l’hôte)
 
 ## Persistance
 
-Les migrations `0001` à `0010` définissent le schéma courant : offres, exécutions de collecte, événements, notifications, pilotage des collectes, anciennes données de suivi, versions du profil, documents CV, analyses LLM, prompts, snapshots source et provenance des métadonnées. Les snapshots sont nullable pour les offres historiques et les connecteurs sans réponse brute individualisée ; les flux partagés sont stockés une seule fois et référencés par les annonces. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
+Les migrations `0001` à `0011` définissent le schéma courant : offres, exécutions de collecte, événements, notifications, pilotage des collectes, anciennes données de suivi, versions du profil, documents CV, analyses LLM, prompts, snapshots source, provenance des métadonnées et statut de candidature. Les snapshots sont nullable pour les offres historiques et les connecteurs sans réponse brute individualisée ; les flux partagés sont stockés une seule fois et référencés par les annonces. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
 
 ## Contraintes de sécurité et de qualité
 
 L’interface est liée à la boucle locale et n’a pas d’authentification multi-utilisateur. Les formulaires utilisent une protection CSRF et les imports sont limités aux URL publiques autorisées par les vérifications du code. Les flux partiels ne sont pas une preuve de fermeture des offres. Les textes des offres et profils sont traités comme des données non fiables pour le LLM ; les compétences sans preuve sont classées à vérifier.
+
+L'ouverture à la mobilité peut être indiquée explicitement dans la présentation du profil.
+Les prompts CV/lettre la comparent à la localisation de l'offre et ne la mentionnent que
+si le poste est clairement hors de la région d'attache déclarée. Cette phrase est filtrée
+du prompt d'analyse sémantique ; elle n'influence donc pas le matching ou le classement.
+Les anciennes clés `mobility` de `personal.yaml` restent acceptées pour compatibilité,
+mais ne sont plus utilisées.
 
 ## Profil YAML et import CV ponctuel
 
@@ -78,7 +85,7 @@ ne sont pas générés par le LLM CV.
 
 ## Enrichissement et rejet des annonces
 
-Les migrations `0007` à `0010` étendent la découverte, les prompts, les snapshots
+Les migrations `0007` à `0011` étendent la découverte, les prompts, les snapshots
 bruts, la provenance des métadonnées et la déduplication des snapshots partagés.
 Une analyse asynchrone peut compléter ou invalider
 une extraction uniquement avec une preuve exacte ; les valeurs source et

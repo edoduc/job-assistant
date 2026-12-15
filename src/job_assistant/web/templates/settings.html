@@ -6,7 +6,7 @@
 <section class="panel padded settings-section" id="task-models">
   <h2>Modèles par tâche</h2>
   <p class="muted small">Les modèles et paramètres sont indépendants pour chaque tâche. Les offres et le profil professionnel sont transmis au fournisseur en ligne sélectionné. Les clés HF_TOKEN et OPENAI_API_KEY se configurent dans .env.</p>
-  {% for task, label in [('analysis', 'Analyse des offres'), ('cv', 'Génération et import CV')] %}
+  {% for task, label in [('analysis', 'Analyse des offres'), ('cv', 'Génération et import CV'), ('letter', 'Lettres de motivation et messages')] %}
     {% set entry = settings.for_task(task) %}
     <form method="post" action="/settings/task" class="settings-form task-model-form" data-contexts='{{ model_contexts | tojson | forceescape }}'>
       <h3>{{ label }}</h3>
@@ -39,7 +39,15 @@
         </select>
       </label>
       <label>Limite de sortie (tokens)
-        <input type="number" name="num_predict" min="256" max="{{ [entry.num_ctx, 128000]|min }}" value="{{ entry.num_predict }}" required>
+        {% set presets = [8192, 16384, 32768, 65536] %}
+        {% set choices = presets | select('le', entry.num_ctx) | list %}
+        {% if not choices %}{% set choices = [entry.num_ctx] %}{% endif %}
+        {% if entry.num_predict not in choices %}{% set choices = choices + [entry.num_predict] %}{% endif %}
+        <select name="num_predict" data-presets='{{ presets | tojson }}' required>
+          {% for count in choices | sort %}
+          <option value="{{ count }}" {% if count == entry.num_predict %}selected{% endif %}>{{ count }}{% if count not in presets and count != entry.num_ctx %} (valeur actuelle){% endif %}</option>
+          {% endfor %}
+        </select>
       </label>
       <p class="muted small" data-providers="openai" {% if provider_of(entry.model) != 'openai' %}hidden{% endif %}>La limite de sortie inclut les tokens de raisonnement.</p>
       <label data-providers="ollama" {% if provider_of(entry.model) != 'ollama' %}hidden{% endif %}>Conserver le modèle en mémoire
@@ -60,5 +68,5 @@
   {% endfor %}
   <p class="muted small">Pour installer un modèle local absent : <code>ollama pull</code>. Les appels OpenAI utilisent Responses API avec stockage désactivé ; cela ne garantit pas l'absence de rétention.</p>
 </section>
-<script src="{{ url_for('static', path='/settings.js') }}" defer></script>
+<script src="{{ url_for('static', path='/settings.js').include_query_params(v=asset_revisions['settings.js']) }}" defer></script>
 {% endblock %}

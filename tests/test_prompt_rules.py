@@ -57,7 +57,9 @@ def test_profile_experience_shows_duration_only_when_dates_are_known():
 
 
 def test_system_prompt_asks_for_short_bullets_facts_and_a_json_only_answer():
-    assert SYSTEM.startswith("**Rôle**\n\nTu es un expert du recrutement technique")
+    assert SYSTEM.startswith(
+        "**Rôle**\n\nTu es un conseiller en recrutement et en orientation professionnelle"
+    )
     assert "Tu agis comme un conseiller personnel du candidat" in SYSTEM
     assert "Arrondir les scores au multiple de 5" in SYSTEM
     assert "ESN/conseil sans client ou mission identifié" in SYSTEM
@@ -108,7 +110,13 @@ def test_user_prompt_puts_profile_and_offer_data_in_the_right_places():
         projects=[{"name": "Projet X", "description": "Segmentation."}],
         skills=["Python", "PyTorch"],
         qualities=["Autonomie", "Rigueur"],
-        languages=[{"name": "Anglais", "level": "Professionnel", "description": "TOEIC 910"}],
+        languages=[
+            {
+                "name": "Anglais",
+                "level": "Professionnel",
+                "description": "Certification linguistique 85/100",
+            }
+        ],
     )
     listing = JobOffer(
         title="AI Engineer",
@@ -133,7 +141,9 @@ def test_user_prompt_puts_profile_and_offer_data_in_the_right_places():
     assert "Diplôme : Master IA" in block("formations")
     assert "Nom : Projet X" in block("projets")
     assert "Python, PyTorch" in block("competences")
-    assert "Langues : Anglais (Professionnel — TOEIC 910)" in block("competences")
+    assert "Langues : Anglais (Professionnel — Certification linguistique 85/100)" in block(
+        "competences"
+    )
     assert block("qualites").strip() == "Autonomie, Rigueur"
     offer_block = block("offre_emploi")
     assert "Intitulé : AI Engineer" in offer_block
@@ -143,6 +153,30 @@ def test_user_prompt_puts_profile_and_offer_data_in_the_right_places():
     assert user.index("<profil_candidat>") < user.index("<offre_emploi>")
     assert user.endswith("même si l’offre est rédigée en anglais ou dans une autre langue.")
     assert "Donne-moi une recommandation claire, argumentée et personnalisée." in user
+
+
+def test_explicit_mobility_statement_is_excluded_from_offer_analysis():
+    person = Candidate(
+        presentation=(
+            "Expérimenté en conduite de projets. "
+            "Actuellement basé en Île-de-France, je suis ouvert à la mobilité. "
+            "J'ai dirigé des équipes pluridisciplinaires."
+        )
+    )
+    listing = JobOffer(
+        title="Responsable de projet",
+        company="Acme",
+        source_id="manual",
+        external_id="mobility",
+        description="Pilotage de projets.",
+        location_text="Lyon, France",
+    )
+
+    user = _make_prompt(listing, person)
+    assert "Actuellement basé" not in user
+    assert "ouvert à la mobilité" not in user
+    assert "Expérimenté en conduite de projets." in user
+    assert "J'ai dirigé des équipes pluridisciplinaires." in user
 
 
 def test_empty_profile_sections_are_explicit_and_retry_is_shorter():

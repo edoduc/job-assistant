@@ -2,7 +2,7 @@
 {% block content %}
 {% from "action_icons.html" import edit_icon, delete_icon, add_icon %}
 {% set sections = [
-  ('experiences', 'Expériences professionnelles', [('id','Identifiant stable'),('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations'),('mandatory','Expérience obligatoire'),('include_by_default','Inclure par défaut'),('experience_type','Type d’expérience'),('parent_experience','Identifiant de l’expérience parente'),('cv_highlights','Réalisations à préserver dans le CV (une par ligne)'),('cv_priority','Priorité éditoriale')]),
+  ('experiences', 'Expériences professionnelles', [('id','Identifiant stable'),('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations'),('mandatory','Expérience obligatoire'),('include_by_default','Inclure par défaut'),('experience_type','Type d’expérience'),('parent_experience','Identifiant de l’expérience parente'),('cv_highlights','Réalisations protégées (français, une par ligne)'),('cv_highlights_en','Réalisations protégées (anglais, même ordre)'),('cv_priority','Priorité éditoriale')]),
   ('education','Formation',[('id','Identifiant stable'),('qualification','Intitulé officiel (français)'),('qualification_en','Intitulé officiel (anglais)'),('institution','Établissement (français)'),('institution_en','Établissement (anglais)'),('url','Site web de la formation'),('field_of_study','Domaine de spécialisation (français)'),('field_of_study_en','Domaine de spécialisation (anglais)'),('start_date','Date de début'),('end_date','Date de fin prévisionnelle/réelle'),('status','Statut'),('description','Description de référence (français)'),('description_en','Description de référence (anglais)'),('cv_priority','Priorité éditoriale')]),
   ('projects','Projets',[('id','Identifiant stable'),('name','Nom du projet (français)'),('name_en','Nom du projet (anglais)'),('url','Lien du projet'),('description','Description et réalisations'),('cv_priority','Priorité éditoriale')]),
   ('languages','Langues',[('name','Langue (français)'),('name_en','Langue (anglais)'),('level','Niveau (français)'),('level_en','Niveau (anglais)'),('description','Informations complémentaires (français)'),('description_en','Informations complémentaires (anglais)'),('certification_name','Certification'),('certification_score','Score'),('certification_max_score','Score maximal')]),
@@ -17,7 +17,7 @@
   <label>{{ label }}
     {% if key in ('description','description_en') %}
       <textarea name="{{ key }}" rows="5" class="counted-text" {% if required %}required{% endif %}>{{ value or '' }}</textarea>
-    {% elif key == 'cv_highlights' %}
+    {% elif key in ('cv_highlights','cv_highlights_en') %}
       <textarea name="{{ key }}" rows="4" class="counted-text">{{ (value or [])|join('\n') }}</textarea>
     {% elif key == 'cv_priority' %}
       {% set priority = value or 'medium' %}
@@ -114,7 +114,7 @@
           ) %}
             <div class="profile-readonly-field">
               <span class="muted">{{ label }} :</span>
-              {% if key == 'url' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% elif key == 'cv_priority' %}<span>{{ {'required':'À conserver','high':'Prioritaire','medium':'Complémentaire','low':'Facultatif'}.get(value, value) }}</span>{% elif key == 'cv_highlights' %}<ul>{% for highlight in value %}<li>{{ highlight }}</li>{% endfor %}</ul>{% else %}<span>{{ value }}</span>{% endif %}
+              {% if key == 'url' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% elif key == 'cv_priority' %}<span>{{ {'required':'À conserver','high':'Prioritaire','medium':'Complémentaire','low':'Facultatif'}.get(value, value) }}</span>{% elif key in ('cv_highlights','cv_highlights_en') %}<ul>{% for highlight in value %}<li>{{ highlight }}</li>{% endfor %}</ul>{% else %}<span>{{ value }}</span>{% endif %}
             </div>
           {% endif %}
         {% endfor %}
