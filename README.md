@@ -1,96 +1,79 @@
 # Job Assistant
 
-**Job Assistant** est une application personnelle et locale de veille d’offres d’emploi. Elle collecte des annonces depuis des portails de recrutement, conserve les offres correspondant aux métiers ciblés, permet d’ajouter une annonce trouvée soi-même et aide à évaluer sa pertinence à partir d’un profil candidat.
+**Français** · [English](README.en.md)
 
-L’application associe une interface web, un moteur de règles explicable et, de manière facultative, une **analyse sémantique locale avec Ollama**. Les données sont conservées dans PostgreSQL ; aucune candidature n’est envoyée automatiquement.
+Assistant personnel de recherche d'emploi : centraliser les annonces, évaluer leur adéquation avec son profil et préparer des candidatures personnalisées. L'application fonctionne sur son propre ordinateur, avec une interface web en français et des modèles d'IA locaux ou distants au choix. Elle ne candidate jamais à votre place.
+
+## Démonstration
+
+[Voir la démonstration vidéo (MP4, 59 secondes)](docs/assets/job-assistant-demo.mp4)
+
+Du profil professionnel au suivi de candidature : ouverture d'une annonce, analyse automatique, CV personnalisé, lettre de motivation et marquage de l'offre comme postulée. Les annotations de la vidéo sont en anglais ; l'interface reste en français.
 
 ## Fonctionnalités
 
 | Domaine | Possibilités |
 | --- | --- |
-| Collecte | Sources de recrutement configurables, déclenchement manuel, planification et suivi des erreurs |
-| Annonces | Ajout par URL ou par texte, analyse automatique à la première ouverture, favoris, filtres, scores et rejet restaurable |
-| Classement | Scores explicables, prise en compte des compétences, des contraintes et de l’expérience |
-| Analyse IA | Conseiller en un appel : missions, adéquation du profil, intérêt du poste et recommandation, avec Ollama, Hugging Face ou OpenAI (facultatif) |
-| Profil | Parcours, projets, compétences, qualités, formations et liens ; import ponctuel PDF/DOCX |
-| CV personnalisé | CV LaTeX d’une page A4 (français ou anglais) généré pour une offre analysée, modifiable, avec aperçu et export PDF ; données personnelles jamais envoyées au LLM |
-| Alertes | Notifications locales pour les nouvelles offres pertinentes |
-| Données | Historique des collectes, annonces et analyses PostgreSQL ; profil en YAML |
+| Veille | Collectes manuelles ou planifiées de sources configurables ; import d'une offre par URL ou par texte |
+| Profil | Expériences, formations, projets, compétences catégorisées, langues, qualités et liens ; import PDF/DOCX avec validation humaine |
+| Annonces | Recherche, filtres, favoris, rapprochements de doublons, rejet/restauration, corrections des données et accès à la source |
+| Évaluation | Classement par règles et analyse IA : missions, scores de compatibilité technique et d'aspirations, réserves et recommandation |
+| CV | CV adapté en français ou anglais, LaTeX éditable, compilation isolée, contrôle d'une page A4 et export PDF/TeX/ZIP |
+| Lettres et messages | Lettre de motivation A4 ou message court au recruteur, en français ou anglais, avec limite de caractères facultative pour le message |
+| Documents | Conservation locale facultative des derniers CV, lettres et messages par annonce et langue, réouverture sans nouvel appel IA |
+| Suivi | Marquage manuel des candidatures envoyées, alertes locales et historique des collectes |
+| Configuration IA | Ollama, Hugging Face Inference Providers ou OpenAI ; réglages distincts pour analyse, CV/import et lettres/messages |
 
-## Démarrage rapide (Windows + Docker Desktop)
+## Démarrage rapide
 
-Prérequis : **Git, Docker Desktop avec Docker Compose, Python 3.12 ou 3.13 et `uv`**. Ollama est facultatif.
+Prérequis : Git, Docker Desktop avec Docker Compose (conteneurs Linux), PowerShell pour les commandes ci-dessous. Python 3.12/3.13 et `uv` sont nécessaires uniquement pour le développement local. Pour les fonctions IA, prévoir Ollama sur l'hôte ou un accès API distant compatible.
+
+Depuis la racine du dépôt, initialiser les fichiers locaux sans écraser d'éventuelle configuration existante :
 
 ```powershell
-# Depuis le dossier du projet
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-# Modifier POSTGRES_PASSWORD dans .env avant de démarrer
-
-uv sync --extra dev
-docker compose build app web scheduler llm-worker
-docker compose up -d db
-docker compose run --rm app job-assistant db upgrade
-docker compose --profile automation --profile llm up -d web scheduler llm-worker
+foreach ($name in @('profile','personal','searches','sources','llm','web_features')) {
+    if (-not (Test-Path "config/$name.yaml")) {
+        Copy-Item "config/$name.example.yaml" "config/$name.yaml"
+    }
+}
 ```
 
-Ouvrir **http://127.0.0.1:8000**. Si vous n’utilisez pas Ollama, démarrez simplement `web` et `scheduler` avec `docker compose --profile automation up -d web scheduler`.
+Modifier `POSTGRES_PASSWORD` dans `.env`. Adapter les recherches et activer les sources voulues (les exemples de sources sont désactivés). Pour utiliser Ollama, démarrer son serveur sur l'hôte et installer un modèle du catalogue (par exemple `ollama pull qwen2.5:3b`). Pour un fournisseur distant, renseigner la clé correspondante dans `.env` puis choisir le modèle dans **Paramètres**.
 
-La collecte automatique est désactivée par défaut dans l’interface ; le service `scheduler` doit malgré tout être lancé pour traiter les demandes manuelles depuis le web. Pour recevoir des annonces, configurez et activez au moins une source dans `config/sources.yaml`.
+```powershell
+docker compose build app web scheduler llm-worker latex-compiler
+docker compose up -d db
+docker compose run --rm app job-assistant db upgrade
+docker compose --profile automation --profile llm --profile cv up -d web scheduler llm-worker latex-compiler
+```
 
-> La commande `docker compose down` conserve les données. **Ne pas utiliser `docker compose down -v`**, qui supprime les volumes, dont celui de PostgreSQL.
+Ouvrir **http://127.0.0.1:8000**. Le scheduler traite les collectes, même manuelles depuis le web ; le worker LLM traite les analyses d'annonces quel que soit le fournisseur choisi ; le compilateur sert aux CV et lettres PDF. Les services facultatifs peuvent être omis pour un usage limité (voir [Installation](docs/installation.md)).
+
+Pour conserver les documents, ajouter `document_storage: true` à `config/web_features.yaml` puis redémarrer `web`. Compléter `config/personal.yaml` localement avant de générer un document.
+
+> `docker compose down` conserve les données. Ne pas utiliser `docker compose down -v` pour un arrêt normal.
 
 ## Parcours utilisateur
 
-1. **Profil** : compléter le parcours et les compétences, ou importer un CV puis valider les propositions d’extraction.
-2. **Collectes** : configurer les sources, lancer une collecte manuelle et observer sa progression ; activer la collecte automatique si souhaité.
-3. **Annonces** : examiner les offres conservées et ajouter une URL ou une description copiée depuis un site externe.
-4. **Classement** : comparer les annonces aux recherches actives et au profil candidat.
-5. **Analyse LLM** : l’analyse se lance pour les nouvelles annonces importées ou à la première ouverture, avec réanalyse manuelle possible.
-6. **Favoris et notifications** : marquer les annonces favorites, rejeter ou restaurer une offre, consulter les alertes.
+1. Compléter le profil et sélectionner les modèles adaptés à chaque tâche.
+2. Collecter ou importer les annonces intéressantes.
+3. Ouvrir une annonce : consulter ses scores, son analyse et les éléments à vérifier ; réanalyser si nécessaire.
+4. Générer et relire le CV, la lettre ou le message ; éditer et exporter les documents.
+5. Envoyer la candidature sur le site d'origine, puis activer la coche « postulée » dans Job Assistant.
+6. Retrouver les documents enregistrés dans la fiche si leur conservation a été activée.
 
 ## Documentation
 
-- [Installation et démarrage](docs/installation.md) — environnements, migrations et services Docker.
-- [Guide utilisateur](docs/guide-utilisateur.md) — parcours complet dans l’application et CLI.
-- [Configuration](docs/configuration.md) — recherches, profil, sources et paramètres Ollama.
-- [Génération du CV](docs/generation-cv.md) — CV LaTeX personnalisé, confidentialité, compilation isolée.
-- [Sources et import d’offres](docs/sources-et-import.md) — connecteurs, couverture et limites de l’import.
-- [Architecture technique](docs/architecture.md) — modules Python, données, workers et technologies.
-- [Exploitation et sauvegardes](docs/exploitation.md) — redémarrage, sauvegarde, dépannage et confidentialité.
-- [Développement et tests](docs/developpement.md) — organisation du code, exécution et conventions de test.
+- [Index de la documentation](docs/README.md)
+- **Utilisation** : [installation](docs/installation.md), [guide utilisateur](docs/guide-utilisateur.md), [configuration](docs/configuration.md), [sources et imports](docs/sources-et-import.md).
+- **Candidatures** : [CV](docs/generation-cv.md), [lettres et messages](docs/generation-lettres.md), [documents conservés](docs/documents-candidature.md).
+- **Technique** : [architecture](docs/architecture.md), [analyse IA](docs/analyse-pipeline-v3.md), [exploitation et sauvegardes](docs/exploitation.md), [développement et tests](docs/developpement.md).
 
-## Stack technique
+## Technologies et limites
 
-Python, Pydantic, FastAPI, Jinja2, SQLAlchemy, Alembic, PostgreSQL, httpx, Docker Compose, pytest et Ruff. `pypdf` / `python-docx` servent à la lecture des CV ; Ollama fournit l’analyse LLM locale facultative.
+Python, FastAPI, Jinja2, JavaScript natif, Pydantic, SQLAlchemy, Alembic, PostgreSQL, httpx, pypdf, python-docx, TeX Live, Docker Compose, pytest et Ruff. La version du package est définie dans `pyproject.toml`.
 
-**Limites connues :** certaines sources sont partielles ou bloquées par les sites ; l’import d’URL ne peut pas garantir l’extraction de pages protégées ou rendues uniquement en JavaScript ; le matching Ollama ne remplace pas la lecture humaine des annonces. L’application web est conçue pour un usage local et ne dispose pas d’authentification multi-utilisateur.
+L'interface est destinée à un usage individuel sur la boucle locale, sans authentification multi-utilisateur. Le profil actif est en YAML ; les offres et analyses sont en PostgreSQL ; les documents de candidature peuvent être conservés dans `data/`. Les configurations actives, secrets et documents personnels doivent rester privés. Avec un fournisseur distant, le contexte professionnel nécessaire au traitement est transmis au fournisseur : la protection des coordonnées dans la génération documentaire ne rend pas tout le profil anonyme. Voir [Architecture et confidentialité](docs/architecture.md).
 
-## Profil professionnel
-
-Le profil s'édite dans l'onglet **Profil**. Toutes les modifications sont sauvegardées
-dans `config/profile.yaml`, sans stockage du profil dans PostgreSQL. Il comprend une
-présentation libre et des objectifs, des expériences, des formations, des projets, des
-langues, des compétences, des qualités et des liens professionnels. Chaque champ de
-texte dispose d'un compteur de caractères. Le pied de page du profil affiche le modèle
-LLM, sa fenêtre de contexte configurée et le nombre de tokens du
-texte du profil. Sans Ollama, la mesure est marquée indisponible.
-
-Un CV PDF ou DOCX est analysé ponctuellement par Ollama. Les propositions sont
-modifiables et sélectionnables avant validation ; le fichier et son texte ne sont pas
-stockés. Les analyses d'annonces produisent séparément un score de compatibilité
-avec les compétences et un score d'adéquation aux aspirations, sans inventer de preuves.
-
-**Profil v1.1 :** si ton ancien profil PostgreSQL ne contenait que des
-essais, tu peux repartir d'un fichier `config/profile.yaml` vierge sans migration.
-Pour conserver un ancien profil, consulter [Configuration](docs/configuration.md).
-
-## Paramètres du modèle LLM
-
-L’onglet **Paramètres** permet de choisir un modèle LLM parmi trois modèles
-(`llama3.2:1b`, `qwen2.5:3b`, `mistral:7b`) et de définir des paramètres communs
-à l’analyse de CV, au matching d’annonces et à la génération future de documents.
-Les modèles non installés ne sont pas sélectionnables. Les réglages sont
-sauvegardés dans `config/llm.yaml`, puis relus à chaque opération.
-
-Une annonce peut être réanalysée librement, même avec les mêmes paramètres. Le
-dernier résultat réussi reste affiché durant une nouvelle tentative.
+Les connecteurs ne couvrent pas tout le marché, certaines pages ne sont pas importables et les analyses IA peuvent se tromper. Les scores ne sont pas des probabilités d'embauche. Toujours relire les documents et vérifier les informations avant de candidater.

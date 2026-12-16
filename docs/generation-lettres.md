@@ -1,17 +1,28 @@
 # Lettres de motivation et messages au recruteur
 
+[Documentation](README.md) · [Guide utilisateur](guide-utilisateur.md)
+
 Depuis une annonce, utiliser **Générer la lettre de motivation**, ou le même bouton dans
 la fenêtre du CV. Choisir une lettre PDF/LaTeX ou un message court, en français ou en
-anglais américain. Le CV n'est pas obligatoire. S'il vient d'être généré dans cette page,
-son contenu structuré est ajouté au contexte anonymisé (les retouches LaTeX manuelles ne
-sont pas réinterprétées). Aucun document personnel n'est enregistré automatiquement en base.
+anglais américain. Le CV n'est pas obligatoire. S'il vient d'être généré ou rouvert dans cette page,
+son contenu structuré est ajouté au contexte anonymisé. Sinon, avec `document_storage: true`,
+le dernier CV conservé pour cette annonce est utilisé, en privilégiant la langue choisie.
+Les retouches LaTeX manuelles ne sont pas réinterprétées. Aucun document personnel n'est
+stocké en base ; la conservation optionnelle se fait dans `data/application-documents/`.
+Voir [Documents de candidature](documents-candidature.md).
+
+## Lettre de motivation PDF
 
 La lettre suit cinq paragraphes et les templates A4 de référence (TeX Gyre Heros, comme le CV, marges de 25 mm).
 Le LLM produit uniquement le corps structuré. Le rendu local ajoute l'objet, le destinataire
 par défaut, les coordonnées et la signature à partir de la configuration personnelle du CV.
 Le compilateur existant vérifie la conformité A4 sur une page, essaie une version compacte
 puis, si nécessaire, une condensation rédactionnelle. En cas d'échec, le LaTeX reste éditable.
-L'export PDF exige une compilation conforme. Un message court ne nécessite pas LaTeX et peut
+L'export PDF exige une compilation conforme. L’éditeur LaTeX, le bouton Recompiler et les exports PDF/TeX permettent de relire et corriger le document.
+
+## Message au recruteur
+
+Un message court ne nécessite pas LaTeX et peut
 être copié ou exporté en TXT. Dans la fenêtre de choix, une limite facultative de caractères
 peut être saisie avant de sélectionner un message FR ou EN. Elle concerne le texte final,
 espaces, sauts de ligne, salutations, signature et mobilité compris. Sans limite, aucune cible
@@ -20,11 +31,13 @@ Un dépassement entraîne une tentative de reformulation, sans troncature ; si e
 une erreur explicite est renvoyée. Le compteur signale les dépassements après édition manuelle.
 Les exemples privés ne sont pas inclus dans le dépôt.
 
-Le téléchargement intégré au visionneur PDF utilise le même nom que l'export de l'application.
+## Aperçu et exports
+
+Le téléchargement intégré au visionneur PDF utilise le même nom que l'export de l'application, de la forme `Lettre_motivation_Prenom_Nom_Entreprise_ja.pdf`. Le fragment `#page=1&view=FitH` demande une ouverture en haut de page, selon le support du navigateur. Les messages sont exportés en TXT ou copiés dans le presse-papiers.
 Le PDF est disponible via une URL locale à jeton aléatoire pendant une heure au maximum
-(16 aperçus maximum en mémoire, sans écriture sur disque ni en base, cache HTTP désactivé).
+(16 aperçus maximum en mémoire, pour le mécanisme d’aperçu lui-même, sans écriture sur disque ni en base, cache HTTP désactivé).
 Ces URL ne sont pas journalisées par le serveur web fourni. Après expiration ou redémarrage,
-recompiler pour actualiser l'aperçu ; le bouton Enregistrer le PDF reste utilisable tant
+rouvrir le document conservé si disponible, sinon recompiler pour actualiser l'aperçu ; le bouton Enregistrer le PDF reste utilisable tant
 que le PDF correspondant est disponible dans la page.
 
 ## Paramètres
@@ -55,8 +68,8 @@ ou si le poste est à distance ou dans la même région. La déclaration est fil
 d'analyse sémantique et n'affecte pas le matching. Les anciennes clés `mobility` d'un
 `personal.yaml` existant sont acceptées pour compatibilité, mais ignorées.
 
-## Installation
+## Prérequis et dépannage
 
-Reconstruire les images Python et le service `latex-compiler` (TeX Gyre Heros déjà disponible pour les CV).
-La migration de la base de données n'est pas nécessaire. Les paramètres LLM sont lus en YAML ;
-les workers doivent donc aussi être reconstruits avant d'enregistrer la nouvelle configuration.
+Le profil et `personal.yaml` doivent être renseignés et le modèle de la tâche lettres/messages disponible. Une analyse réussie et un CV ne sont pas obligatoires. Pour une lettre PDF, démarrer `docker compose --profile cv up -d latex-compiler` ; le message court n’en a pas besoin. Si la sortie est invalide, vérifier le modèle, le budget de sortie et le délai. Si le PDF n’est pas conforme, éditer puis recompiler le LaTeX. Voir [Installation](installation.md) et [Génération du CV](generation-cv.md#service-de-compilation-docker) pour le service partagé.
+
+Si le message a été modifié manuellement, utiliser **Conserver les modifications** lorsque le stockage est actif et que le texte respecte la limite. Sans cette action, télécharger ou copier le texte ne suffit pas à mettre à jour le message conservé.

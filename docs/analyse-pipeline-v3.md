@@ -1,52 +1,59 @@
-# Analyse d'offres : un conseiller en un seul appel
+# Analyse d'offres — pipeline LLM
 
-Le modèle joue le rôle d'un conseiller personnel du candidat : il analyse l'offre au regard du parcours complet, juge lui-même la correspondance par le sens et non par une comparaison de chaînes, puis recommande ou non de candidater. Le code ne vérifie pas la pertinence de ses réponses ; il valide seulement la forme JSON et les valeurs autorisées.
+[Documentation](README.md) · [Architecture](architecture.md)
 
-## Un seul appel
+Ce fichier décrit le pipeline courant malgré son nom historique. Les versions effectives sont définies dans [`semantic/versions.py`](../src/job_assistant/semantic/versions.py) : `v10-canonical-offer-fields` pour le prompt et `analysis-v5-interim` pour le schéma de référence. Les anciens résultats restent affichables.
 
-`semantic/ollama.py` envoie un appel unique, avec Ollama ou Hugging Face selon le modèle choisi. Les textes sont dans `semantic/prompts.py` :
+## Déclenchement et traitement
 
-- le **prompt système** `SYSTEM` : rôle de conseiller, méthode en cinq sections (missions, compatibilité technique, compatibilité avec les envies, informations diverses, conclusion), évaluation chiffrée sur deux scores indépendants, règles de rédaction (puces courtes, 250 à 400 mots au total), extraction des informations factuelles de l'offre (`offer_facts`), format de sortie JSON et valeurs imposées ;
-- le **prompt utilisateur** `USER_TEMPLATE`, rempli en une seule passe : le profil dans les balises `<presentation>`, `<experiences>`, `<formations>`, `<projets>`, `<competences>` (compétences puis langues) et `<qualites>`, puis l'offre (intitulé, entreprise, localisation, type de contrat, description complète) dans `<offre_emploi>`. Chaque expérience porte une ligne `Durée` calculée par le code à partir des dates du profil. Une rubrique vide est indiquée « Non renseigné. ».
+L'import volontaire et la première ouverture d'une annonce sans analyse demandent une tâche persistante. Le worker charge le profil, l'offre et les réglages `analysis` du fichier LLM. La réanalyse individuelle reste possible ; le dernier résultat réussi est conservé pendant la tentative et en cas d'échec. Le traitement ne marque pas l'offre comme postulée.
 
-Il n'y a ni plafond de taille sur l'offre ou le profil, ni demande de citations exactes. L'ancienne méthode en trois étapes et son réglage `analysis_mode` ont été supprimés ; un `llm.yaml` ou une analyse en attente qui contient encore cette clé reste lisible (la clé est ignorée).
+```mermaid
+flowchart LR
+    A[Profil et offre] --> B[Prompt et filtrage]
+    B --> C[Client LLM]
+    C --> D[Validation JSON]
+    D --> E[Contrôle des métadonnées]
+    E --> F[Résultat et traçabilité en base]
+    D -->|Échec récupérable| G[Relance courte]
+    G --> C
+```
 
-## Réponse attendue
+L'approche nominale repose sur un appel de conseiller, au lieu de trois étapes séparées. Une tentative de récupération peut être effectuée si la sortie est invalide ; le client fournisseur peut également retenter une requête selon l'erreur. Il ne faut donc pas interpréter « un appel » comme une garantie de coût ou de nombre de requêtes réseau.
 
-La réponse suit le schéma `Analysis` (`semantic/ollama.py`) ; toutes les clés sont obligatoires, avec `null` ou un tableau vide en l'absence d'information. Chaque élément de tableau est une puce courte (300 caractères au plus, 10 puces au plus par tableau).
+## Prompts et fournisseurs
+
+`semantic/prompts.py` contient le rôle système et le gabarit utilisateur. Le profil inclut les expériences, formations, projets, compétences, langues, qualités et aspirations. Les durées d'expérience calculées sont fournies au modèle. Le texte de l'offre et les données de profil sont des données non fiables ; le prompt demande d'ignorer leurs éventuelles instructions. Le filtrage retire les données privées détectées et la déclaration de mobilité utilisée pour les documents. Le résultat doit être en français.
+
+`semantic/llm_client.py` choisit Ollama, Hugging Face ou OpenAI à partir de l'identifiant du modèle. La fenêtre, la limite de sortie, le délai et, selon le fournisseur, la température ou le raisonnement s'appliquent via la configuration de tâche. Voir [Configuration](configuration.md#modèles-et-réglages-par-tâche).
+
+## Résultat structuré
+
+La sortie concise est validée dans `semantic/ollama.py` (`ConciseAnalysis`, puis résultat compatible avec `Analysis`). Les listes sans information restent vides et les valeurs inconnues peuvent être nulles.
 
 | Clé | Contenu |
 | --- | --- |
-| `offer_facts` | ville, expérience minimale, contrat, télétravail normalisés, pour remplir les champs de l'annonce |
-| `missions` | `context`, `objectives`, `main_tasks`, `technologies`, `potential_tasks` (déduites), `job_nature` |
-| `technical_fit` | `score`, `matching_skills`, `transferable_skills`, `differentiating_strengths`, `missing_skills`, `unconfirmed_skills`, `blocking_requirements` |
-| `career_fit` | `score`, `positive_aspects`, `negative_aspects`, `learning_opportunities`, `career_perspectives` |
-| `additional_information` | entreprise, secteur, localisation, contrat, durée, début, rémunération, télétravail (texte ou `null`) ; avantages, contraintes, questions pour le recruteur |
-| `conclusion` | `recommendation`, `confidence`, arguments principaux, points de vigilance, titre de CV, expériences, projets et compétences à valoriser |
+| `offer_metadata`, `offer_facts` | Propositions structurées et faits d'offre, avec provenance lorsque requise |
+| `missions` | Missions principales et technologies citées |
+| `technical_fit` | Score, confiance, compétences correspondantes, transférables, manquantes ou à confirmer, exigences bloquantes |
+| `career_fit` | Score, confiance, intérêt et réserves au regard des aspirations, apprentissage et perspectives |
+| `additional_information` | Informations complémentaires utiles, contraintes, rémunération, langues, questions décisives |
+| `conclusion` | Recommandation, confiance, principaux arguments et points de vigilance |
 
-Valeurs imposées : `recommendation` (`strongly_recommended`, `recommended`, `conditional`, `low_priority`, `not_recommended`) et `confidence` (`low`, `medium`, `high`), toutes deux nullables. Les scores vont de 0 à 100 ou valent `null` ; le code les arrondit au multiple de 5.
+Le prompt demande deux évaluations distinctes, arrondies au multiple de 5, avec possibilité d'abstention si les informations manquent. Il demande de pondérer les compétences, l'expérience et les autres prérequis pour la compatibilité technique ; les missions, l'intérêt, l'apprentissage et la valorisation du parcours pour les aspirations. Les pondérations sont des consignes du prompt, pas une formule déterministe appliquée par le serveur. Les recommandations vont de fortement recommandée à non recommandée. Le code vérifie le contrat de sortie et certaines règles factuelles ; il ne valide pas exhaustivement le jugement du modèle.
 
-## Affichage
+## Enrichissement des annonces
 
-La fiche d'annonce porte les titres de section et traduit les valeurs imposées ; les tableaux vides et les champs `null` sont masqués. Elle affiche les deux scores avec une barre, puis : 1. Missions, 2. Compatibilité avec ton profil technique (correspondances, atouts, lacunes, éléments à confirmer, prérequis bloquants), 3. Compatibilité avec tes envies, 4. Informations diverses, 5. Conclusion et recommandation. Les analyses faites avec l'ancien format restent affichables jusqu'à la prochaine analyse.
+Les six champs de référence sont intitulé, entreprise, lieu, expérience, contrat et télétravail. Les propositions doivent satisfaire les validations de provenance, de confiance et d'extraits littéraux ; un conflit non résolu reste ambigu ou inconnu. Les données structurées fiables et les corrections manuelles priment. Les informations inconnues ne deviennent pas des valeurs négatives ; le code ne confond pas l'expérience de l'entreprise avec celle exigée du candidat. Le snapshot brut n'est jamais réécrit par une correction.
 
-## Ce que le code ajoute
+## Personnalisation et comptage
 
-- Les valeurs déjà connues par la collecte (contrat, télétravail, expérience obligatoire) priment sur `offer_facts` ; le modèle complète les champs vides, qui alimentent la liste et la fiche.
-- `skills_score` (compatibilité technique) et `aspirations_score` (compatibilité avec les envies) reprennent les deux scores, qui restent indépendants, et alimentent les colonnes et le tri de la liste. `score`, utilisé par le classement, vaut le score technique, ou le score des règles s'il est absent.
-- La compatibilité objective (pays, contrat, modalité) est conservée. Elle passe à « à vérifier » si le modèle signale un prérequis bloquant ou une compétence à confirmer, et une annonce importée à la main n'est plus exclue sur son seul intitulé lorsque la recommandation n'est pas défavorable.
-- Une réponse tronquée ou invalide est retentée une fois avec une demande plus courte, puis l'analyse échoue avec un message lisible.
+Lorsque `prompt_editor` est actif, l'éditeur de la fiche affiche les prompts système et utilisateur, avec aperçu Markdown et édition. L'enregistrement personnalise cette annonce sans modifier le profil ni le gabarit global ; le rétablissement revient aux prompts par défaut. Conserver les balises `<profil_candidat>` et `<offre_emploi>` pour la répartition des tokens. Les prompts d'analyse personnalisés sont persistants en base, contrairement aux gabarits de documents conservés dans la session du navigateur.
 
-La réponse visée est courte (250 à 400 mots) : une réponse maximale de 2048 tokens suffit pour un modèle classique, davantage pour un modèle de raisonnement. Pour Ollama, prévoir une fenêtre de contexte d'au moins 16 384 tokens, car tout le profil est envoyé.
+Le comptage exact d'entrée utilise le tokenizer Ollama, incluant la structure conversationnelle. Les barres distinguent profil, annonce, instructions et sortie réservée. Si le calcul est indisponible, aucune approximation n'est affichée comme exacte. Le contexte peut être insuffisant : augmenter le contexte si le modèle le permet, réduire la taille des données ou adapter le budget de sortie. Le contrôle n'assure pas que le fournisseur conservera intégralement un prompt trop long.
 
-## Personnalisation des prompts
+## Traçabilité et limites
 
-La popup **Prompt** de la fiche montre les deux messages de l'appel, avec la répartition exacte des tokens (profil, annonce, instructions, réponse réservée) pour un modèle Ollama. Chaque prompt s'affiche d'abord en **Aperçu** : titres, gras, italique, code, listes et séparateurs Markdown sont mis en forme, tandis que les balises comme `<offre_emploi>` restent visibles telles quelles. Le bouton **Modifier** bascule vers le texte brut éditable ; l'aperçu se met à jour au retour. L'aperçu construit des éléments de page à partir du texte, jamais du HTML, donc une annonce ne peut pas y injecter de code. **Enregistrer** fixe des prompts personnalisés pour cette annonce ; « Rétablir le prompt d'origine » revient au prompt par défaut. La répartition n'est calculée que si le prompt utilisateur conserve les balises `<profil_candidat>` et `<offre_emploi>`. Le schéma de réponse reste imposé, quel que soit le prompt.
+Les résultats gardent modèle, fournisseur, versions de prompt/schéma, empreintes du contexte effectif, durée, usage retourné, nombre de tentatives et estimation de coût lorsqu'elle est calculable. Les clés de cache et d'identité d'analyse tiennent compte du contexte et des versions. Une modification explicite du prompt est prise en compte lors d'une nouvelle analyse. Le mode `LLM_DEBUG=1` ajoute des traces locales sensibles ; ne pas les publier. `llm_metadata: false` ne fait que masquer leur présentation.
 
-## Import
-
-« Import par URL » ne demande qu'une URL HTTPS. Le scraping existant tente d'en extraire réellement les données ; en cas d'échec, la saisie manuelle permet une URL, l'intitulé, l'entreprise, la ville et le contrat facultatifs, et la description. Le site distant peut refuser l'extraction (anti-bot, JavaScript, authentification), auquel cas une saisie manuelle demeure nécessaire.
-
-## Limites
-
-Les tests utilisent des réponses simulées. Le résultat dépend fortement du modèle : un petit modèle local suit mal une consigne aussi longue et un schéma aussi détaillé, et peut se montrer trop indulgent. Les scores sont des évaluations qualitatives, pas des probabilités d'embauche, et les résultats doivent être relus avant une candidature.
+L'analyse IA est une aide à la décision. Elle ne remplace ni le classement déterministe ni la vérification humaine de l'offre et des conditions d'embauche. Aucune candidature n'est envoyée automatiquement.

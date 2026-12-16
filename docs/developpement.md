@@ -1,5 +1,7 @@
 # Développement et tests
 
+[Documentation](README.md) · [Guide utilisateur](guide-utilisateur.md)
+
 ## Installer les outils
 
 ```powershell
@@ -21,8 +23,10 @@ src/job_assistant/
   domain/           # modèles métier et enums
   ingestion/        # normalisation, extraction et filtrage
   persistence/      # ORM, dépôts, notifications, profils
-  semantic/         # analyse Ollama et worker
-  web/              # FastAPI, formulaires, templates, ressources
+  semantic/         # clients LLM, prompts, analyse, import CV et worker
+  cv/               # génération, confidentialité, LaTeX et compilation
+  cover_letter/     # lettres et messages
+  web/              # FastAPI, formulaires, templates, ressources, stockage documentaire
   matching.py       # scoring et explications
   profile_cv.py     # extraction PDF/DOCX
   cli.py            # commandes terminal
@@ -45,7 +49,7 @@ Exemples :
 - `test_web_app.py` : navigation, filtrage, HTML et CSRF.
 - `test_smartrecruiters_catalog.py` et `test_sources_extension.py` : connecteurs et inventaire.
 
-Une prochaine extraction de tests dans des sous-dossiers `unit/` et `integration/` pourra être faite si la taille de la suite le justifie. Cette refactorisation garde les assertions et les fixtures existantes pour **ne pas modifier la couverture**.
+Les tests `test_cv_*.py`, `test_cover_letter.py`, `test_document_filenames.py`, `test_pdf_preview.py` et `test_saved_documents.py` vérifient les pipelines documentaires, les noms d’exports, les aperçus, le stockage et la réouverture. `test_candidate_document_domains.py` couvre des profils marketing et commerce dans les deux langues. Les fournisseurs sont simulés : ces tests ne valident pas la qualité d’un modèle distant ou son accessibilité commerciale. Certains tests de compilation réelle peuvent être ignorés lorsque pdfLaTeX manque.
 
 ## Bonnes pratiques
 
@@ -54,3 +58,18 @@ Une prochaine extraction de tests dans des sous-dossiers `unit/` et `integration
 - Utiliser les migrations Alembic pour toute modification persistante du schéma ; ne pas recréer les tables à la main.
 - Conserver `.env`, les CV, les sauvegardes et les profils privés hors du dépôt.
 - Exécuter Ruff, pytest et une vérification Docker de bout en bout avant toute publication de version.
+
+## Vérifications ciblées
+
+```powershell
+uv run pytest -q tests/test_saved_documents.py tests/test_pdf_preview.py tests/test_candidate_document_domains.py
+uv run pytest -q tests/test_cv_privacy.py tests/test_cv_reference.py tests/test_cover_letter.py
+```
+
+Pour préparer une mise en production locale, vérifier également dans Docker le démarrage, les migrations, le profil, l’analyse avec le fournisseur choisi, les deux langues des documents et la persistance après redémarrage. Le workflow GitHub Actions `.github/workflows/tests.yml` installe les dépendances, lance pytest et Ruff sur Python 3.12. Il ne valide pas à lui seul un déploiement Docker avec un vrai fournisseur.
+
+## Documentation et publication
+
+La version du package provient de `pyproject.toml`. Maintenir `README.md` en français et `README.en.md` en anglais ; les guides détaillés restent en français. L’index est `docs/README.md`. Mettre à jour la documentation lors d’un changement de comportement ou de configuration. Les anciens noms de guides peuvent rester stables pour éviter de casser les liens.
+
+Ne publier que des exemples génériques et des fixtures fictives. Vérifier les fichiers suivis et l’historique Git, les règles `.gitignore`/`.dockerignore`, les exemples de prompts et les médias de démonstration ; ne jamais ajouter les archives personnelles ou les clés API. Le fichier `docs/assets/job-assistant-demo.mp4` est la vidéo de présentation validée, non un enregistrement brut ni un outil de tournage.

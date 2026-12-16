@@ -1,98 +1,84 @@
 # Architecture technique
 
-Job Assistant sépare le web, les collectes, les traitements LLM et la persistance. Les services Python utilisent le même package `job_assistant` et la même base PostgreSQL.
+[Documentation](README.md) · [Développement](developpement.md)
 
-```text
-Navigateur (127.0.0.1:8000)
-         │
-         ▼
-FastAPI / Jinja2 ─────────► PostgreSQL (offres, tâches, alertes, favoris et analyses)
-         │                        ▲
-         ├── demande collecte ────┤◄── Scheduler (collectes et notifications)
-         └── demande analyse ─────┤◄── LLM worker ──► Ollama sur Windows
-                                  ▲
-                    Commandes CLI ─┘
+Job Assistant est une application locale mono-utilisateur. Les services Python partagent le package `job_assistant`, une base PostgreSQL et les configurations YAML de l'hôte. Le navigateur n'appelle pas directement les fournisseurs LLM.
 
-Documents CV : data/profile-documents/ (dossier persistant sur l’hôte)
+## Services et flux
+
+```mermaid
+flowchart TD
+    Browser[Navigateur local] --> Web[FastAPI / Jinja2 / JS]
+    Web --> DB[(PostgreSQL)]
+    Scheduler[Scheduler] --> DB
+    Scheduler --> Sources[Sources de recrutement]
+    Worker[LLM worker] --> DB
+    Worker --> Providers[Ollama ou API distante]
+    Web --> Providers
+    Web --> Files[Config YAML et stockage documentaire optionnel]
+    Web --> Jobs[Dossier privé cv-jobs]
+    Jobs <--> Compiler[Compilateur LaTeX isolé sans réseau]
+    CLI[CLI app] --> DB
+    CLI --> Sources
 ```
 
-## Modules source
+- `web` sert l'interface, déclenche les analyses asynchrones, traite les imports de CV et les générations de documents.
+- `scheduler` traite les demandes de collecte et la planification, puis génère les alertes métier.
+- `llm-worker` traite les analyses d'annonces enregistrées en base, avec les paramètres propres à l'analyse.
+- `latex-compiler` reçoit les fichiers nécessaires via un dossier d'échange, sans accès réseau, ni base, ni clés API.
+- `app` sert aux commandes ponctuelles (administration, migrations, collectes CLI).
 
-| Package / fichier | Responsabilité | Technologies |
-| --- | --- | --- |
-| `domain/` et `core/config.py` | Contrats métier, validation des paramètres | Pydantic, YAML |
-| `connectors/` | Clients des plateformes et flux | httpx, XML / HTML |
-| `ingestion/` | Normalisation, extraction, filtre métier, import d’URL, détection de doublons | Python, règles et expressions régulières |
-| `matching.py` | Score déterministe et explications | Python |
-| `persistence/` | ORM, événements, profils, alertes et tâches | SQLAlchemy, PostgreSQL |
-| `migrations/` | Évolution du schéma | Alembic |
-| `automation/scheduler.py` | Collectes programmées, file des demandes et protection de concurrence | Python, PostgreSQL |
-| `web/app.py`, `web/profile_routes.py` | API et pages locales | FastAPI, Jinja2, CSS/JavaScript |
-| `profile_cv.py` | Lecture et proposition de données de CV | pypdf, python-docx |
-| `semantic/ollama.py` | Prompts, validation des preuves et analyse hybride | httpx, Pydantic, Ollama |
-| `semantic/worker.py` | Traitement asynchrone des analyses | Python, PostgreSQL |
-| `cli.py` | Administration, collecte et consultation en terminal | argparse |
+## Modules
 
-## Parcours d’une annonce
+| Module | Responsabilité |
+| --- | --- |
+| `domain/`, `core/config.py` | Modèles métier et validation YAML/Pydantic |
+| `connectors/` | Connecteurs ATS, RSS et portails |
+| `ingestion/` | Normalisation, extraction, import d'URL, filtrage des intitulés, doublons |
+| `matching.py` | Classement déterministe et explications |
+| `persistence/` | Dépôts SQLAlchemy, tâches, événements, notifications, stockage du profil YAML |
+| `automation/scheduler.py` | Collectes manuelles et programmées |
+| `semantic/` | Prompts, clients LLM, réglages par tâche, validation, analyse, worker, import CV |
+| `cv/` | Sélection éditoriale, références de profil, confidentialité, rendu LaTeX, compilation et compaction |
+| `cover_letter/` | Génération et validation des lettres/messages, rendu et compilation des lettres |
+| `web/` | FastAPI, routes, HTML, CSS, JS, options d'interface, aperçus et documents conservés |
+| `profile_cv.py` | Lecture ponctuelle PDF/DOCX |
+| `cli.py`, `migrations/` | CLI et évolution Alembic du schéma |
 
-1. Le connecteur conserve le snapshot source disponible (`api-json`, entrée RSS XML, HTML ou brut indisponible) ; le normaliseur en déduit séparément un `JobOffer` canonique.
-2. Le filtre d’intitulé décide si la collecte peut enregistrer l’offre. L’import volontaire contourne **uniquement ce filtre de stockage**.
-3. Le dépôt SQL conserve séparément le snapshot source, le payload canonique, la provenance des six champs métier, les corrections manuelles, les identifiants externes, événements et historique.
-4. Le moteur de règles calcule la compatibilité et le score en tenant compte des recherches et du profil.
-5. Le worker Ollama (facultatif) produit un résultat sémantique validé par extraits littéraux ; le score reste borné par les règles objectives.
-6. Les notifications sont créées pour les offres nouvelles qui satisfont les critères d’alerte.
+## Parcours des données
+
+1. La collecte récupère une source, préserve le snapshot brut disponible et normalise chaque offre. Le filtre d'intitulé contrôle l'enregistrement automatique ; l'import volontaire contourne ce filtre.
+2. Le dépôt SQL sépare identité de l'offre, payload canonique, snapshot source, provenance des champs métier, corrections, événements et analyses. Les snapshots communs peuvent être partagés entre plusieurs offres.
+3. Le classement déterministe évalue la compatibilité avec une recherche. L'analyse sémantique fournit séparément deux scores et une recommandation. Les propositions d'enrichissement des métadonnées sont contrôlées par le code ; les corrections manuelles gardent la priorité. La liste lit les résultats existants, sans appel LLM par ligne.
+4. La génération de CV et de lettres exploite le contexte professionnel filtré, demande une sortie structurée, valide son contenu puis rend localement le document avec les données personnelles nécessaires. Le message court est assemblé sous forme de texte, sans compilation.
+5. Le PDF est contrôlé et présenté par un aperçu en mémoire à URL temporaire. Si `document_storage` est actif, la dernière version conforme est enregistrée localement. Le statut de candidature est une action manuelle distincte des générations.
 
 ## Persistance
 
-Les migrations `0001` à `0011` définissent le schéma courant : offres, exécutions de collecte, événements, notifications, pilotage des collectes, anciennes données de suivi, versions du profil, documents CV, analyses LLM, prompts, snapshots source, provenance des métadonnées et statut de candidature. Les snapshots sont nullable pour les offres historiques et les connecteurs sans réponse brute individualisée ; les flux partagés sont stockés une seule fois et référencés par les annonces. Le volume nommé Compose `postgres_data` contient PostgreSQL ; `./data` contient notamment les fichiers CV. **La sauvegarde de la base seule ne sauvegarde pas les fichiers CV.**
+| Données | Emplacement | Durée |
+| --- | --- | --- |
+| Offres, snapshots, analyses, prompts d'analyse, suivis, collectes, notifications | PostgreSQL, volume `postgres_data` | Durable |
+| Profil professionnel, réglages, sources, données personnelles | `config/` sur l'hôte | Durable |
+| Derniers documents conformes et messages (opt-in) | `data/application-documents/` | Durable jusqu'au remplacement ou à la suppression |
+| Échanges de compilation | `data/cv-jobs/` | Temporaires |
+| Aperçus PDF | Mémoire du web (16 maximum, 1 h maximum) | Temporaires |
+| Personnalisation des prompts documentaires | `sessionStorage` par annonce et onglet | Session du navigateur |
+| CV importé pour extraire le profil | Traitement ponctuel | Pas de conservation durable du document source |
 
-## Contraintes de sécurité et de qualité
+Révision Alembic de référence : `0011` (statut de candidature). Les anciennes tables de profil et de documents importés subsistent pour compatibilité historique ; le profil courant n'y est pas enregistré. Les données documentaires conservées n'ajoutent pas de schéma SQL. Le stockage local utilise une identité dérivée de l'annonce et un fichier par type/langue ; sauvegarder la base et le dossier documentaire ensemble. Voir [Documents](documents-candidature.md) et [Exploitation](exploitation.md).
 
-L’interface est liée à la boucle locale et n’a pas d’authentification multi-utilisateur. Les formulaires utilisent une protection CSRF et les imports sont limités aux URL publiques autorisées par les vérifications du code. Les flux partiels ne sont pas une preuve de fermeture des offres. Les textes des offres et profils sont traités comme des données non fiables pour le LLM ; les compétences sans preuve sont classées à vérifier.
+Le rejet conserve l'identité, les analyses et les documents et empêche la réactivation automatique par une collecte. La suppression définitive web retire les données SQL associées puis tente le nettoyage des documents locaux (une erreur de nettoyage peut laisser des fichiers orphelins) ; les snapshots partagés encore utilisés restent conservés. Une future collecte peut réimporter une annonce effacée.
 
-L'ouverture à la mobilité peut être indiquée explicitement dans la présentation du profil.
-Les prompts CV/lettre la comparent à la localisation de l'offre et ne la mentionnent que
-si le poste est clairement hors de la région d'attache déclarée. Cette phrase est filtrée
-du prompt d'analyse sémantique ; elle n'influence donc pas le matching ou le classement.
-Les anciennes clés `mobility` de `personal.yaml` restent acceptées pour compatibilité,
-mais ne sont plus utilisées.
+## Confidentialité et sécurité
 
-## Profil YAML et import CV ponctuel
+- L'interface est exposée sur la boucle locale par Compose, avec protection CSRF des actions. Elle ne constitue pas un service multi-utilisateur authentifié. Ne pas l'exposer sur Internet.
+- Les importations d'URL sont soumises aux contrôles de destinations publiques. Les données source sont traitées comme des entrées non fiables et non comme des instructions LLM.
+- Les coordonnées, photo et loisirs issus de `personal.yaml` sont utilisés localement pour le rendu. Le filtrage des prompts et le contrôle des réponses réduisent l'exposition de données personnelles ; ils ne garantissent pas l'anonymat de tout le contexte professionnel. En mode distant, ce contexte est envoyé au fournisseur. Les appels OpenAI utilisent `store=False`, sans garantie générale de non-rétention.
+- L'ouverture à la mobilité renseignée dans la présentation du profil peut être utilisée pour rédiger les documents ; la déclaration est filtrée du prompt d'analyse et ne sert pas au scoring. Les anciennes clés personnelles de mobilité ne sont plus exploitées.
+- Le compilateur est non-root, sans réseau, sans secret, avec système de fichiers en lecture seule, dossier d'échange limité et shell escape désactivé. L'édition LaTeX n'est pas pour autant une autorisation d'exécuter des documents non fiables.
+- Les fichiers stockés ne sont pas chiffrés. `llm_metadata` masque visuellement les informations techniques, sans retirer nécessairement les données des réponses HTTP, de la base ni des fichiers. Les traces de debug restent sensibles.
+- Les images applicatives copient uniquement les exemples de configuration, le profil générique, le code et les tests ; les données actives sont montées au démarrage. Voir [Exploitation](exploitation.md) pour les anciennes images.
 
-`persistence/profile_store.py` lit exclusivement `config/profile.yaml` : écriture
-atomique via `os.replace` et validation Pydantic/YAML. Le montage Docker du dossier
-`config` est accessible en écriture uniquement au conteneur web.
+## Contrats et limites
 
-`web/profile_routes.py` propose l'édition des sections, la mesure des tokens et
-l'import de CV. `profile_cv.py` extrait localement le texte PDF/DOCX ;
-`semantic/cv_import.py` appelle Ollama et vérifie que chaque proposition correspond
-à un extrait présent dans le document. Aucune copie durable du fichier n'est
-conservée. Les propositions restent uniquement dans la réponse du navigateur
-jusqu'à leur validation.
-
-`semantic/ollama.py` construit l'unique représentation textuelle du profil utilisée
-pour les preuves et les prompts. `semantic/profile_tokens.py` mesure ce même texte
-via `/api/generate` en mode `raw`, récupère la capacité maximale du modèle via
-`/api/show` et indique séparément la fenêtre effectivement configurée.
-
-Les anciennes tables de versions du profil et de CV restent présentes pour permettre
-l'export sécurisé des profils v1. Elles ne sont plus utilisées par la gestion
-courante du profil. L'outil `persistence/export_legacy_profile.py` assure l'export
-manuel vers un fichier YAML distinct. Le profil courant peut définir des IDs
-stables, expériences obligatoires ou transverses, formations bilingues, statut
-de formation, langues/certifications et compétences structurées. Ces faits fixes
-ne sont pas générés par le LLM CV.
-
-## Enrichissement et rejet des annonces
-
-Les migrations `0007` à `0011` étendent la découverte, les prompts, les snapshots
-bruts, la provenance des métadonnées et la déduplication des snapshots partagés.
-Une analyse asynchrone peut compléter ou invalider
-une extraction uniquement avec une preuve exacte ; les valeurs source et
-corrections manuelles gardent la priorité. Les valeurs inconnues restent
-distinctes des valeurs négatives. Les deux scores sont lus dans le dernier
-résultat sémantique réussi. La requête `/jobs` n'appelle pas de LLM.
-
-Le statut `REJECTED` n'efface pas la ligne : l'identité source/externe reste
-enregistrée pour dédupliquer les collectes. `repository.save_collection` refuse
-de réactiver les offres rejetées. La restauration exige une action web explicite.
+Les modèles Pydantic et schémas de sortie contrôlent les structures et certaines règles de provenance ; ils ne garantissent pas la justesse de toutes les évaluations IA. Les versions et empreintes des prompts/schémas permettent de tracer les résultats. Les scores LLM ne sont pas des probabilités d'embauche. Le pipeline d'analyse est décrit dans [Analyse IA](analyse-pipeline-v3.md), les pipelines documentaires dans [CV](generation-cv.md) et [Lettres](generation-lettres.md).

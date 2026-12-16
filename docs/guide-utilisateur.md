@@ -1,191 +1,72 @@
 # Guide utilisateur
 
-L’application est accessible localement à `http://127.0.0.1:8000` après [démarrage](installation.md).
+[Documentation](README.md) · [Installation](installation.md)
 
-## Tableau de bord
+Accéder à `http://127.0.0.1:8000`. Les onglets disponibles dépendent de `web_features.yaml` ; voir [Configuration](configuration.md).
 
-La page d’accueil résume les annonces, les favoris, les rejets et les collectes récentes. Les chiffres proviennent de la base PostgreSQL.
+## 1. Profil
 
-## Collectes
+Renseigner la présentation professionnelle et les aspirations, les expériences, formations, projets, langues, compétences, qualités et liens. Les sections se déplient et se replient ; le crayon ouvre un éditeur, le plus ajoute un élément et la corbeille supprime après confirmation. Les compétences sont regroupées par catégorie et ordonnées alphabétiquement ; les commandes d'ajout permettent aussi de créer des catégories. Les changements validés sont écrits dans `config/profile.yaml`, seule source du profil actif.
 
-La page `/runs` regroupe les sources, l’historique, les erreurs, l’état du worker, l’interrupteur de collecte automatique et le bouton de collecte manuelle. Un chargement et un suivi de progression indiquent les tâches en cours. Le **scheduler doit tourner** pour exécuter ces demandes. La désactivation de l’automatisation n’empêche pas une collecte déclenchée manuellement.
+Pour le CV, préciser les traductions validées des formations et projets, les expériences indispensables, les réalisations à préserver et les priorités éditoriales. Les coordonnées, la photo et les loisirs proviennent d'un fichier séparé, `personal.yaml`. Voir [Configuration du profil](configuration.md) et [Génération du CV](generation-cv.md).
 
-Une source peut produire zéro offre ciblée tout en ayant récupéré des annonces hors métier. Certains flux sont partiels : ne pas interpréter leurs résultats comme un inventaire exhaustif du marché.
+### Importer un CV existant
 
-## Annonces
+Choisir un fichier PDF ou DOCX (6 Mio maximum) et lancer **Analyser le CV**. Le texte est extrait localement et le LLM configuré pour le CV propose des entrées. Relire, corriger et sélectionner les propositions avant de valider leur ajout. Les doublons possibles et entrées invalides sont signalés. Le fichier importé et son texte ne sont pas conservés durablement ; seuls les éléments validés sont inscrits dans le profil. Le filtrage de confidentialité est appliqué avant l’appel ; pour un fournisseur distant, `personal.yaml` est nécessaire et le contenu professionnel filtré est néanmoins transmis.
 
-La page `/jobs` présente les annonces enregistrées avec les colonnes **Intitulé**,
-**Entreprise**, **Lieu**, **Expérience**, **Contrat**, **Télétravail**, **Scores**
-(compétences / aspirations), **Lu** et **CV**. Les valeurs inconnues restent affichées
-« Non renseigné » ; une valeur inconnue n'est jamais affichée comme zéro ou comme
-absence de télétravail. La date « Lu » correspond à la
-première consultation de l'annonce. La date « CV » restera vide jusqu'à la mise
-en place de la génération de CV.
+## 2. Paramètres
 
-Les étoiles permettent d'ajouter ou de retirer une offre des favoris sans recharger
-la page ni perdre la position de défilement. Les filtres portent sur l'intitulé,
-l'entreprise, la ville, le contrat et le télétravail ; deux cases à cocher
-permettent de n'afficher que les favoris ou que les annonces rejetées.
-On peut trier par l'un des deux scores, indépendamment, et afficher 10, 25,
-50 ou 100 offres par page.
+Choisir indépendamment les modèles et réglages pour **Analyse des offres**, **Génération et import CV**, **Lettres de motivation et messages**. Les modèles locaux doivent être installés ; les fournisseurs distants exigent leurs clés API. Le contexte, le budget de sortie et les délais influencent qualité, temps et coûts. Enregistrer chaque formulaire concerné. Voir [Configuration](configuration.md#modèles-et-réglages-par-tâche).
 
-L'import manuel par URL ou par texte n'exige pas de renseigner le lieu. Il
-enregistre la nouvelle annonce, puis demande une analyse LLM en arrière-plan.
-La première ouverture d'une fiche sans résultat déclenche également une analyse.
-Les visites suivantes affichent le dernier résultat disponible. Le bouton
-**Réanalyser** reste toujours utilisable ; une erreur ne remplace pas une
-précédente analyse réussie. Pendant une analyse, un écran de chargement bloque
-les actions de la fiche et le navigateur interroge automatiquement son statut.
-L'analyse s'affiche dès sa fin, sans rafraîchissement manuel.
+## 3. Tableau de bord et Collectes
 
-L'analyse peut compléter un champ inconnu à partir d'une citation exacte de l'annonce.
-Une valeur structurée fiable de la source et une correction manuelle sont prioritaires.
-Les plages d'expérience restent des plages ; une biographie d'entreprise ne devient pas
-une exigence candidat. Les contradictions non résolues sont signalées « Ambigu, à
-confirmer » et l'analyse ne lance jamais une nouvelle analyse payante après édition.
+Le tableau de bord résume l'état des annonces et collectes. Dans Collectes, consulter les sources, résultats, erreurs et progression ; déclencher une collecte manuelle ou activer la planification. Le service `scheduler` doit tourner même pour les demandes manuelles. Les offres collectées sont filtrées par intitulés ciblés ; les résultats ne couvrent pas nécessairement toutes les offres d'une entreprise. Voir [Sources et import](sources-et-import.md).
 
-Le bouton **Aperçu** sépare les **données exploitées** (les six champs utilisés par
-l'application) des **données brutes de la source**. Les réponses API JSON, entrées
-RSS XML, pages HTML d'import manuel et valeurs collées sont conservées avant
-normalisation, après retrait des clés/secrets. Le bouton Copier copie le snapshot.
-Pour les anciens enregistrements ou les connecteurs sans réponse brute individualisée,
-l'interface l'indique au lieu de présenter une reconstruction comme réponse source.
+## 4. Annonces
 
-Le bouton **Modifier l'annonce**, à côté de Supprimer, ouvre un formulaire pour
-l'intitulé, l'entreprise, le lieu, l'expérience, le contrat et le télétravail. Effacer
-un champ marque sa valeur comme invalidée ; cela n'altère pas les données brutes.
-Les corrections sont persistantes et protégées contre les collectes/analyse futures.
-L'analyse peut nécessiter une actualisation ; elle n'est pas relancée automatiquement.
+### Ajouter et retrouver une offre
 
-Le bouton **Prompt** affiche les deux prompts de l'appel d'analyse (prompt système et
-prompt utilisateur contenant le profil et l'offre). Chacun s'affiche d'abord en
-**Aperçu**, avec le Markdown mis en forme (titres, gras, listes) ; **Modifier** donne
-accès au texte brut. **Enregistrer les
-modifications** les fixe pour cette annonce ; **Rétablir le prompt d'origine** revient
-au prompt par défaut. Cette modification ne change ni le profil YAML ni les
-instructions par défaut. Pour conserver la répartition des tokens, garder les balises
-`<profil_candidat>` et `<offre_emploi>` du prompt utilisateur. Les prompts demandent une
-réponse en français, quelle que soit la langue de l'annonce.
+Dans **Ajouter une annonce**, saisir une URL HTTPS puis **Importer depuis l'URL et analyser**. Si le site est inaccessible, utiliser la saisie manuelle avec URL officielle et description (80 à 30 000 caractères), et renseigner titre, entreprise et ville lorsqu'ils sont connus. L'import volontaire contourne le filtre d'intitulés et demande une analyse après enregistrement.
 
-Sous les boutons, une barre occupant la moitié de la largeur présente les tokens
-du profil, de l'annonce, des instructions et la réponse maximale réservée,
-définie dans les paramètres LLM. Le comptage utilise Ollama et le tokenizer
-du modèle configuré, sans approximation par caractères. Le total du prompt
-conversationnel inclut son gabarit et les rôles. Le coût de cet encadrement
-est rattaché à « Instructions » pour que les segments et le total concordent.
-Lorsqu'un comptage exact n'est pas possible, l'interface l'indique.
-Après édition d'un prompt personnalisé, la répartition est actualisée avant
-l'envoi. Aucun texte n'est tronqué avant l'envoi à Ollama :
-si le prompt et la réponse réservée dépassent la fenêtre de contexte, un
-avertissement apparaît et Ollama peut ignorer le début du prompt.
+La liste présente l'étoile de favori, l'intitulé, l'entreprise, le lieu, l'expérience, le contrat, le télétravail, les deux scores, la date de première lecture (**Lu**) et le statut de candidature (**Post.**). Les valeurs inconnues sont indiquées par un tiret, distinct d'une valeur nulle connue (par exemple zéro jour de télétravail).
 
-La fiche permet de **Supprimer l'annonce** : elle devient `REJECTED` en base,
-disparaît de la liste habituelle et n'est pas réactivée par une collecte de
-la même source. Le filtre **Rejetées** permet de consulter et de restaurer une
-offre. L'ancien suivi de candidature est retiré de l'interface.
+Filtrer par intitulé, entreprise, lieu, contrat ou télétravail ; afficher les favoris ou les annonces rejetées ; trier par récence, score compétences, score aspirations ou statut postulée. La pagination propose 10, 25, 50 ou 100 offres. L'étoile bascule le favori sans recharger la page.
 
-La page `/duplicates` présente des **rapprochements possibles**, sans fusion ni suppression automatique des annonces.
+### Consulter et analyser
 
-## Classement et analyses locales
+La première ouverture d’une annonce non rejetée sans analyse ni tentative existante déclenche automatiquement une demande. Le worker LLM traite la tâche ; l'interface suit son état. Les ouvertures suivantes réutilisent le dernier résultat réussi. Le bouton **Réanalyser** permet de demander une nouvelle analyse individuelle ; un échec ne remplace pas le dernier résultat réussi.
 
-`/ranking` applique les règles de correspondance aux offres et au profil : intitulé, pays, contrat, télétravail, compétences et expérience. Le score n’est ni une probabilité d’embauche, ni une certification de maîtrise.
+Le résultat est rédigé en français, même pour une offre étrangère :
 
-Depuis une fiche d'annonce, **Analyser** lance une tâche asynchrone. Le résultat
-est organisé en quatre rubriques : missions principales, adéquation aux aspirations,
-compétences demandées (démontrées, incertaines, explicitement absentes) et
-commentaires additionnels. Les éléments factuels retenus doivent être étayés
-par des extraits de l'annonce et du profil. Depuis le classement, une analyse groupée des premières offres est disponible. L’application conserve le dernier résultat réussi et le réaffiche jusqu’à une nouvelle analyse réussie. En cas d’erreur, une nouvelle tentative peut être demandée. Les contraintes métier objectives restent prioritaires sur le LLM.
+- missions et technologies explicitement demandées ;
+- compatibilité technique (compétences démontrées, transférables, manquantes ou à confirmer) ;
+- adéquation aux aspirations (intérêt, réserves, perspectives) ;
+- informations complémentaires utiles ;
+- recommandation, niveau de confiance et arguments pour/contre.
 
-## Profil candidat
+Les scores compétences et aspirations sont indépendants, de 0 à 100. Dans la liste, un score ≥ 80 est vert et un score inférieur à 60 est rouge. Un score absent n'est pas zéro. Il s'agit d'estimations qualitatives, pas de probabilités d'embauche : vérifier les exigences bloquantes et l'offre d'origine.
 
-Dans `/profile`, renseigner la **présentation professionnelle et les objectifs** dans un seul
-champ libre, puis ajouter autant d'expériences, formations, projets, langues
-et liens professionnels que nécessaire. Les informations sont en **lecture seule**
-par défaut. Cliquer sur **Modifier** pour ouvrir le formulaire, puis **Enregistrer**
-ou **Annuler**. Les fiches disposent aussi d'une action **Supprimer** avec confirmation.
-Les descriptions détaillées
-servent au matching et pourront servir à la rédaction de CV ciblés.
+### Vérifier ou corriger les données
 
-- **Expériences** : intitulé du poste, employeur, URL, début/fin au format mois-année,
-  missions et réalisations.
-- **Formations** : diplôme ou certification, établissement, site web, spécialisation,
-  dates et enseignements/réalisations.
-- **Projets** : nom, URL, description et réalisations.
-- **Langues** : langue, niveau, description facultative.
-- **Compétences et qualités** : un seul champ de texte par section, avec les valeurs
-  séparées par des virgules (ex. `Python, Docker, PyTorch`). Les doublons sont
-  supprimés lors de l'enregistrement ; le YAML conserve des listes structurées.
-- **Liens** : intitulé et URL.
+Le bouton **Données brutes** distingue les six champs utilisés par l'application du snapshot de la source ; il permet de copier le brut disponible. Les anciens enregistrements ou connecteurs sans brut individuel l'indiquent explicitement. Le crayon de modification permet de corriger intitulé, entreprise, lieu, expérience, contrat et télétravail ; une correction est prioritaire sur les extractions futures. L'édition ne relance pas automatiquement une analyse payante. Consulter **Voir l'annonce originale** pour vérifier les informations ou candidater.
 
-Chaque fiche et chaque catégorie du profil indiquent leur nombre de tokens à
-côté du compteur d'entrées, à partir du tokenizer du modèle sélectionné. Les
-comptages portent exclusivement sur les informations enregistrées et sont
-recalculés après une modification. La somme des fiches prises isolément peut
-différer légèrement du total du profil en raison des frontières de tokenisation.
+Si l'éditeur de prompts est actif, le bouton à côté de la tâche permet de consulter et modifier les prompts ; les changements d'analyse sont propres à l'annonce. Le compteur d'entrée, lorsqu'il est actif, utilise le tokenizer Ollama, et n'est pas estimé pour les fournisseurs distants. Voir [Analyse IA](analyse-pipeline-v3.md) et [Configuration](configuration.md#options-de-linterface).
 
-Le nombre de caractères s'affiche sous chaque champ texte. Enregistrer une fiche
-modifie immédiatement **`config/profile.yaml`** ; PostgreSQL n'est pas utilisé
-pour le profil. Les dates sans fin correspondent aux expériences ou formations
-en cours.
+### Préparer et suivre la candidature
 
-En bas de page, trois lignes discrètes indiquent le **modèle LLM**, sa
-fenêtre de contexte configurée et le nombre de tokens du profil enregistré.
-Le comptage est déclenché après chargement de la page, jamais pendant la saisie.
-Il exclut l'annonce et les instructions de matching.
+1. Sur une annonce analysée, utiliser **Générer le CV**, choisir français ou anglais, relire et recompiler si nécessaire ; exporter le PDF conforme. Voir [CV](generation-cv.md).
+2. Utiliser **Générer la lettre de motivation** sur la fiche ou dans la fenêtre CV ; choisir lettre PDF/LaTeX ou message court, puis la langue. Un CV n'est pas obligatoire. Voir [Lettres et messages](generation-lettres.md).
+3. Avec `document_storage: true`, retrouver les dernières versions dans **Documents de candidature**. Les rouvrir ou télécharger ne relance pas le LLM. Voir [Documents](documents-candidature.md).
+4. Après avoir envoyé effectivement la candidature à l'extérieur de Job Assistant, cliquer sur la coche près de **Retour aux annonces**. La coche verte de la colonne Post. indique l'état et la date ; cliquer à nouveau dans la fiche pour annuler le marquage. La génération d'un document ne marque pas automatiquement l'offre comme postulée.
 
-### Importer ponctuellement un CV
+### Rejeter ou supprimer
 
-Sélectionner un PDF contenant du texte ou un DOCX. Ollama propose des expériences,
-formations, projets, langues, compétences, qualités et liens. Les propositions sont
-**modifiables** et **sélectionnables individuellement**. Confirmer les propositions
-voulues ; les doublons sont comparés aux informations déjà présentes. Les descriptions
-des fiches existantes ne sont pas écrasées silencieusement.
+**Rejeter** écarte l'offre de la liste active tout en conservant les informations, analyses et documents. Le filtre Annonces rejetées permet de la restaurer. **Supprimer définitivement** efface l'annonce et les données associées (dont les documents conservés) après confirmation ; une collecte future peut alors réimporter cette offre. Ne pas confondre rejet et statut postulée.
 
-Le fichier importé et sa transcription ne sont pas enregistrés par la nouvelle
-interface, ni sur disque, ni en PostgreSQL. Fermer la page de propositions sans
-valider n'ajoute rien au profil. Les PDF scannés nécessitant un OCR ne sont pas
-pris en charge.
+## 5. Doublons, classement et notifications
 
-### Scores Ollama sur une annonce
+**Doublons** présente des rapprochements possibles sans fusion automatique. **Classement** applique des règles déterministes (intitulé, pays, contrat, télétravail, compétences, expérience) à une recherche sélectionnée ; ce score est distinct des deux scores LLM. L'interface de classement possède déjà une commande d'analyse des dix premières offres ; elle est distincte d'une réanalyse générale des résultats existants. **Notifications** affiche les alertes pour les nouvelles offres pertinentes ; elles ne constituent pas une candidature ou un envoi d'e-mail automatique.
 
-L'analyse locale fournit deux scores indépendants : **compatibilité des compétences**
-(au regard des exigences extraites de l'annonce) et **adéquation aux aspirations**
-(au regard de la présentation professionnelle). Chaque correspondance est liée à
-un extrait réel de l'annonce et, le cas échéant, du profil. En l'absence de
-preuves suffisantes, la dimension est marquée « Non évaluée » plutôt que de
-présenter une certitude injustifiée. Ces scores restent indicatifs.
+## 6. Aller plus loin
 
-## Notifications
-
-`/notifications` présente les alertes locales associées aux nouvelles offres pertinentes pour des recherches actives, à leur statut et au seuil `minimum_score`. Une offre enregistrée ne génère pas nécessairement une notification. Les offres déjà présentes ne déclenchent pas rétroactivement de nouvelles alertes.
-
-## Commandes en ligne utiles
-
-```powershell
-# Collecter sans modifier PostgreSQL
-docker compose run --rm app job-assistant collect --source exemple_smartrecruiters --diagnostics --show-incompatible
-
-# Collecter et enregistrer les annonces ciblées
-docker compose run --rm app job-assistant collect --save --diagnostics
-
-# Consulter et classer
-docker compose run --rm app job-assistant jobs list
-docker compose run --rm app job-assistant jobs rank --search ai_junior_france --min-score 0
-docker compose run --rm app job-assistant runs list
-
-# Examiner les anciennes offres hors cible, sans suppression
-docker compose run --rm app job-assistant jobs prune-off-target
-```
-
-La commande `jobs prune-off-target --apply` supprime des données : effectuer une sauvegarde et examiner l’aperçu avant toute utilisation.
-
-## Paramètres Ollama
-
-La page **Paramètres** comporte un seul jeu de réglages LLM pour toutes les tâches. Le sélecteur de modèle affiche les
-modèles installés dans Ollama ; les modèles manquants sont désactivés. Le curseur
-de contexte propose uniquement les paliers du modèle choisi. Les paramètres
-sont enregistrés dans `config/llm.yaml`.
-
-Sur la fiche d'une annonce, **Analyser** ou **Réanalyser** est toujours possible.
-Une analyse terminée reste visible pendant une nouvelle tentative ; elle n'est
-remplacée qu'après réussite. Si Ollama échoue, le résultat précédent est conservé.
+Les commandes CLI de collecte, classement et diagnostic sont décrites dans [Sources et import](sources-et-import.md) et [Exploitation](exploitation.md). Pour limiter les informations techniques affichées, régler `llm_metadata: false` ; pour conserver les documents, activer `document_storage`. Ces options sont indépendantes.
