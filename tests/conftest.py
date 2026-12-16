@@ -27,3 +27,8 @@ def isolated_web_features_configuration(monkeypatch, tmp_path):
     path = tmp_path / "web-features-default.yaml"
     path.write_text("{}\n", encoding="utf-8")
     monkeypatch.setenv("WEB_FEATURES_PATH", str(path))
+
+
+@pytest.fixture(autouse=True)
+def isolated_document_storage(monkeypatch, tmp_path):
+    monkeypatch.setenv("APPLICATION_DOCUMENTS_DIR", str(tmp_path / "application-documents"))

@@ -50,6 +50,7 @@ services:
       PERSONAL_CONFIG_PATH: /app/config/personal.yaml
       CV_COMPILER_MODE: service
       CV_JOBS_DIR: /jobs
+      APPLICATION_DOCUMENTS_DIR: /data/application-documents
     volumes:
       - ./config:/app/config:rw
       - ./data:/data

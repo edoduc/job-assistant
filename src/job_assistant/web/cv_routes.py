@@ -1,4 +1,4 @@
-"""Routes du CV personnalisé : génération et export sans persistance des documents."""
+"""Routes du CV personnalisé : génération, conservation optionnelle et export des documents."""
 
 import base64
 import io
@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -30,6 +31,7 @@ from job_assistant.cv.privacy import (
     sanitize_value,
 )
 from job_assistant.cv.prompts import CV_SYSTEM
+from job_assistant.cv.schema import CvContent
 from job_assistant.cv.versions import CV_PROMPT_VERSION, CV_SCHEMA_VERSION
 from job_assistant.domain.job import JobOffer
 from job_assistant.persistence.llm_analysis import digest, latest_for_job
@@ -38,6 +40,7 @@ from job_assistant.semantic.document_prompts import validate_overrides
 from job_assistant.semantic.llm_client import LlmError
 from job_assistant.semantic.settings import load_settings, provider_of
 from job_assistant.web.pdf_preview import install_pdf_preview, preview_fields
+from job_assistant.web.saved_documents import persist_result
 
 LOG = logging.getLogger(__name__)
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -356,14 +359,12 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                 },
             }
         basename = document_basename(personal.config.name, offer.company)
-        return JSONResponse(
-            {
-                **_serialize(build, basename, personal, metadata),
-                **preview_fields(app, build.result, basename),
-                "cv_content": sanitize_value(build.content.model_dump(mode="json"), personal)[0],
-            },
-            headers=_NO_STORE,
-        )
+        result = {
+            **_serialize(build, basename, personal, metadata),
+            **preview_fields(app, build.result, basename),
+            "cv_content": sanitize_value(build.content.model_dump(mode="json"), personal)[0],
+        }
+        return JSONResponse(persist_result(app, job_id, "cv", language, result), headers=_NO_STORE)
 
     @app.post("/jobs/{job_id}/cv/compile")
     async def compile_cv(job_id: int, request: Request):
@@ -379,17 +380,29 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
         except PersonalError:
             name = "Candidat"
         basename = document_basename(name, offer.company)
-        return JSONResponse(
-            {
-                "ok": result.ok,
-                "conform": result.ok,
-                "density": None,
-                "basename": basename,
-                **_result_fields(result),
-                **preview_fields(app, result, basename),
-            },
-            headers=_NO_STORE,
-        )
+        response = {
+            "ok": result.ok,
+            "conform": result.ok,
+            "density": None,
+            "basename": basename,
+            **_result_fields(result),
+            **preview_fields(app, result, basename),
+        }
+        language = payload.get("language")
+        if language in ("fr", "en") and app.state.features.document_storage:
+            cv_content = payload.get("cv_content")
+            cleaned = None
+            if cv_content is not None:
+                try:
+                    content = CvContent.model_validate(cv_content)
+                    personal = load_personal(include_photo=False)
+                    cleaned, _ = sanitize_value(content.model_dump(mode="json"), personal)
+                except (ValidationError, PersonalError, PrivacyError):
+                    raise HTTPException(status_code=422, detail="Contexte CV invalide") from None
+            response = persist_result(
+                app, job_id, "cv", language, {**response, "tex": tex, "cv_content": cleaned}
+            )
+        return JSONResponse(response, headers=_NO_STORE)
 
     @app.post("/jobs/{job_id}/cv/zip")
     async def zip_cv(job_id: int, request: Request):

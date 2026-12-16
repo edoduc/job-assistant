@@ -82,6 +82,7 @@ from job_assistant.web.cv_routes import install_cv_routes
 from job_assistant.web.document_routes import install_document_routes
 from job_assistant.web.features import NAVIGATION, load_features
 from job_assistant.web.profile_routes import install_profile_routes
+from job_assistant.web.saved_documents import install_saved_documents, job_key
 from job_assistant.web.settings_routes import install_settings_routes
 
 _ASSETS = Path(__file__).resolve().parent
@@ -953,11 +954,19 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
         if confirm_delete != "yes":
             raise HTTPException(status_code=422, detail="Confirmation de suppression requise")
         try:
+            key = job_key(app, job_id)
             delete_job_permanently(engine, job_id)
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            app.state.document_store.delete_all(key)
+        except OSError:
+            raise HTTPException(
+                status_code=503,
+                detail="Annonce supprimée ; nettoyage des documents locaux impossible.",
+            ) from None
         return RedirectResponse(url="/jobs", status_code=303)
 
     @app.post("/jobs/{job_id}/restore")
@@ -1185,6 +1194,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             )
 
     install_profile_routes(app, engine, render)
+    install_saved_documents(app)
     install_cv_routes(app, engine, _candidate)
     install_document_routes(app, engine, _candidate)
     install_settings_routes(app, render)

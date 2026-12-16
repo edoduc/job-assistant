@@ -131,7 +131,10 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
     )
     if not executable:
         pytest.skip("Chromium n'est pas installé")
-    http, _, _ = generated
+    from job_assistant.web.features import WebFeatures
+
+    http, app, seen = generated
+    app.state.features = WebFeatures(document_storage=True, llm_metadata=False, token_counter=False)
     save_settings(
         LlmSettings(
             analysis_model="openai:gpt-6.1-terra",
@@ -184,7 +187,9 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
 
             def preview_and_recompile(kind, filename):
                 iframe = page.locator(f"#{kind}-preview")
-                expected = re.compile(r"^/jobs/pdf-preview/[^/]+/" + re.escape(filename) + r"$")
+                expected = re.compile(
+                    r"^/jobs/pdf-preview/[^/]+/" + re.escape(filename) + r"#page=1&view=FitH$"
+                )
                 playwright.expect(iframe).to_have_attribute("src", expected)
                 original = iframe.get_attribute("src")
                 assert http.get(original).content == PDF
@@ -199,9 +204,21 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
             page.locator("#cv-open").click()
             page.locator('[data-cv-language="fr"]').click()
             preview_and_recompile("cv", "CV_Jean_Dupont_Demo_ja.pdf")
+            playwright.expect(page.locator("#cv-usage")).to_be_hidden()
+            page.locator("#cv-close").click()
+            playwright.expect(page.locator("#saved-documents-list li")).to_have_count(1)
+            page.locator("[data-doc-open]").click()
+            playwright.expect(page.locator("#cv-dialog")).to_be_visible()
+            assert len(seen) == 1
             page.locator("#cv-close").click()
             page.locator("#letter-open").click()
             page.locator('[data-letter-kind="letter"][data-letter-language="en"]').click()
             preview_and_recompile("letter", "Lettre_motivation_Jean_Dupont_Demo_ja.pdf")
+            playwright.expect(page.locator("#letter-model")).to_be_hidden()
+            page.locator("#letter-close").click()
+            playwright.expect(page.locator("#saved-documents-list li")).to_have_count(2)
+            page.get_by_role("button", name="Ouvrir : Lettre de motivation — English").click()
+            playwright.expect(page.locator("#letter-dialog")).to_be_visible()
+            playwright.expect(page.locator("#letter-source")).not_to_have_value("")
         finally:
             browser.close()

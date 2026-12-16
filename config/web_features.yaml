@@ -14,3 +14,7 @@ tabs:
 prompt_editor: false
 # Le compteur est de toute façon masqué pour les modèles en ligne.
 token_counter: false
+# Affichage des informations techniques (hors page Paramètres).
+llm_metadata: true
+# Opt-in : conserver les derniers documents dans data/application-documents/.
+document_storage: true

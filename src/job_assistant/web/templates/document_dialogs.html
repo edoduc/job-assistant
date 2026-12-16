@@ -20,7 +20,7 @@
 {% endif %}
 <dialog id="letter-choice" class="offer-preview cv-language">
   <h2>Générer la lettre de motivation</h2>
-  <p class="muted small">Choisis le format et la langue. Les coordonnées restent locales. Le dernier CV généré dans cette page est utilisé s'il existe.</p>
+  <p class="muted small">Choisis le format et la langue. Les coordonnées restent locales. {% if features.document_storage %}Un CV personnalisé déjà conservé pour cette annonce est utilisé s'il existe, en privilégiant la même langue.{% else %}Le dernier CV généré dans cette page est utilisé s'il existe.{% endif %}</p>
   <label for="message-max-chars">Nombre maximal de caractères (message au recruteur uniquement)</label>
   <input id="message-max-chars" type="number" min="1" step="1" inputmode="numeric"
          placeholder="Sans limite explicite" aria-describedby="message-max-chars-help">
@@ -50,6 +50,7 @@
     <button type="button" id="letter-recompile" disabled>Recompiler</button>
     <button type="button" id="letter-save-tex" disabled>Enregistrer le LaTeX</button>
     <button type="button" id="letter-save-pdf" disabled>Enregistrer le PDF</button>
+    {% if features.document_storage %}<button type="button" id="message-keep" hidden>Conserver les modifications</button>{% endif %}
     <button type="button" id="message-copy" hidden>Copier le texte</button>
     <button type="button" id="message-save" hidden>Enregistrer le TXT</button>
     <button type="button" class="secondary" id="letter-close">Fermer</button>

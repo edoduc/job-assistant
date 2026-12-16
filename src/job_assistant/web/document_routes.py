@@ -42,6 +42,7 @@ from job_assistant.web.cv_routes import (
     safe_basename,
 )
 from job_assistant.web.pdf_preview import preview_fields
+from job_assistant.web.saved_documents import latest_cv, persist_result
 
 _NO_STORE = {"Cache-Control": "no-store"}
 
@@ -85,6 +86,9 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
             payload = {**payload, "density_request": "standard"}
         else:
             cv = data.get("cv_content")
+            if cv is None:
+                saved_cv = latest_cv(app, job_id, language)
+                cv = saved_cv.get("cv_content") if saved_cv else None
             if cv is not None and len(json.dumps(cv, ensure_ascii=False)) > 100000:
                 raise ValueError("Contenu CV trop volumineux")
             try:
@@ -218,7 +222,18 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
                 if maximum is not None and len(text) > maximum:
                     raise LetterError("Le message dépasse la limite de caractères demandée.")
                 return JSONResponse(
-                    {**result, "ok": True, "text": text, "max_chars": maximum},
+                    persist_result(
+                        app,
+                        job_id,
+                        kind,
+                        language,
+                        {
+                            **result,
+                            "ok": True,
+                            "text": text,
+                            "max_chars": maximum,
+                        },
+                    ),
                     headers=_NO_STORE,
                 )
 
@@ -250,17 +265,17 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
                 cancelled=request.is_disconnected,
                 reference=reference,
             )
+            response = {
+                **result,
+                "tex": tex,
+                "ok": compiled.ok,
+                "conform": compiled.ok,
+                "steps": steps,
+                **_result_fields(compiled),
+                **preview_fields(app, compiled, basename),
+            }
             return JSONResponse(
-                {
-                    **result,
-                    "tex": tex,
-                    "ok": compiled.ok,
-                    "conform": compiled.ok,
-                    "steps": steps,
-                    **_result_fields(compiled),
-                    **preview_fields(app, compiled, basename),
-                },
-                headers=_NO_STORE,
+                persist_result(app, job_id, kind, language, response), headers=_NO_STORE
             )
         except CvCancelled:
             raise HTTPException(status_code=499, detail="Génération interrompue") from None
@@ -294,13 +309,14 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
         except PersonalError:
             name = "Candidat"
         basename = document_basename(name, offer.company, letter=True)
-        return JSONResponse(
-            {
-                "ok": result.ok,
-                "conform": result.ok,
-                "basename": basename,
-                **_result_fields(result),
-                **preview_fields(app, result, basename),
-            },
-            headers=_NO_STORE,
-        )
+        response = {
+            "ok": result.ok,
+            "conform": result.ok,
+            "basename": basename,
+            **_result_fields(result),
+            **preview_fields(app, result, basename),
+        }
+        language = data.get("language")
+        if language in ("fr", "en"):
+            response = persist_result(app, job_id, "letter", language, {**response, "tex": tex})
+        return JSONResponse(response, headers=_NO_STORE)

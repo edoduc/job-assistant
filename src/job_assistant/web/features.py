@@ -35,6 +35,8 @@ class WebFeatures(BaseModel):
     tabs: Tabs = Field(default_factory=Tabs)
     prompt_editor: StrictBool = True
     token_counter: StrictBool = True
+    llm_metadata: StrictBool = True
+    document_storage: StrictBool = False
 
     @property
     def home(self) -> str | None:

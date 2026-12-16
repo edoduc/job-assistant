@@ -11,3 +11,7 @@ tabs:
   settings: true
 prompt_editor: true
 token_counter: true
+# Affichage des informations techniques (hors page Paramètres).
+llm_metadata: true
+# Opt-in : conserver les derniers documents dans data/application-documents/.
+document_storage: false

@@ -222,9 +222,10 @@
     if (!response.ok) throw new Error('Comptage indisponible');
     return response.json();
   }).then((data) => {
-    document.getElementById('profile-llm-model').textContent = data.model;
-    document.getElementById('profile-llm-context').textContent =
-      Number(data.context_used).toLocaleString('fr-FR');
+    const model = document.getElementById('profile-llm-model');
+    const context = document.getElementById('profile-llm-context');
+    if (model) model.textContent = data.model;
+    if (context) context.textContent = Number(data.context_used).toLocaleString('fr-FR');
     document.getElementById('profile-llm-tokens').textContent = data.tokens === null ?
       'Indisponible' :
       `${data.method === 'limite de contexte' ? '≥ ' : ''}` +

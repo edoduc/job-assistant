@@ -50,7 +50,7 @@
     <div class="cv-upload-progress" id="cv-upload-progress" role="status" aria-live="polite" hidden>
       <span class="loader" aria-hidden="true"></span>
       <span class="cv-progress-message">Analyse du CV en cours
-        <small>Modèle : <strong>{{ cv_model_name }}</strong></small>
+        {% if features.llm_metadata %}<small>Modèle : <strong>{{ cv_model_name }}</strong></small>{% endif %}
       </span>
     </div>
   </form>
@@ -184,8 +184,8 @@
 {% endfor %}
 {% if show_token_counter %}<div class="profile-token-summary" aria-label="Informations LLM du profil">
   <div class="profile-token-use">
-    <span>Modèle LLM : <span id="profile-llm-model">—</span></span>
-    <span>Fenêtre max de contexte : <span id="profile-llm-context">—</span> tokens</span>
+    {% if features.llm_metadata %}<span>Modèle LLM : <span id="profile-llm-model">—</span></span>{% endif %}
+    {% if features.llm_metadata %}<span>Fenêtre max de contexte : <span id="profile-llm-context">—</span> tokens</span>{% endif %}
     <span>Tokens du profil : <span id="profile-llm-tokens">Calcul…</span></span>
   </div>
 </div>

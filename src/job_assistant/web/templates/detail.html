@@ -80,7 +80,7 @@
     <p>Rejeter : retirer de la liste active, conserver l'annonce et son analyse. Restauration possible depuis les annonces rejetées.</p>
     <form action="/jobs/{{ stored.id }}/reject" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="secondary">Rejeter</button></form>
     {% endif %}
-    <p>Supprimer définitivement : effacer l'annonce et ses analyses de la base. Cette action est irréversible. Une collecte ultérieure peut retrouver l'annonce.</p>
+    <p>Supprimer définitivement : effacer l'annonce, ses analyses et les documents conservés localement. Cette action est irréversible. Une collecte ultérieure peut retrouver l'annonce.</p>
     <form action="/jobs/{{ stored.id }}/delete" method="post" id="offer-delete-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="check"><input type="checkbox" name="confirm_delete" value="yes" required> Confirmer la suppression définitive</label>
@@ -104,7 +104,7 @@
   <section class="semantic-panel">
     <h2>Analyse de l'annonce</h2>
     {% if semantic_activity and semantic_activity.status == 'FAILED' %}
-      <p class="muted" role="alert">Dernière analyse échouée : {{ semantic_activity.error }}</p>
+      <p class="muted" role="alert">Dernière analyse échouée : {% if features.llm_metadata %}{{ semantic_activity.error }}{% else %}Consulte les paramètres ou relance l’analyse.{% endif %}</p>
     {% endif %}
     {% macro bullets(items) %}{% if items %}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}{% endmacro %}
     {% macro group(title, items, tone='') %}{% if items %}<h4 class="analysis-sub {{ tone }}">{{ title }}</h4>{{ bullets(items) }}{% endif %}{% endmacro %}
@@ -122,8 +122,8 @@
       {% set info = r.additional_information %}
       {% set concl = r.conclusion %}
       {% set usage = r.get('analysis_metadata', {}) %}
-      <p class="muted small">Modèle : {{ semantic.model }}{% if r.get('analysis_seconds') is not none %}{% set seconds = r.analysis_seconds|round|int %} · Durée d’analyse : {{ seconds }} seconde{{ 's' if seconds > 1 }}{% endif %}{% if usage.get('cost_usd_estimate') is not none %} · Coût estimé : ${{ '%.5f'|format(usage.cost_usd_estimate) }}{% endif %}{% if usage.get('input_tokens') is not none %} · Tokens : {{ usage.input_tokens }} entrée{% if usage.cached_input_tokens %} ({{ usage.cached_input_tokens }} en cache){% endif %} / {{ usage.output_tokens or 0 }} sortie{% if usage.reasoning_tokens %}, dont {{ usage.reasoning_tokens }} raisonnement{% endif %}{% endif %}</p>
-      {% if usage.get('debug_trace') %}<details class="analysis-debug"><summary>Trace de debug LLM</summary><pre class="offer-raw-data">{{ usage.debug_trace | tojson(indent=2) }}</pre></details>{% endif %}
+      {% if features.llm_metadata %}<p class="muted small">Modèle : {{ semantic.model }}{% if r.get('analysis_seconds') is not none %}{% set seconds = r.analysis_seconds|round|int %} · Durée d’analyse : {{ seconds }} seconde{{ 's' if seconds > 1 }}{% endif %}{% if usage.get('cost_usd_estimate') is not none %} · Coût estimé : ${{ '%.5f'|format(usage.cost_usd_estimate) }}{% endif %}{% if usage.get('input_tokens') is not none %} · Tokens : {{ usage.input_tokens }} entrée{% if usage.cached_input_tokens %} ({{ usage.cached_input_tokens }} en cache){% endif %} / {{ usage.output_tokens or 0 }} sortie{% if usage.reasoning_tokens %}, dont {{ usage.reasoning_tokens }} raisonnement{% endif %}{% endif %}</p>{% endif %}
+      {% if features.llm_metadata and usage.get('debug_trace') %}<details class="analysis-debug"><summary>Trace de debug LLM</summary><pre class="offer-raw-data">{{ usage.debug_trace | tojson(indent=2) }}</pre></details>{% endif %}
       <div class="analysis-scores">
         {{ score_card('Compatibilité technique', tf.score, tf.get('confidence')) }}
         {{ score_card('Compatibilité aspirations', cf.score, cf.get('confidence')) }}
@@ -166,8 +166,8 @@
       {{ group('Contre / réserves', concl.points_of_caution, 'warn') }}
       {% endif %}
     {% elif semantic and semantic.status == 'SUCCESS' and semantic.result %}
-    {% if semantic.result.get("diagnostics") %}<details><summary>Diagnostic de l’analyse</summary><pre class="offer-raw-data">{{ semantic.result.diagnostics | tojson(indent=2) }}</pre></details>{% endif %}
-      <p class="muted small">Modèle : {{ semantic.model }} · analyse au format précédent : relance l'analyse pour obtenir le nouveau format.</p>
+    {% if features.llm_metadata and semantic.result.get("diagnostics") %}<details><summary>Diagnostic de l’analyse</summary><pre class="offer-raw-data">{{ semantic.result.diagnostics | tojson(indent=2) }}</pre></details>{% endif %}
+      <p class="muted small">{% if features.llm_metadata %}Modèle : {{ semantic.model }} · {% endif %}analyse au format précédent : relance l'analyse pour obtenir le nouveau format.</p>
       <div class="profile-columns semantic-scores">
         <div class="panel padded"><strong>Compatibilité compétences</strong><p><strong>{{ (semantic.result.skills_score|string + '/100') if semantic.result.skills_score is not none else 'Non évaluée' }}</strong></p></div>
         <div class="panel padded"><strong>Adéquation aux aspirations</strong><p><strong>{{ (semantic.result.aspirations_score|string + '/100') if semantic.result.aspirations_score is not none else 'Non évaluée' }}</strong></p></div>
@@ -192,7 +192,7 @@
       <p class="muted">Aucune analyse terminée pour cette annonce.</p>
     {% endif %}
     {% set cv_ready = semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
-    <div class="task-controls{% if not features.prompt_editor %} no-prompt-editor{% endif %}" id="document-tasks" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}">
+    <div class="task-controls{% if not features.prompt_editor %} no-prompt-editor{% endif %}" id="document-tasks" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}" data-llm-metadata="{{ 'true' if features.llm_metadata else 'false' }}">
       {% for task, label in [('analysis', 'Réanalyser' if semantic else 'Analyser'), ('cv', 'Générer le CV'), ('letter', 'Générer la lettre de motivation')] %}
       {% set entry = task_settings[task] %}
       {% set provider = provider_of(entry.model) %}
@@ -211,7 +211,7 @@
         <button type="button" class="icon-action icon-edit task-prompt" id="{% if task == 'analysis' %}analysis-prompt-open{% else %}{{ task }}-prompt-open{% endif %}" title="Consulter et modifier les prompts — {{ label }}" aria-label="Consulter et modifier les prompts — {{ label }}" {% if task == 'cv' and not cv_ready %}disabled{% endif %}>{{ prompt_icon() }}</button>
         {% endif %}
         <div class="task-model">
-          <p class="muted small analysis-model-summary">Modèle : {{ entry.model }}{% if provider == 'openai' %} | Raisonnement : {{ entry.reasoning_effort }}{% elif provider == 'ollama' %} | Fenêtre de contexte : {{ entry.num_ctx }} tokens{% endif %}</p>
+          {% if features.llm_metadata %}<p class="muted small analysis-model-summary">Modèle : {{ entry.model }}{% if provider == 'openai' %} | Raisonnement : {{ entry.reasoning_effort }}{% elif provider == 'ollama' %} | Fenêtre de contexte : {{ entry.num_ctx }} tokens{% endif %}</p>{% endif %}
           {% if features.token_counter and provider == 'ollama' and (task != 'cv' or cv_ready) %}
           <div class="context-breakdown task-context" id="{{ task }}-context" data-job-id="{{ stored.id }}" data-max="{{ entry.num_ctx }}" data-task="{{ task }}">
             <div class="context-caption" id="{{ task }}-context-caption"></div>
@@ -231,6 +231,24 @@
       </div>
       {% endif %}
     </div>
+    {% if features.document_storage %}
+    <section class="saved-documents" id="saved-documents" aria-labelledby="saved-documents-title">
+      <h3 id="saved-documents-title">Documents de candidature</h3>
+      <p class="muted small">Dernière version conservée par type et par langue. Réouverture sans nouvel appel LLM.</p>
+      <p id="saved-documents-status" class="muted small" role="status">Chargement…</p>
+      <ul id="saved-documents-list" class="saved-document-list"></ul>
+      <template id="saved-document-row">
+        <li class="saved-document-row">
+          <div class="saved-document-info"><strong data-doc-title></strong><span class="muted small" data-doc-date></span></div>
+          <div class="saved-document-actions">
+            <button type="button" class="icon-action icon-edit" data-doc-open title="Ouvrir" aria-label="Ouvrir">{{ edit_icon() }}</button>
+            <button type="button" class="icon-action icon-edit" data-doc-download title="Télécharger" aria-label="Télécharger"><svg class="action-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></button>
+            <button type="button" class="icon-action icon-delete" data-doc-delete title="Supprimer" aria-label="Supprimer">{{ delete_icon() }}</button>
+          </div>
+        </li>
+      </template>
+    </section>
+    {% endif %}
     {% if features.prompt_editor %}
     <dialog id="analysis-prompt-dialog" class="offer-preview prompt-dialog">
       <div class="offer-preview-header">
@@ -285,11 +303,11 @@
     <div class="analysis-overlay-content">
       <span class="analysis-spinner" aria-hidden="true"></span>
       <strong>Analyse de l'annonce en cours</strong>
-      <span>Modèle : {{ semantic_activity.model if semantic_activity and semantic_activity.status in ['PENDING','RUNNING'] else model_settings.model }}</span>
+      {% if features.llm_metadata %}<span>Modèle : {{ semantic_activity.model if semantic_activity and semantic_activity.status in ['PENDING','RUNNING'] else model_settings.model }}</span>{% endif %}
       
     </div>
   </div>
-  {% if semantic and semantic.status == 'SUCCESS' and semantic.result and semantic.result.get('technical_fit') %}
+  {% if features.document_storage or cv_ready %}
   <dialog id="cv-language-dialog" class="offer-preview cv-language">
     <h2>Générer le CV</h2>
     <p class="muted small">Choisis la langue du CV. Seules tes données professionnelles, l'annonce et son analyse sont envoyées au modèle : nom, contacts, photo et loisirs restent en local.</p>
@@ -299,7 +317,7 @@
       <button type="button" class="secondary" id="cv-language-cancel">Annuler</button>
     </div>
   </dialog>
-  <dialog id="cv-dialog" class="offer-preview cv-dialog" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}">
+  <dialog id="cv-dialog" class="offer-preview cv-dialog" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}" data-llm-metadata="{{ 'true' if features.llm_metadata else 'false' }}">
     <div class="offer-preview-header">
       <h2 id="cv-title">CV personnalisé</h2>
       <span class="cv-status" id="cv-status" role="status"></span>

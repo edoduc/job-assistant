@@ -4,7 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const openButton = $('cv-open');
   const dialog = $('cv-dialog');
-  if (!openButton || !dialog) return;
+  if (!dialog) return;
+  const showMetadata = dialog.dataset.llmMetadata !== 'false';
 
   const languageDialog = $('cv-language-dialog');
   const source = $('cv-source');
@@ -51,7 +52,7 @@
     buttons.zip.disabled = !ready;
     buttons.pdf.disabled = !ready;
     buttons.close.disabled = false;
-    $('cv-letter').disabled = !ready || !window.jobDocumentState?.cv;
+    $('cv-letter').disabled = !ready;
   }
 
   function setBusy(busy, text) {
@@ -98,13 +99,14 @@
     clearPreview();
     state.basename = result.basename || state.basename;
     const notes = [...(result.errors || []), ...(result.warnings || [])];
+    if (result.storage_warning) notes.push(result.storage_warning);
     state.compiled = null;
     if (result.pdf_base64) {
       const blob = pdfBlob(result.pdf_base64);
       state.compiled = {tex, blob, conform: Boolean(result.conform)};
       // L’URL HTTP nommée donne au visionneur natif le même nom que l’export.
       if (!result.preview_url) state.previewUrl = URL.createObjectURL(blob);
-      preview.src = result.preview_url || state.previewUrl;
+      preview.src = (result.preview_url || state.previewUrl) + '#page=1&view=FitH';
       previewNote.textContent = '';
     } else {
       previewNote.textContent = 'Aucun aperçu : corrige le code LaTeX puis recompile.';
@@ -113,7 +115,7 @@
     statusLine.className = `cv-status ${result.conform ? 'ok' : 'ko'}`;
     showMessages(notes, 'ko');
     logBox.textContent = [...(result.steps || []), result.log || ''].filter(Boolean).join('\n\n');
-    details.hidden = !logBox.textContent;
+    details.hidden = !showMetadata || !logBox.textContent;
   }
 
   function markStale() {
@@ -156,8 +158,10 @@
     const tex = source.value;
     setBusy(true, 'Compilation en cours…');
     try {
-      const result = await post('compile', {tex});
+      const result = await post('compile', {tex, language: state.language, cv_content: state.cvContent});
       applyResult(result, tex);
+      if (result.conform && !result.storage_warning && window.jobDocumentState?.storageEnabled) state.savedTex = tex;
+      window.jobDocumentState?.refreshSaved();
     } catch (error) {
       showMessages([error.message], 'ko');
     } finally {
@@ -205,11 +209,65 @@
     dialog.close();
   }
 
+  function loadResult(result, language) {
+    state.language = language;
+    state.cvContent = result.cv_content || null;
+    $('cv-title').textContent = `CV personnalisé (${labels[language]})`;
+    state.basename = result.basename || 'cv';
+    if (window.jobDocumentState) {
+      window.jobDocumentState.cv = {content: result.cv_content, language};
+      window.jobDocumentState.refresh('letter');
+      window.jobDocumentState.refresh('cv', {language});
+    }
+    state.hasContent = true;
+    source.value = result.tex;
+    state.savedTex = result.tex;
+    workspace.hidden = false;
+    applyResult(result, result.tex);
+    const debugTrace = result.generation_metadata?.debug_trace;
+    debugDetails.hidden = !showMetadata || !debugTrace;
+    debugBox.textContent = debugTrace ? JSON.stringify(debugTrace, null, 2) : '';
+    const metadata = result.generation_metadata || {};
+    const usage = [];
+    if (metadata.input_tokens !== null && metadata.input_tokens !== undefined) {
+      usage.push(`${metadata.input_tokens} tokens entrée`);
+    }
+    if (metadata.output_tokens !== null && metadata.output_tokens !== undefined) {
+      usage.push(`${metadata.output_tokens} sortie`);
+    }
+    if (metadata.reasoning_tokens) usage.push(`${metadata.reasoning_tokens} raisonnement`);
+    if (metadata.cost_usd_estimate !== null && metadata.cost_usd_estimate !== undefined) {
+      usage.push(`CV estimé $${Number(metadata.cost_usd_estimate).toFixed(5)} USD`);
+    }
+    if (metadata.candidature_cost_usd_estimate !== null &&
+        metadata.candidature_cost_usd_estimate !== undefined) {
+      const partial = metadata.candidature_cost_complete ? '' : ' (partiel)';
+      usage.push(
+        `Candidature estimée $${Number(metadata.candidature_cost_usd_estimate).toFixed(5)} USD${partial}`
+      );
+    }
+    usageLine.textContent = usage.length ? `${metadata.model || ''} · ${usage.join(' · ')}` : '';
+    usageLine.hidden = !showMetadata || usage.length === 0;
+    const notices = [...(result.notices || [])];
+    if (result.error) notices.unshift(result.error);
+    if (result.storage_warning) notices.push(result.storage_warning);
+    showMessages([...notices, ...(result.errors || []), ...(result.warnings || [])],
+      result.conform ? '' : 'ko');
+    refreshButtons();
+  }
+  window.openSavedCv = (result) => {
+    if (state.busy || (isDirty() && !confirm('Remplacer les modifications non enregistrées ?'))) return;
+    loadResult(result, result.language);
+    if (!dialog.open) dialog.showModal();
+  };
+
   async function generate(language) {
     if (isDirty() && !window.confirm(
       'Générer un nouveau CV écrasera les modifications non enregistrées du LaTeX. Continuer ?')) {
       return;
     }
+    state.hasContent = false; state.compiled = null; workspace.hidden = true;
+    clearPreview(); usageLine.hidden = true; debugDetails.hidden = true; details.hidden = true;
     state.language = language;
     $('cv-title').textContent = `CV personnalisé (${labels[language]})`;
     if (!dialog.open) dialog.showModal();
@@ -219,48 +277,11 @@
     setBusy(true, 'Génération du CV en cours (modèle, mise en page, compilation)…');
     try {
       const result = await post('generate', {language, prompts: window.jobDocumentState?.prompts('cv') || {}}, state.controller.signal);
-      state.basename = result.basename || 'cv';
-      if (window.jobDocumentState) {
-        window.jobDocumentState.cv = {content: result.cv_content, language};
-        window.jobDocumentState.refresh('letter');
-        window.jobDocumentState.refresh('cv', {language});
-      }
-      state.hasContent = true;
-      source.value = result.tex;
-      state.savedTex = result.tex;
-      workspace.hidden = false;
-      applyResult(result, result.tex);
-      const debugTrace = result.generation_metadata?.debug_trace;
-      debugDetails.hidden = !debugTrace;
-      debugBox.textContent = debugTrace ? JSON.stringify(debugTrace, null, 2) : '';
-      const metadata = result.generation_metadata || {};
-      const usage = [];
-      if (metadata.input_tokens !== null && metadata.input_tokens !== undefined) {
-        usage.push(`${metadata.input_tokens} tokens entrée`);
-      }
-      if (metadata.output_tokens !== null && metadata.output_tokens !== undefined) {
-        usage.push(`${metadata.output_tokens} sortie`);
-      }
-      if (metadata.reasoning_tokens) usage.push(`${metadata.reasoning_tokens} raisonnement`);
-      if (metadata.cost_usd_estimate !== null && metadata.cost_usd_estimate !== undefined) {
-        usage.push(`CV estimé $${Number(metadata.cost_usd_estimate).toFixed(5)} USD`);
-      }
-      if (metadata.candidature_cost_usd_estimate !== null &&
-          metadata.candidature_cost_usd_estimate !== undefined) {
-        const partial = metadata.candidature_cost_complete ? '' : ' (partiel)';
-        usage.push(
-          `Candidature estimée $${Number(metadata.candidature_cost_usd_estimate).toFixed(5)} USD${partial}`
-        );
-      }
-      usageLine.textContent = usage.length ? `${metadata.model || ''} · ${usage.join(' · ')}` : '';
-      usageLine.hidden = usage.length === 0;
-      const notices = [...(result.notices || [])];
-      if (result.error) notices.unshift(result.error);
-      showMessages([...notices, ...(result.errors || []), ...(result.warnings || [])],
-        result.conform ? '' : 'ko');
+      loadResult(result, language);
+      window.jobDocumentState?.refreshSaved();
     } catch (error) {
       const aborted = error && error.name === 'AbortError';
-      showMessages([aborted ? 'Génération annulée.' : error.message], 'ko');
+      showMessages([aborted ? 'Génération annulée.' : showMetadata ? error.message : 'Génération impossible. Vérifie les paramètres LLM.'], 'ko');
       if (!state.hasContent) {
         workspace.hidden = true;
         statusLine.textContent = '';
@@ -271,7 +292,7 @@
     }
   }
 
-  openButton.addEventListener('click', () => languageDialog.showModal());
+  openButton?.addEventListener('click', () => languageDialog.showModal());
   $('cv-language-cancel').addEventListener('click', () => languageDialog.close());
   languageDialog.querySelectorAll('[data-cv-language]').forEach((button) => {
     button.addEventListener('click', () => {
