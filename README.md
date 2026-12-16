@@ -1,3 +1,6 @@
+
+
+
 # Job Assistant
 
 **Français** · [English](README.en.md)
@@ -6,7 +9,10 @@ Assistant personnel de recherche d'emploi : centraliser les annonces, évaluer l
 
 ## Démonstration
 
-[Voir la démonstration vidéo (MP4, 59 secondes)](docs/assets/job-assistant-demo.mp4)
+Découvrez le parcours complet, de l'analyse d'une annonce
+à la préparation d'une candidature personnalisée.
+
+https://github.com/user-attachments/assets/f7058cdc-4106-448f-98fd-a0ee86800ca2
 
 Du profil professionnel au suivi de candidature : ouverture d'une annonce, analyse automatique, CV personnalisé, lettre de motivation et marquage de l'offre comme postulée. Les annotations de la vidéo sont en anglais ; l'interface reste en français.
 
