@@ -6,7 +6,10 @@ A personal job search assistant: centralize job postings, assess their fit with 
 
 ## Product demo
 
-[Watch the product demo (MP4, 59 seconds)](docs/assets/job-assistant-demo.mp4)
+Discover the complete process, from analyzing a job posting
+to preparing a tailored application.
+
+https://github.com/user-attachments/assets/f7058cdc-4106-448f-98fd-a0ee86800ca2
 
 From the professional profile to application tracking: opening a job posting, automatic analysis, tailored resume, cover letter, and marking the job as applied. The video has English captions; the application interface is in French.
 
