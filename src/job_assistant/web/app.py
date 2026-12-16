@@ -92,6 +92,11 @@ _CSS_REVISION = sha256((_ASSETS / "static" / "app.css").read_bytes()).hexdigest(
 _PROFILE_JS_REVISION = sha256((_ASSETS / "static" / "profile.js").read_bytes()).hexdigest()[:16]
 _TEMPLATES.env.globals.update(
     app_version=__version__,
+    demo_pointer_enabled=lambda: os.getenv("JOB_ASSISTANT_DEMO") == "1",
+    demo_recording_enabled=lambda: (
+        os.getenv("JOB_ASSISTANT_DEMO") == "1"
+        and os.getenv("JOB_ASSISTANT_DEMO_RECORDING", "1") == "1"
+    ),
     city_name=city_name,
     css_revision=_CSS_REVISION,
     profile_js_revision=_PROFILE_JS_REVISION,

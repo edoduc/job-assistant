@@ -44,3 +44,6 @@ __pycache__
 *.pfx
 id_rsa
 id_ed25519
+
+# Demo fixtures and runtime are mounted, never baked into the image.
+/demo/

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% set show_token_counter = show_token_counter and not demo_recording_enabled() %}
 {% from "action_icons.html" import edit_icon, delete_icon, add_icon %}
 {% set sections = [
   ('experiences', 'Expériences professionnelles', [('id','Identifiant stable'),('job_title','Intitulé du poste'),('organization','Employeur'),('url','Site web de l’employeur'),('start_date','Date de début'),('end_date','Date de fin'),('description','Missions et réalisations'),('mandatory','Expérience obligatoire'),('include_by_default','Inclure par défaut'),('experience_type','Type d’expérience'),('parent_experience','Identifiant de l’expérience parente'),('cv_highlights','Réalisations protégées (français, une par ligne)'),('cv_highlights_en','Réalisations protégées (anglais, même ordre)'),('cv_priority','Priorité éditoriale')]),
@@ -50,7 +51,7 @@
     <div class="cv-upload-progress" id="cv-upload-progress" role="status" aria-live="polite" hidden>
       <span class="loader" aria-hidden="true"></span>
       <span class="cv-progress-message">Analyse du CV en cours
-        <small>Modèle : <strong>{{ cv_model_name }}</strong></small>
+        {% if not demo_recording_enabled() %}<small>Modèle : <strong>{{ cv_model_name }}</strong></small>{% endif %}
       </span>
     </div>
   </form>

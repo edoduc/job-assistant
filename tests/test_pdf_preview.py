@@ -116,7 +116,8 @@ def test_preview_access_log_is_filtered():
     assert filter_.filter(record("/jobs/1"))
 
 
-def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("demo_mode", [False, True])
+def test_browser_uses_named_preview(generated, monkeypatch, demo_mode):  # noqa: F811
     import os
     import re
     import shutil
@@ -144,6 +145,11 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
         return LetterContent(paragraphs=["Une phrase de test."] * 5)
 
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)
+    if demo_mode:
+        monkeypatch.setenv("JOB_ASSISTANT_DEMO", "1")
+        monkeypatch.setenv("JOB_ASSISTANT_DEMO_RECORDING", "1")
+    else:
+        monkeypatch.delenv("JOB_ASSISTANT_DEMO", raising=False)
     html = http.get("/jobs/1").text
     css_url = re.search(r'<link rel="stylesheet" href="([^"]+)"', html)[1]
     css = http.get(css_url).text
@@ -178,13 +184,26 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
                     return new Response(data.body, {status: data.status});
                 };
                 history.replaceState = () => {};
+                const store = new Map();
+                Object.defineProperty(window, 'sessionStorage', {
+                    configurable: true, value: {
+                        get length() { return store.size; },
+                        key: index => [...store.keys()][index] ?? null,
+                        getItem: key => store.get(key) ?? null,
+                        setItem: (key, value) => store.set(key, String(value)),
+                        removeItem: key => store.delete(key),
+                    }
+                });
             }""")
             for url in dict.fromkeys(scripts):
                 page.add_script_tag(content=http.get(url).text)
 
             def preview_and_recompile(kind, filename):
                 iframe = page.locator(f"#{kind}-preview")
-                expected = re.compile(r"^/jobs/pdf-preview/[^/]+/" + re.escape(filename) + r"$")
+                suffix = r"\#page=1&view=FitH" if demo_mode else ""
+                expected = re.compile(
+                    r"^/jobs/pdf-preview/[^/]+/" + re.escape(filename) + suffix + r"$"
+                )
                 playwright.expect(iframe).to_have_attribute("src", expected)
                 original = iframe.get_attribute("src")
                 assert http.get(original).content == PDF
@@ -203,5 +222,26 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
             page.locator("#letter-open").click()
             page.locator('[data-letter-kind="letter"][data-letter-language="en"]').click()
             preview_and_recompile("letter", "Lettre_motivation_Jean_Dupont_Demo_ja.pdf")
+            if demo_mode:
+                assert not page.locator("#cv-usage").is_visible()
+                assert not page.locator("#letter-model").is_visible()
+                assert not page.locator("#letter-details").is_visible()
+                assert page.locator(".analysis-model-summary").count() == 0
+                page.locator("#letter-close").click()
+                page.keyboard.press("Alt+Shift+D")
+                library = page.locator(".demo-pdf-library")
+                assert library.is_visible()
+                assert "CV_Jean_Dupont_Demo_ja.pdf" in library.inner_text()
+                assert "Lettre_motivation_Jean_Dupont_Demo_ja.pdf" in library.inner_text()
+                for kind in ("cv", "letter"):
+                    stored = page.evaluate(
+                        "kind => JSON.parse(sessionStorage.getItem("
+                        "'job-assistant.demo-pdf.v1.1.' + kind))",
+                        kind,
+                    )
+                    assert base64.b64decode(stored["pdf"]) == PDF
+            else:
+                assert page.locator("#letter-model").is_visible()
+                assert page.locator(".analysis-model-summary").count() == 3
         finally:
             browser.close()

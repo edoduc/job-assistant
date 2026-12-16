@@ -188,11 +188,16 @@
     if (data.pdf_base64) {
       const blob = new Blob([Uint8Array.from(atob(data.pdf_base64), c => c.charCodeAt(0))], {type: 'application/pdf'});
       if (!data.preview_url) previewUrl = URL.createObjectURL(blob);
-      preview.src = data.preview_url || previewUrl;
+      const url = data.preview_url || previewUrl;
+      // A PDF Open Parameters hint; the browser's native viewer may ignore it.
+      preview.src = window.jobAssistantDemo ? url.split('#')[0] + '#page=1&view=FitH' : url;
       compiled = {tex, blob, conform: data.conform};
+      window.jobAssistantRecording?.remember("letter", data, basename);
     }
     $('letter-status').textContent = data.conform ? '1 page A4 · conforme' : `${data.pages || 0} page(s) · non conforme`;
-    $('letter-error').textContent = [...(data.errors || []), ...(data.warnings || [])].join(' · ');
+    $('letter-error').textContent = window.jobAssistantRecording
+      ? (data.conform ? '' : 'Document non conforme. Détails masqués pendant le tournage.')
+      : [...(data.errors || []), ...(data.warnings || [])].join(' · ');
     $('letter-log').textContent = [...(data.steps || []), data.log || ''].filter(Boolean).join('\n\n');
     $('letter-details').hidden = !$('letter-log').textContent;
   }
@@ -221,7 +226,7 @@
       const data = await post('/letter/generate', context('letter', choice), controller.signal);
       basename = data.basename;
       const m = data.generation_metadata || {};
-      $('letter-model').textContent = `Modèle : ${m.model || ''}${m.provider === 'openai' ? ' | Raisonnement : ' + m.reasoning_effort : m.provider === 'ollama' ? ' | Fenêtre de contexte : ' + m.num_ctx + ' tokens' : ''}${m.cv_context_used ? ' · CV personnalisé utilisé' : ' · Sans CV personnalisé'}`;
+      $('letter-model').textContent = window.jobAssistantRecording ? '' : `Modèle : ${m.model || ''}${m.provider === 'openai' ? ' | Raisonnement : ' + m.reasoning_effort : m.provider === 'ollama' ? ' | Fenêtre de contexte : ' + m.num_ctx + ' tokens' : ''}${m.cv_context_used ? ' · CV personnalisé utilisé' : ' · Sans CV personnalisé'}`;
       hasContent = true;
       if (kind === 'letter') {
         source.value = initial = data.tex;
@@ -233,7 +238,7 @@
         $('message-workspace').hidden = false;
         $('letter-status').textContent = 'Généré'; countMessage();
       }
-    } catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Génération annulée.' : error.message; }
+    } catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Génération annulée.' : (window.jobAssistantRecording ? 'Génération échouée. Détails masqués pendant le tournage.' : error.message); }
     finally { controller = null; setBusy(false); refresh('letter', choice); }
   }
   maxInput.addEventListener('input', () => maxInput.setCustomValidity(''));
@@ -257,7 +262,7 @@
     const tex = source.value;
     controller = new AbortController(); setBusy(true);
     try { result(await post('/letter/compile', {tex}, controller.signal), tex); }
-    catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Compilation annulée.' : error.message; }
+    catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Compilation annulée.' : (window.jobAssistantRecording ? 'Compilation échouée. Détails masqués pendant le tournage.' : error.message); }
     finally { controller = null; setBusy(false); }
   }
   async function saveFile(blob, name, mime, extension) {

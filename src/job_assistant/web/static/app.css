@@ -349,3 +349,14 @@ button.action-edit-label:hover{background:#edf3ff;color:#234c96}
 .task-controls.no-prompt-editor .task-row{grid-template-columns:minmax(210px,250px) minmax(0,1fr)}
 .task-controls.no-prompt-editor .task-model{grid-column:2}
 @media(max-width:780px){.task-controls.no-prompt-editor .task-row{grid-template-columns:1fr}.task-controls.no-prompt-editor .task-model{grid-column:1}}
+
+/* Recording-only: do not expose diagnostics or technical generation details. */
+body.demo-recording #cv-usage,
+body.demo-recording #letter-model,
+body.demo-recording #cv-debug-details,
+body.demo-recording #cv-details,
+body.demo-recording #letter-details { display: none !important; }
+.demo-pdf-library { width: min(1050px, 94vw); max-height: 92vh; }
+.demo-pdf-library iframe { width: 100%; height: 65vh; border: 1px solid #d5ddeb; }
+.demo-pdf-library [hidden] { display: none !important; }
+.demo-pdf-library .cv-actions { align-items: center; }

@@ -1,0 +1,177 @@
+# Fictional vacancies only. Listed in the desired initial display order.
+- slug: digital-marketing-manager
+  title: Digital Marketing Manager
+  company: Alto Commerce
+  city: Lyon
+  years: 5
+  remote_days: 2
+  favorite: true
+  description: >-
+    Alto Commerce est une enseigne fictive de distribution en ligne. Vous pilotez
+    la stratégie d'acquisition et de fidélisation, un budget média annuel et une
+    équipe de trois personnes. Vous optimisez les campagnes Google Ads et Meta Ads,
+    suivez les performances dans GA4 et Looker Studio, définissez des tests A/B et
+    coordonnez les parcours CRM dans HubSpot. Expérience du commerce en ligne,
+    maîtrise du SEO/SEA, capacité à présenter des recommandations aux métiers et
+    anglais professionnel souhaités. Priorité : croissance rentable et conversion.
+    Rémunération indicative : 48 000 à 58 000 euros bruts annuels.
+- slug: growth-marketing-manager
+  title: Growth Marketing Manager
+  company: Lumera
+  city: Paris
+  years: 5
+  remote_days: 3
+  applied: true
+  favorite: true
+  description: >-
+    Lumera est une entreprise fictive de services numériques. Construisez la feuille
+    de route de croissance, analysez le funnel de conversion et expérimentez des
+    campagnes multicanales. Vous collaborez avec les équipes produit et commerciales,
+    pilotez le CAC et le ROAS et proposez des tests A/B. Maîtrise de GA4, CRM,
+    acquisition payante et reporting. Une première expérience en SaaS B2B est un plus.
+- slug: crm-manager
+  title: CRM Manager
+  company: Vertex Retail
+  city: Lille
+  years: 4
+  remote_days: 2
+  description: >-
+    Développez les programmes de fidélisation d'un distributeur fictif. Concevez les
+    segments clients et parcours e-mail, optimisez les campagnes automatisées et
+    suivez les indicateurs de réachat. HubSpot ou équivalent, segmentation RFM,
+    analyse de performance, coordination commerciale. Connaissance de Salesforce
+    Marketing Cloud appréciée mais non obligatoire.
+- slug: acquisition-manager
+  title: Responsable acquisition
+  company: Nacre Digital
+  city: Bordeaux
+  years: 5
+  remote_days: 2
+  description: >-
+    Pilotez les budgets SEA et social ads d'une marque fictive de produits durables.
+    Analysez le coût d'acquisition et la conversion, gérez les agences partenaires,
+    structurez les expérimentations et présentez les résultats à la direction.
+    Google Ads, Meta Ads, GA4 et maîtrise des indicateurs de rentabilité demandés.
+    Connaissance des campagnes d'affiliation appréciée.
+- slug: marketing-analyst
+  title: Marketing Analyst
+  company: Rivage Analytics
+  city: Nantes
+  years: 3
+  remote_days: 3
+  description: >-
+    Analysez les performances marketing d'un groupe fictif de services. Construisez
+    des tableaux de bord Looker Studio, réalisez des analyses de cohortes et des
+    recommandations d'allocation budgétaire. GA4, Excel et statistiques appliquées
+    requis. SQL avancé et expérience de BigQuery fortement souhaités.
+- slug: marketing-automation
+  title: Marketing Automation Manager
+  company: Soléa Services
+  city: Toulouse
+  years: 4
+  remote_days: 2
+  description: >-
+    Concevez des scénarios CRM et d'e-mail marketing, mettez en place des segments
+    et analysez les taux d'ouverture, de conversion et de réactivation. HubSpot ou
+    Marketo, stratégie lifecycle et collaboration avec les équipes commerciales.
+    Une expérience de lead scoring et d'intégration CRM est souhaitée.
+- slug: ecommerce-manager
+  title: E-commerce Manager
+  company: Orbe Marché
+  city: Lyon
+  years: 5
+  remote_days: 1
+  description: >-
+    Gérez la performance d'un site marchand fictif, optimisez les pages produits,
+    la conversion et l'acquisition. Coordonnez la feuille de route avec le produit,
+    la logistique et le service client. GA4, SEO, tests A/B et gestion de budget
+    sont requis. Une expérience Shopify et merchandising est attendue.
+- slug: seo-manager
+  title: SEO Manager
+  company: Plume Studio
+  city: Rennes
+  years: 4
+  remote_days: 3
+  description: >-
+    Définissez la stratégie de référencement d'un réseau fictif de sites éditoriaux.
+    Réalisez des audits techniques, organisez le plan de contenu et mesurez le trafic
+    organique. SEO, Search Console, outils d'audit et coordination rédactionnelle.
+    Une expertise avancée en SEO technique et migration de sites est attendue.
+- slug: product-marketing
+  title: Product Marketing Manager
+  company: Boreal Produit
+  city: Paris
+  years: 5
+  remote_days: 2
+  description: >-
+    Préparez des lancements de produits pour un éditeur fictif de logiciels B2B.
+    Construisez le positionnement, les messages commerciaux, les études clients et
+    les supports d'aide à la vente. Marketing stratégique et coordination transversale
+    requis. Expérience des lancements SaaS et des études qualitatives attendue.
+- slug: brand-manager
+  title: Brand Manager
+  company: Maison Opale
+  city: Marseille
+  years: 5
+  remote_days: 1
+  description: >-
+    Définissez la plateforme de marque d'une maison fictive de décoration et pilotez
+    les campagnes de notoriété, les partenariats et les études d'image. Encadrez les
+    agences créatives et suivez le budget. Expérience du branding, des relations
+    presse et de campagnes hors ligne demandée. Marketing digital apprécié.
+- slug: content-marketing
+  title: Content Marketing Manager
+  company: Élan Éditions
+  city: Strasbourg
+  years: 3
+  remote_days: 2
+  contract: CDD
+  description: >-
+    Élaborez un calendrier éditorial, rédigez des contenus de marque et coordonnez
+    les productions graphiques et vidéo. Suivez les résultats SEO et sociaux.
+    Excellente rédaction, expérience éditoriale et maîtrise des outils de publication.
+    CDD de douze mois pour un projet de développement de la visibilité.
+- slug: field-marketing
+  title: Field Marketing Manager
+  company: Atlas Événements
+  city: Montpellier
+  years: 5
+  remote_days: 0
+  description: >-
+    Concevez les salons professionnels et événements clients d'une entreprise fictive.
+    Pilotez les prestataires, le budget et la logistique, en coordination avec les
+    équipes commerciales. Expérience approfondie de l'événementiel et déplacements
+    fréquents requis. Suivi des leads et reporting CRM appréciés.
+- slug: business-developer
+  title: Business Developer
+  company: Orion Services
+  city: Dijon
+  years: 3
+  remote_days: 2
+  description: >-
+    Développez un portefeuille de clients B2B par prospection téléphonique,
+    qualification de leads, négociation et signature de contrats. Objectifs de
+    chiffre d'affaires individuels, expérience de vente directe et maîtrise du CRM
+    demandées. Le marketing digital n'occupe qu'une place secondaire.
+- slug: financial-controller
+  title: Contrôleur de gestion
+  company: Céleste Finance
+  city: Lyon
+  years: 5
+  remote_days: 2
+  description: >-
+    Établissez les budgets, clôtures mensuelles et analyses d'écarts financiers.
+    Diplôme de finance ou comptabilité, expertise en contrôle de gestion industriel,
+    maîtrise d'un ERP comptable et des normes financières requis. Poste sans mission
+    marketing, orienté analyse comptable et reporting financier.
+- slug: software-engineer
+  title: Ingénieur logiciel
+  company: Nexora
+  city: Grenoble
+  years: 5
+  remote_days: 3
+  description: >-
+    Concevez et maintenez des services logiciels distribués en Java et Kubernetes.
+    Diplôme informatique ou expérience équivalente, architecture backend, tests
+    automatisés et exploitation de systèmes de production exigés. Aucune mission
+    marketing. Expérience de développement logiciel professionnel indispensable.

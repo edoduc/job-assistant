@@ -970,3 +970,40 @@ def test_manual_semantic_match_can_recover_title_but_not_location():
     outside_country = unrelated_title.model_copy(update={"country_code": "US"})
     result = validated_result(response(), outside_country, candidate(), search())
     assert result["compatibility"] == "INCOMPATIBLE"
+
+
+@pytest.mark.parametrize(
+    ("demo", "url", "expected"),
+    [
+        ("1", "https://jobs.example.invalid/job-assistant-demo/marketing", True),
+        ("0", "https://jobs.example.invalid/job-assistant-demo/marketing", False),
+        ("1", "https://example.com/offer", False),
+    ],
+)
+def test_demo_simulation_instruction_is_scoped(monkeypatch, demo, url, expected):
+    import json
+
+    monkeypatch.setenv("JOB_ASSISTANT_DEMO", demo)
+    job = offer().model_copy(update={"canonical_url": url})
+    seen = []
+
+    async def fake_chat(_client, _settings, system, user, _schema, **_kwargs):
+        seen.append(system)
+        return ChatReply(content=json.dumps(response()))
+
+    monkeypatch.setattr(ollama_module, "chat", fake_chat)
+    result = asyncio.run(
+        analyze(
+            job,
+            candidate(),
+            search(),
+            model=SINGLE.model,
+            base_url="http://localhost:11434",
+            settings=SINGLE,
+            system_override="Consignes personnalisées.",
+        )
+    )
+    assert len(seen) == 1
+    assert seen[0].startswith("Consignes personnalisées.")
+    assert ("Simulation de candidature" in seen[0]) is expected
+    assert result["skills_score"] == 80

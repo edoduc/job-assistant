@@ -1,0 +1,146 @@
+{
+  "title": "Digital Marketing Manager",
+  "subtitle": "Acquisition · CRM · Performance analytics",
+  "profile": "Digital marketing professional with approximately eight years of experience in acquisition, CRM and performance analytics. Combines marketing strategy, experimentation and cross-functional team management to improve customer journeys and business outcomes.",
+  "experiences": [
+    {
+      "source_ref": "marketing_manager",
+      "role": "Digital Marketing Manager",
+      "company": "NovaRetail",
+      "dates": "2022 – Present",
+      "priority": "required",
+      "bullets": [
+        "Managed acquisition and retention strategy, a €480,000 annual media budget and a three-person team.",
+        "Optimized Google Ads and Meta Ads campaigns using GA4 and A/B testing.",
+        "Increased conversion rate by 28%.",
+        "Reduced customer acquisition cost by 18%.",
+        "Implemented HubSpot CRM workflows and coordinated sales, product and creative teams."
+      ]
+    },
+    {
+      "source_ref": "marketing_specialist",
+      "role": "Digital Marketing Specialist",
+      "company": "Horizon Media",
+      "dates": "2019 – 2021",
+      "priority": "required",
+      "bullets": [
+        "Managed SEO, SEA and social advertising campaigns for six clients.",
+        "Built monthly Looker Studio reports and recommended optimization actions.",
+        "Increased organic traffic by 35% in twelve months."
+      ]
+    },
+    {
+      "source_ref": "marketing_assistant",
+      "role": "Marketing Assistant",
+      "company": "Studio Orbe",
+      "dates": "2018 – 2018",
+      "priority": "required",
+      "bullets": [
+        "Created content, managed social media and prepared email campaigns.",
+        "Conducted competitive research and supported two launches."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "source_ref": "master_marketing",
+      "degree": "Master's Degree in Digital Marketing and Communication",
+      "institution": "Fictional Institute of Marketing",
+      "dates": "2016 – 2018",
+      "details": "Digital strategy, consumer behaviour, marketing research",
+      "source_fingerprint": "a125722686df96e88c9c931db603c2809d0e768b823cbf3c88b3a7cb3810c937"
+    },
+    {
+      "source_ref": "bachelor_business",
+      "degree": "Bachelor's Degree in Business and Management",
+      "institution": "Fictional School of Applied Business",
+      "dates": "2013 – 2016",
+      "details": "Economics, communication, applied statistics",
+      "source_fingerprint": "f7054788bc69a0c2116119e4d7fe81a8d826a032a41baf17b9aefa45fc2a106b"
+    }
+  ],
+  "skills": [
+    {
+      "category": "Acquisition",
+      "items": [
+        "SEO",
+        "SEA",
+        "Google Ads",
+        "Meta Ads",
+        "Stratégie de contenu"
+      ],
+      "priority": "medium"
+    },
+    {
+      "category": "CRM and retention",
+      "items": [
+        "Google Analytics 4",
+        "Looker Studio",
+        "A/B Testing",
+        "Analyse de données",
+        "KPI et reporting",
+        "Excel"
+      ],
+      "priority": "medium"
+    },
+    {
+      "category": "Analytics and optimization",
+      "items": [
+        "HubSpot",
+        "CRM",
+        "E-mail marketing",
+        "Segmentation client",
+        "Marketing automation"
+      ],
+      "priority": "medium"
+    },
+    {
+      "category": "Strategy and management",
+      "items": [
+        "Stratégie marketing",
+        "Gestion de budget",
+        "Management",
+        "Gestion de projet",
+        "Veille concurrentielle"
+      ],
+      "priority": "medium"
+    }
+  ],
+  "projects": [
+    {
+      "source_ref": "funnel_dashboard",
+      "title": "Acquisition dashboard",
+      "description": "Built a Looker Studio dashboard to track conversion, CAC and ROAS by channel and segment.",
+      "priority": "high"
+    },
+    {
+      "source_ref": "crm_lifecycle",
+      "title": "CRM retention workflows",
+      "description": "Designed RFM segmentation and automated email workflows for repeat purchases, abandoned carts and reactivation.",
+      "priority": "high"
+    },
+    {
+      "source_ref": "seo_audit",
+      "title": "SEO audit of a fictional online store",
+      "description": "Analyzed keywords, internal links and content performance; proposed a roadmap and KPIs.",
+      "priority": "medium"
+    }
+  ],
+  "qualities": [
+    "Esprit d'analyse",
+    "Organisation",
+    "Créativité",
+    "Travail en équipe",
+    "Autonomie"
+  ],
+  "languages": [
+    {
+      "language": "French",
+      "level": "Native"
+    },
+    {
+      "language": "English",
+      "level": "Fluent (C1)"
+    }
+  ]
+}

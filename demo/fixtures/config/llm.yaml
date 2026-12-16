@@ -1,0 +1,16 @@
+# Default local model. Select the actual model for each task in Settings.
+# No API key, account details or personal preferences in this file.
+llm:
+  model: qwen2.5:3b
+  num_ctx: 32768
+  temperature: 0.2
+  num_predict: 8192
+  keep_alive: 5m
+  timeout_seconds: 300
+  parallel: 1
+analysis_reasoning_effort: medium
+cv_reasoning_effort: medium
+letter_reasoning_effort: medium
+analysis_num_predict: 8192
+cv_num_predict: 8192
+letter_num_predict: 8192

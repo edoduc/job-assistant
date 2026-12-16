@@ -1,0 +1,11 @@
+tabs:
+  dashboard: false
+  profile: true
+  jobs: true
+  duplicates: false
+  ranking: false
+  notifications: false
+  runs: false
+  settings: true
+prompt_editor: false
+token_counter: false

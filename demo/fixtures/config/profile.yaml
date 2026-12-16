@@ -1,0 +1,134 @@
+# Fictional profile for the marketing demo. All experience facts are invented.
+candidate:
+  presentation: >-
+    Responsable marketing digital avec environ huit ans d'expérience en acquisition,
+    CRM et analyse de performance. Je souhaite évoluer vers des fonctions combinant
+    stratégie marketing, analyse de données et développement commercial, avec une
+    responsabilité sur les résultats et le travail en équipe. Ma région de résidence
+    actuelle est l'Auvergne-Rhône-Alpes (Lyon) et mon ouverture à la mobilité
+    géographique est totale.
+  experiences:
+    - id: marketing_manager
+      job_title: Responsable marketing digital
+      organization: NovaRetail
+      start_date: '2022-01'
+      mandatory: true
+      cv_priority: high
+      description: >-
+        Pilote la stratégie d'acquisition et de fidélisation d'une enseigne de commerce
+        en ligne fictive. Encadre trois personnes, gère un budget média annuel de
+        480 000 euros et coordonne les équipes commerciales, produit et création.
+        Suit les indicateurs GA4, optimise les campagnes Google Ads et Meta Ads,
+        organise les tests A/B et déploie des scénarios CRM dans HubSpot.
+        Augmentation du taux de conversion de 28 % et réduction du coût d'acquisition de 18 %.
+      cv_highlights:
+        - Augmentation du taux de conversion de 28 %.
+        - Réduction du coût d'acquisition de 18 %.
+      cv_highlights_en:
+        - Increased conversion rate by 28%.
+        - Reduced customer acquisition cost by 18%.
+    - id: marketing_specialist
+      job_title: Chargée de marketing digital
+      organization: Horizon Media
+      start_date: '2019-01'
+      end_date: '2021-12'
+      mandatory: true
+      cv_priority: high
+      description: >-
+        Pilote des campagnes SEA, SEO et social ads pour six clients fictifs.
+        Définit les plans de marquage, réalise les rapports mensuels dans Looker Studio
+        et formule des recommandations d'optimisation. Coordonne les créations et
+        améliore le ciblage par segmentation. Augmentation de 35 % du trafic organique
+        d'un client en douze mois.
+      cv_highlights:
+        - Augmentation de 35 % du trafic organique en douze mois.
+      cv_highlights_en:
+        - Increased organic traffic by 35% in twelve months.
+    - id: marketing_assistant
+      job_title: Assistante marketing
+      organization: Studio Orbe
+      start_date: '2018-06'
+      end_date: '2018-12'
+      mandatory: true
+      cv_priority: medium
+      description: >-
+        Participe à la rédaction de contenus, à la gestion des réseaux sociaux et
+        à la préparation des campagnes e-mail. Réalise une veille concurrentielle,
+        prépare les tableaux de suivi et participe à la coordination de deux lancements.
+  education:
+    - id: master_marketing
+      institution: Institut fictif des métiers du marketing
+      institution_en: Fictional Institute of Marketing
+      qualification: Master Marketing et Communication digitale
+      qualification_en: Master's Degree in Digital Marketing and Communication
+      field_of_study: Stratégie digitale, comportement consommateur, études marketing
+      field_of_study_en: Digital strategy, consumer behaviour, marketing research
+      start_date: '2016-09'
+      end_date: '2018-06'
+      status: completed
+      cv_priority: high
+    - id: bachelor_business
+      institution: École fictive de gestion appliquée
+      institution_en: Fictional School of Applied Business
+      qualification: Licence Gestion et Commerce
+      qualification_en: Bachelor's Degree in Business and Management
+      field_of_study: Économie, communication, statistiques appliquées
+      field_of_study_en: Economics, communication, applied statistics
+      start_date: '2013-09'
+      end_date: '2016-06'
+      status: completed
+  projects:
+    - id: funnel_dashboard
+      name: Tableau de bord acquisition
+      name_en: Acquisition dashboard
+      description: >-
+        Construction d'un tableau de bord Looker Studio sur des données de démonstration
+        pour suivre conversion, CAC et ROAS par canal et segment.
+      cv_priority: high
+    - id: crm_lifecycle
+      name: Scénarios de fidélisation CRM
+      name_en: CRM retention workflows
+      description: >-
+        Conception d'une segmentation RFM et de scénarios d'e-mail automatisés
+        pour le réachat, la relance panier et la réactivation.
+      cv_priority: high
+    - id: seo_audit
+      name: Audit SEO d'une boutique fictive
+      name_en: SEO audit of a fictional online store
+      description: >-
+        Analyse des mots-clés, du maillage interne et des performances éditoriales;
+        proposition d'une feuille de route et d'indicateurs de suivi.
+  languages:
+    - name: Français
+      name_en: French
+      level: Langue maternelle
+      level_en: Native
+    - name: Anglais
+      name_en: English
+      level: Courant (C1)
+      level_en: Fluent (C1)
+  skill_categories: [Acquisition, CRM et fidélisation, Analyse et optimisation, Stratégie et management]
+  skills:
+    - {name: SEO, category: Acquisition}
+    - {name: SEA, category: Acquisition}
+    - {name: Google Ads, category: Acquisition}
+    - {name: Meta Ads, category: Acquisition}
+    - {name: Stratégie de contenu, category: Acquisition}
+    - {name: HubSpot, category: CRM et fidélisation}
+    - {name: CRM, category: CRM et fidélisation}
+    - {name: E-mail marketing, category: CRM et fidélisation}
+    - {name: Segmentation client, category: CRM et fidélisation}
+    - {name: Marketing automation, category: CRM et fidélisation}
+    - {name: Google Analytics 4, category: Analyse et optimisation}
+    - {name: Looker Studio, category: Analyse et optimisation}
+    - {name: A/B Testing, category: Analyse et optimisation}
+    - {name: Analyse de données, category: Analyse et optimisation}
+    - {name: KPI et reporting, category: Analyse et optimisation}
+    - {name: Excel, category: Analyse et optimisation}
+    - {name: Stratégie marketing, category: Stratégie et management}
+    - {name: Gestion de budget, category: Stratégie et management}
+    - {name: Management, category: Stratégie et management}
+    - {name: Gestion de projet, category: Stratégie et management}
+    - {name: Veille concurrentielle, category: Stratégie et management}
+  qualities: [Esprit d'analyse, Organisation, Créativité, Travail en équipe, Autonomie]
+  urls: []

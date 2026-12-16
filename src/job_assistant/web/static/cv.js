@@ -35,6 +35,9 @@
 
   function showMessages(items, tone) {
     messages.replaceChildren();
+    if (window.jobAssistantRecording) {
+      items = items.length && tone === "ko" ? ["Détails techniques masqués pendant le tournage."] : [];
+    }
     for (const text of items) {
       const item = document.createElement('li');
       item.textContent = text;
@@ -102,9 +105,12 @@
     if (result.pdf_base64) {
       const blob = pdfBlob(result.pdf_base64);
       state.compiled = {tex, blob, conform: Boolean(result.conform)};
+      window.jobAssistantRecording?.remember("cv", result, state.basename);
       // L’URL HTTP nommée donne au visionneur natif le même nom que l’export.
       if (!result.preview_url) state.previewUrl = URL.createObjectURL(blob);
-      preview.src = result.preview_url || state.previewUrl;
+      const url = result.preview_url || state.previewUrl;
+      // A PDF Open Parameters hint; the browser's native viewer may ignore it.
+      preview.src = window.jobAssistantDemo ? url.split('#')[0] + '#page=1&view=FitH' : url;
       previewNote.textContent = '';
     } else {
       previewNote.textContent = 'Aucun aperçu : corrige le code LaTeX puis recompile.';
@@ -230,7 +236,7 @@
       state.savedTex = result.tex;
       workspace.hidden = false;
       applyResult(result, result.tex);
-      const debugTrace = result.generation_metadata?.debug_trace;
+      const debugTrace = window.jobAssistantRecording ? null : result.generation_metadata?.debug_trace;
       debugDetails.hidden = !debugTrace;
       debugBox.textContent = debugTrace ? JSON.stringify(debugTrace, null, 2) : '';
       const metadata = result.generation_metadata || {};
@@ -252,8 +258,8 @@
           `Candidature estimée $${Number(metadata.candidature_cost_usd_estimate).toFixed(5)} USD${partial}`
         );
       }
-      usageLine.textContent = usage.length ? `${metadata.model || ''} · ${usage.join(' · ')}` : '';
-      usageLine.hidden = usage.length === 0;
+      usageLine.textContent = !window.jobAssistantRecording && usage.length ? `${metadata.model || ''} · ${usage.join(' · ')}` : '';
+      usageLine.hidden = Boolean(window.jobAssistantRecording) || usage.length === 0;
       const notices = [...(result.notices || [])];
       if (result.error) notices.unshift(result.error);
       showMessages([...notices, ...(result.errors || []), ...(result.warnings || [])],

@@ -6,8 +6,14 @@
   <meta name="color-scheme" content="light">
   <title>{{ title }} — Job Assistant</title>
   <link rel="stylesheet" href="{{ url_for('static', path='/app.css').include_query_params(v=css_revision) }}">
+  {% if demo_pointer_enabled() %}
+  <script src="{{ url_for('static', path='/demo-pointer.js').include_query_params(v=asset_revisions['demo-pointer.js']) }}" defer></script>
+  {% endif %}
+  {% if demo_recording_enabled() %}
+  <script src="{{ url_for('static', path='/demo-recording.js').include_query_params(v=asset_revisions['demo-recording.js']) }}" defer></script>
+  {% endif %}
 </head>
-<body>
+<body{% if demo_recording_enabled() %} class="demo-recording"{% endif %}>
   <header class="topbar">
     <div class="container bar-inner"><a class="brand" href="{{ features.home or '/' }}" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
       <nav aria-label="Navigation principale">

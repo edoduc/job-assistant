@@ -1,0 +1,99 @@
+# Standalone demo stack. Never combine with compose.yaml.
+name: job-assistant-demo
+
+x-demo-env: &demo-env
+  JOB_ASSISTANT_DEMO: "1"
+  JOB_ASSISTANT_DEMO_RECORDING: ${DEMO_RECORDING:-1}
+  DATABASE_URL: postgresql+psycopg://jobassistant_demo:${DEMO_POSTGRES_PASSWORD:?Run demo/Initialize-Demo.ps1}@db:5432/jobassistant_demo
+  PROFILE_CONFIG_PATH: /app/config/profile.yaml
+  SEARCH_CONFIG_PATH: /app/config/searches.yaml
+  SOURCES_CONFIG_PATH: /app/config/sources.yaml
+  LLM_CONFIG_PATH: /app/config/llm.yaml
+  PERSONAL_CONFIG_PATH: /app/config/personal.yaml
+  WEB_FEATURES_PATH: /app/config/web_features.yaml
+  OLLAMA_BASE_URL: http://host.docker.internal:11434
+  HF_TOKEN: ${DEMO_HF_TOKEN:-}
+  OPENAI_API_KEY: ${DEMO_OPENAI_API_KEY:-}
+  LLM_DEBUG: "0"
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobassistant_demo
+      POSTGRES_USER: jobassistant_demo
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Run demo/Initialize-Demo.ps1}
+    volumes:
+      - demo_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobassistant_demo -d jobassistant_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *demo-env
+    volumes:
+      - ./demo/runtime/config:/app/config:ro
+      - ./demo/runtime/data:/data
+      - ./demo/seed.py:/demo/seed.py:ro
+      - ./demo/fixtures:/demo/fixtures:ro
+      - ./demo/tests:/demo/tests:ro
+    restart: "no"
+
+  web:
+    build: .
+    command: ["job-assistant-web", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *demo-env
+      CV_COMPILER_MODE: service
+      CV_JOBS_DIR: /jobs
+    volumes:
+      - ./demo/runtime/config:/app/config:rw
+      - ./demo/runtime/data:/data
+      - ./demo/runtime/data/cv-jobs:/jobs
+    ports:
+      - "127.0.0.1:8001:8000"
+    restart: unless-stopped
+
+  llm-worker:
+    build: .
+    command: ["job-assistant-llm-worker", "--poll-seconds", "5"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *demo-env
+    volumes:
+      - ./demo/runtime/config:/app/config:ro
+    restart: unless-stopped
+
+  latex-compiler:
+    build:
+      context: .
+      dockerfile: Dockerfile.latex
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 128
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    environment:
+      CV_JOBS_DIR: /jobs
+    volumes:
+      - ./demo/runtime/data/cv-jobs:/jobs
+    restart: unless-stopped
+
+volumes:
+  demo_postgres_data:

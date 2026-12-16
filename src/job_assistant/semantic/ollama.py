@@ -699,6 +699,18 @@ async def analyze(
     if not model.strip():
         raise ValueError("Aucun modèle LLM défini")
     system_prompt = SYSTEM if system_override is None else system_override
+    # Only the isolated demo stack evaluates its synthetic fixtures as a simulation.
+    if os.getenv("JOB_ASSISTANT_DEMO") == "1" and (offer.canonical_url or "").startswith(
+        "https://jobs.example.invalid/job-assistant-demo/"
+    ):
+        system_prompt += (
+            "\n\nSimulation de candidature : le profil, les entreprises et les annonces "
+            "sont fictifs. Évalue leur adéquation professionnelle comme s'ils étaient réels. "
+            "Le caractère fictif, la mention de démonstration et l'URL de test ne doivent "
+            "influencer ni les scores, ni la confiance, ni la recommandation. Ne les cite pas "
+            "dans les arguments, réserves ou conclusion. Applique normalement tous les "
+            "critères professionnels, sans favoriser artificiellement la candidature."
+        )
     prompt_fingerprint = ""
     usage_calls: list[dict] = []
     debug_enabled = os.getenv("LLM_DEBUG", "0").strip() == "1"

@@ -1,0 +1,13 @@
+searches:
+  - id: demo_marketing
+    name: Marketing digital et Growth - France
+    enabled: true
+    target_roles: [Digital Marketing Manager, Growth Marketing Manager, Responsable marketing digital, CRM Manager, Acquisition Manager, Marketing Analyst]
+    title_aliases: [Responsable acquisition, Chargé de marketing digital, Marketing Automation Manager, Brand Manager, Product Marketing Manager, E-commerce Manager, SEO Manager]
+    country_codes: [FR]
+    remote_policies: [REMOTE, HYBRID, ONSITE]
+    include_unknown_remote: true
+    contract_types: [CDI, CDD]
+    seniority_levels: [MID, SENIOR]
+    include_unknown_seniority: true
+    minimum_score: 60

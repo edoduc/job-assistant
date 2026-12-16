@@ -1,0 +1,19 @@
+# Entirely fictional identity. Masked phone, reserved domains, no real photo.
+name: Camille Martin
+photo_path: ""
+contact:
+  email: camille.martin@example.com
+  phone_display: "+33 6 XX XX XX XX"
+  phone_uri: ""
+  location:
+    fr: Lyon, France
+    en: Lyon, France
+  linkedin:
+    url: https://linkedin.example.invalid/in/camille-martin-demo
+    label: LinkedIn · camille-martin-demo
+  github:
+    url: ""
+    label: GitHub
+interests:
+  fr: [Photographie, Randonnée, Design]
+  en: [Photography, Hiking, Design]

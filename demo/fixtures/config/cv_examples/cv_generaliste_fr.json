@@ -1,0 +1,146 @@
+{
+  "title": "Responsable marketing digital",
+  "subtitle": "Acquisition · CRM · Analyse de performance",
+  "profile": "Responsable marketing digital avec environ huit ans d’expérience en acquisition, CRM et analyse de performance. Combine stratégie marketing, expérimentation et coordination d’équipes pour optimiser les parcours clients et les résultats commerciaux.",
+  "experiences": [
+    {
+      "source_ref": "marketing_manager",
+      "role": "Responsable marketing digital",
+      "company": "NovaRetail",
+      "dates": "2022 – Aujourd’hui",
+      "priority": "required",
+      "bullets": [
+        "Pilotage de la stratégie acquisition et fidélisation, d’un budget média annuel de 480 000 euros et d’une équipe de trois personnes.",
+        "Optimisation des campagnes Google Ads et Meta Ads avec GA4 et tests A/B.",
+        "Augmentation du taux de conversion de 28 %.",
+        "Réduction du coût d'acquisition de 18 %.",
+        "Déploiement de scénarios CRM HubSpot et coordination des équipes commerciales, produit et création."
+      ]
+    },
+    {
+      "source_ref": "marketing_specialist",
+      "role": "Chargée de marketing digital",
+      "company": "Horizon Media",
+      "dates": "2019 – 2021",
+      "priority": "required",
+      "bullets": [
+        "Pilotage des campagnes SEO, SEA et social ads pour six clients.",
+        "Création de rapports mensuels Looker Studio et recommandations d’optimisation.",
+        "Augmentation de 35 % du trafic organique en douze mois."
+      ]
+    },
+    {
+      "source_ref": "marketing_assistant",
+      "role": "Assistante marketing",
+      "company": "Studio Orbe",
+      "dates": "2018 – 2018",
+      "priority": "required",
+      "bullets": [
+        "Rédaction de contenus, gestion des réseaux sociaux et préparation de campagnes e-mail.",
+        "Veille concurrentielle et coordination de deux lancements."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "source_ref": "master_marketing",
+      "degree": "Master Marketing et Communication digitale",
+      "institution": "Institut fictif des métiers du marketing",
+      "dates": "2016 – 2018",
+      "details": "Stratégie digitale, comportement consommateur, études marketing",
+      "source_fingerprint": "a125722686df96e88c9c931db603c2809d0e768b823cbf3c88b3a7cb3810c937"
+    },
+    {
+      "source_ref": "bachelor_business",
+      "degree": "Licence Gestion et Commerce",
+      "institution": "École fictive de gestion appliquée",
+      "dates": "2013 – 2016",
+      "details": "Économie, communication, statistiques appliquées",
+      "source_fingerprint": "f7054788bc69a0c2116119e4d7fe81a8d826a032a41baf17b9aefa45fc2a106b"
+    }
+  ],
+  "skills": [
+    {
+      "category": "Acquisition",
+      "items": [
+        "SEO",
+        "SEA",
+        "Google Ads",
+        "Meta Ads",
+        "Stratégie de contenu"
+      ],
+      "priority": "medium"
+    },
+    {
+      "category": "Analyse et optimisation",
+      "items": [
+        "Google Analytics 4",
+        "Looker Studio",
+        "A/B Testing",
+        "Analyse de données",
+        "KPI et reporting",
+        "Excel"
+      ],
+      "priority": "medium"
+    },
+    {
+      "category": "CRM et fidélisation",
+      "items": [
+        "HubSpot",
+        "CRM",
+        "E-mail marketing",
+        "Segmentation client",
+        "Marketing automation"
+      ],
+      "priority": "medium"
+    },
+    {
+      "category": "Stratégie et management",
+      "items": [
+        "Stratégie marketing",
+        "Gestion de budget",
+        "Management",
+        "Gestion de projet",
+        "Veille concurrentielle"
+      ],
+      "priority": "medium"
+    }
+  ],
+  "projects": [
+    {
+      "source_ref": "funnel_dashboard",
+      "title": "Tableau de bord acquisition",
+      "description": "Tableau de bord Looker Studio pour suivre conversion, CAC et ROAS par canal et segment.",
+      "priority": "high"
+    },
+    {
+      "source_ref": "crm_lifecycle",
+      "title": "Scénarios de fidélisation CRM",
+      "description": "Segmentation RFM et scénarios e-mail automatisés de réachat, relance panier et réactivation.",
+      "priority": "high"
+    },
+    {
+      "source_ref": "seo_audit",
+      "title": "Audit SEO d'une boutique fictive",
+      "description": "Analyse des mots-clés, du maillage interne et des contenus ; feuille de route et indicateurs.",
+      "priority": "medium"
+    }
+  ],
+  "qualities": [
+    "Esprit d'analyse",
+    "Organisation",
+    "Créativité",
+    "Travail en équipe",
+    "Autonomie"
+  ],
+  "languages": [
+    {
+      "language": "Français",
+      "level": "Langue maternelle"
+    },
+    {
+      "language": "Anglais",
+      "level": "Courant (C1)"
+    }
+  ]
+}
