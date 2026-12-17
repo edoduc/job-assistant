@@ -313,3 +313,22 @@ def test_real_pdflatex_produces_one_a4_page(tmp_path, language) -> None:
     result = LocalCompiler().compile_sync(source, personal.photo)
     assert result.ok, result.errors or result.log_excerpt
     assert result.pages == 1 and result.a4
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex non installé")
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_real_cv_attribution_is_clickable_and_one_page(tmp_path, language) -> None:
+    from pypdf import PdfReader
+
+    personal = sample_personal(tmp_path)
+    source = render_cv(sample_content(), personal, language, include_attribution=True)
+    result = LocalCompiler().compile_sync(source, personal.photo)
+    assert result.ok, result.errors or result.log_excerpt
+    assert result.pdf and result.pages == 1 and result.a4
+    page = PdfReader(io.BytesIO(result.pdf)).pages[0]
+    text = page.extract_text()
+    assert "Job Assistant" in text
+    assert any(
+        annot.get_object().get("/A", {}).get("/URI") == "https://github.com/edoduc/job-assistant"
+        for annot in page.get("/Annots", [])
+    )

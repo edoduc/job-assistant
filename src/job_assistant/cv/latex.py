@@ -201,12 +201,68 @@ def _languages_fragment(content: CvContent) -> str:
     return ", ".join(parts)
 
 
+# Reconnaît aussi les trois lignes produites par la première version de la mention.
+_ATTRIBUTION_BEGIN = "% JOB_ASSISTANT_ATTRIBUTION_BEGIN"
+_ATTRIBUTION_END = "% JOB_ASSISTANT_ATTRIBUTION_END"
+_ATTRIBUTION_BLOCK = re.compile(
+    r"^% JOB_ASSISTANT_ATTRIBUTION_BEGIN\r?\n.*?"
+    r"^% JOB_ASSISTANT_ATTRIBUTION_END(?:\r?\n|$)",
+    re.MULTILINE | re.DOTALL,
+)
+_LEGACY_ATTRIBUTION = re.compile(
+    r"^\\par\\nobreak\\vspace\{4pt\}\\vfill\r?\n"
+    r"\{\\centering\\color\{muted\}\\fontsize\{8\}\{10\}\\selectfont\r?\n"
+    r"\\hypersetup\{urlcolor=muted\}\\href[^\r\n]* · GitHub\}\\par\}(?:\r?\n|$)",
+    re.MULTILINE,
+)
+
+
+def _attribution_fragment(personal: PersonalData, language: str) -> str:
+    attribution = personal.config.cv_attribution
+    text = attribution.fr if language == "fr" else attribution.en
+    # Normal page flow: the footer counts towards the one-page compliance check.
+    return "\n".join(
+        (
+            _ATTRIBUTION_BEGIN,
+            r"\par\nobreak\vspace{4pt}\vfill",
+            r"{\centering\color{muted}\fontsize{8}{10}\selectfont",
+            r"\hypersetup{urlcolor=muted}" + _link(attribution.url, text + " · GitHub") + r"\par}",
+            _ATTRIBUTION_END,
+        )
+    )
+
+
+def set_cv_attribution(tex: str, personal: PersonalData, language: str, enabled: bool) -> str:
+    """Modifie seulement le bloc de mention, sans régénérer le CV ni ses fragments."""
+    if language not in ("fr", "en"):
+        raise RenderError("Langue non prise en charge")
+    clean = _LEGACY_ATTRIBUTION.sub("", _ATTRIBUTION_BLOCK.sub("", tex))
+    if _ATTRIBUTION_BEGIN in clean or _ATTRIBUTION_END in clean:
+        raise RenderError("Bloc de mention incomplet : corrige ses marqueurs dans le LaTeX.")
+    if not enabled:
+        return clean
+    # Le marqueur de mesure doit rester après le pied de page. Les sources modifiées
+    # manuellement sans ce marqueur sont prises en charge via la fin du document.
+    endings = list(re.finditer(r"^[ \t]*\\end\{document\}[ \t]*(?:%[^\r\n]*)?\r?$", clean, re.M))
+    if len(endings) != 1:
+        raise RenderError("Impossible de localiser la fin du CV dans le LaTeX.")
+    end = endings[0].start()
+    measures = list(re.finditer(r"^[ \t]*\\typeout\{CV_REMAINING_VERTICAL_PT:", clean, re.M))
+    if measures and measures[-1].start() < end:
+        end = measures[-1].start()
+    newline = "\r\n" if "\r\n" in clean else "\n"
+    fragment = _attribution_fragment(personal, language).replace("\n", newline)
+    return clean[:end] + fragment + newline + clean[end:]
+
+
 def build_fragments(
     content: CvContent,
     personal: PersonalData,
     language: str,
     density: int = 0,
     abbreviate: int = 0,
+    *,
+    include_attribution: bool = False,
 ) -> dict[str, str]:
     if density not in (0, 1, 2):
         raise RenderError("Densité invalide")
@@ -223,6 +279,7 @@ def build_fragments(
         "SKILLS_RIGHT": _skills_fragment(right, language),
         "PROJECTS": _projects_fragment(content, language),
         "PROJECTS_LINK": _projects_link_fragment(personal, language),
+        "ATTRIBUTION": _attribution_fragment(personal, language) if include_attribution else "",
         "LANGUAGES": _languages_fragment(content),
         "QUALITIES": ", ".join(
             escape_tex(display_label(item, language)) for item in content.qualities if item.strip()
@@ -270,6 +327,10 @@ def render_cv(
     language: str,
     density: int = 0,
     abbreviate: int = 0,
+    *,
+    include_attribution: bool = False,
 ) -> str:
-    fragments = build_fragments(content, personal, language, density, abbreviate)
+    fragments = build_fragments(
+        content, personal, language, density, abbreviate, include_attribution=include_attribution
+    )
     return fill_template(load_template(language), fragments)

@@ -183,3 +183,64 @@ def test_metadata_switch_is_independent(storage):
     assert "Compatibilité technique" in page
     profile = http.get("/profile").text
     assert "Modèle LLM :" not in profile and 'id="profile-llm-model"' not in profile
+
+
+def test_saved_cv_retains_attribution_and_recompile(storage):
+    http, app, seen, _ = storage
+    app.state.features.cv_attribution = True
+    created = post(http, app, "/jobs/1/cv/generate", language="fr").json()
+    assert created["conform"] and "CV personnalisé avec Job Assistant" not in created["tex"]
+    opened = doc(http, app, "open", kind="cv", language="fr").json()
+    edited = opened["tex"] + "\n% edited"
+    enabled = post(
+        http,
+        app,
+        "/jobs/1/cv/compile",
+        language="fr",
+        tex=edited,
+        cv_content=opened["cv_content"],
+        include_attribution=True,
+    ).json()
+    assert enabled["conform"] and "CV personnalisé avec Job Assistant" in enabled["tex"]
+    opened = doc(http, app, "open", kind="cv", language="fr").json()
+    assert opened["tex"] == enabled["tex"] and opened["cv_content"] == created["cv_content"]
+    compiler = app.state.cv_compiler
+    original = compiler.result
+    compiler.result = CompileResult(ok=False, pages=2, a4=True, pdf=PDF)
+    failed = post(
+        http,
+        app,
+        "/jobs/1/cv/compile",
+        language="fr",
+        tex=opened["tex"],
+        cv_content=opened["cv_content"],
+        include_attribution=False,
+    ).json()
+    assert not failed["conform"]
+    assert doc(http, app, "open", kind="cv", language="fr").json()["tex"] == enabled["tex"]
+    compiler.result = original
+    disabled = post(
+        http,
+        app,
+        "/jobs/1/cv/compile",
+        language="fr",
+        tex=opened["tex"],
+        cv_content=opened["cv_content"],
+        include_attribution=False,
+    ).json()
+    assert disabled["tex"] == edited
+    assert doc(http, app, "open", kind="cv", language="fr").json()["tex"] == edited
+    assert len(seen) == 1
+    # La désactivation globale ne retire pas rétroactivement une mention enregistrée.
+    legacy = enabled["tex"]
+    assert post(
+        http,
+        app,
+        "/jobs/1/cv/compile",
+        language="fr",
+        tex=legacy,
+        cv_content=opened["cv_content"],
+    ).json()["conform"]
+    app.state.features.cv_attribution = False
+    assert 'id="cv-include-attribution"' not in http.get("/jobs/1").text
+    assert doc(http, app, "open", kind="cv", language="fr").json()["tex"] == legacy

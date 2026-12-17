@@ -345,3 +345,14 @@ def test_moderately_underfilled_cv_can_be_expanded(personal):
 
     result = build(original, personal, compiler, expand=expand)
     assert result.conform and result.content == fuller
+
+
+def test_attribution_survives_compaction_and_unavailable_compiler(personal) -> None:
+    compiler = Scripted(too_long(), good())
+    result = build(sample_content(), personal, compiler, include_attribution=True)
+    assert result.conform and result.density == 1
+    assert len(compiler.sources) == 2
+    assert all("CV personnalisé avec Job Assistant" in source for source in compiler.sources)
+    unavailable = build(sample_content(), personal, Unavailable(), include_attribution=True)
+    assert not unavailable.conform
+    assert "CV personnalisé avec Job Assistant" in unavailable.tex

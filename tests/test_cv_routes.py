@@ -292,3 +292,76 @@ def test_generation_still_works_with_profile_tab_disabled(generated):
     result = post(http, app, "/jobs/1/cv/generate", language="fr")
     assert result.status_code == 200 and result.json()["conform"]
     assert seen
+
+
+@pytest.mark.parametrize(
+    ("language", "label"),
+    [("fr", "CV personnalisé avec Job Assistant"), ("en", "Resume tailored with Job Assistant")],
+)
+def test_cv_attribution_in_preview(generated, language, label) -> None:
+    http, app, seen = generated
+    assert 'id="cv-include-attribution"' not in http.get("/jobs/1").text
+    app.state.features.cv_attribution = True
+    page = http.get("/jobs/1").text
+    assert 'id="cv-include-attribution"' not in page.split('id="cv-dialog"')[0]
+    assert 'id="cv-include-attribution"' in page.split('id="cv-save-pdf"')[1]
+    off = post(http, app, "/jobs/1/cv/generate", language=language).json()
+    edited = off["tex"].replace(r"\begin{document}", "% manual edit\n" + r"\begin{document}")
+    on = post(
+        http,
+        app,
+        "/jobs/1/cv/compile",
+        language=language,
+        tex=edited,
+        cv_content=off["cv_content"],
+        include_attribution=True,
+    ).json()
+    assert off["conform"] and on["conform"]
+    assert label not in off["tex"] and label in on["tex"]
+    assert "% manual edit" in on["tex"]
+    removed = post(
+        http,
+        app,
+        "/jobs/1/cv/compile",
+        language=language,
+        tex=on["tex"],
+        cv_content=off["cv_content"],
+        include_attribution=False,
+    ).json()
+    assert removed["tex"] == edited
+    assert len(seen) == 1
+    assert "github.com/edoduc/job-assistant" not in json.dumps(seen[0][0].payload)
+    assert (
+        post(
+            http,
+            app,
+            "/jobs/1/cv/compile",
+            language=language,
+            tex=edited,
+            include_attribution="false",
+        ).status_code
+        == 422
+    )
+    app.state.features.cv_attribution = False
+    assert (
+        post(
+            http,
+            app,
+            "/jobs/1/cv/compile",
+            language=language,
+            tex=edited,
+            include_attribution=True,
+        ).status_code
+        == 404
+    )
+    assert (
+        post(
+            http,
+            app,
+            "/jobs/1/cv/generate",
+            language=language,
+            include_attribution=True,
+        ).status_code
+        == 404
+    )
+    assert len(seen) == 1

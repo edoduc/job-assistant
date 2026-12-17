@@ -348,6 +348,12 @@
       <button type="button" id="cv-save-zip" disabled>LaTeX + photo (ZIP)</button>
       <button type="button" id="cv-save-pdf" disabled>Enregistrer le PDF</button>
       <button type="button" class="secondary" id="cv-letter" disabled>Générer la lettre de motivation</button>
+      {% if features.cv_attribution %}
+      <label class="cv-attribution-option" title="Ajouter ou retirer la mention puis recompiler automatiquement">
+        <input type="checkbox" id="cv-include-attribution" disabled>
+        Mention Job Assistant
+      </label>
+      {% endif %}
       <button type="button" class="secondary" id="cv-close">Fermer</button>
     </div>
   </dialog>

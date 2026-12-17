@@ -4,6 +4,33 @@
 
 Depuis la page d'une annonce analysée, le bouton **Générer le CV** produit un CV LaTeX adapté à l'offre, en français ou en anglais. Le LLM ne renvoie que les choix éditoriaux ; les faits fixes sont assemblés depuis `profile.yaml` et `personal.yaml`. Les coordonnées et la photo sont injectées localement, et le PDF est compilé dans un service isolé. Si un modèle distant est choisi, le contexte professionnel filtré lui est transmis.
 
+## Mention facultative de Job Assistant
+
+Active `cv_attribution: true` dans `config/web_features.yaml` puis redémarre le
+service web. Par défaut (`false` ou paramètre absent), l'option n'est pas proposée.
+Après génération, coche **Mention Job Assistant** dans la rangée des boutons de la
+fenêtre d'aperçu. Le nouveau CV est initialement sans mention. La case reflète
+également l'état d'un CV conservé lorsqu'il est rouvert. Cocher ou décocher déclenche
+une recompilation locale automatique, sans appel LLM ni modification des autres
+fragments LaTeX. En cas d'échec ou de dépassement d'une page A4, l'aperçu et le code
+précédents sont conservés. Si le stockage est actif, seule une version conforme
+remplace le document enregistré. La désactivation globale ne modifie pas les anciens CV.
+
+Par défaut, le texte est neutre. Il peut être personnalisé dans `config/personal.yaml`
+(sans modifier les autres champs) :
+
+```yaml
+cv_attribution:
+  fr: "CV personnalisé avec Job Assistant"
+  en: "Resume tailored with Job Assistant"
+  url: "https://github.com/edoduc/job-assistant"
+```
+
+Les utilisateurs qui ont effectivement développé le projet peuvent préciser leur rôle
+par exemple avec « Projet IA développé par mes soins ». Les CV conservés gardent leur
+mention dans leur source LaTeX ; ils restent modifiables et recompilables. Les anciens
+CV et les lettres de motivation ne sont pas modifiés automatiquement.
+
 ## Prérequis
 
 1. Une **analyse réussie** de l'annonce (format « conseiller » : bouton visible seulement dans ce cas).

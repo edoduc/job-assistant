@@ -163,6 +163,7 @@ async def build_cv(
     cancelled: Callable[[], Awaitable[bool]] | None = None,
     protected_bullets: dict[str, tuple[str, ...]] | None = None,
     debug_steps: list[dict] | None = None,
+    include_attribution: bool = False,
 ) -> CvBuild:
     steps: list[str] = []
     state: dict = {"tex": "", "result": None, "content": content, "density": 0}
@@ -171,7 +172,14 @@ async def build_cv(
         if cancelled is not None and await cancelled():
             raise CvCancelled("Génération interrompue")
         previous = state["content"]
-        tex = render_cv(current, personal, language, density, abbreviate)
+        tex = render_cv(
+            current,
+            personal,
+            language,
+            density,
+            abbreviate,
+            include_attribution=include_attribution,
+        )
         state.update(tex=tex, content=current, density=density)
         result = await compiler.compile(tex, personal.photo)
         state["result"] = result
@@ -248,7 +256,10 @@ async def build_cv(
     try:
         result = await attempt("Rendu standard", current, 0, 0)
     except CompilerUnavailable as error:
-        state.update(tex=render_cv(current, personal, language, 0, 0), content=current)
+        state.update(
+            tex=render_cv(current, personal, language, include_attribution=include_attribution),
+            content=current,
+        )
         steps.append(f"Compilation impossible : {error}")
         return finished(str(error))
     if result.ok:

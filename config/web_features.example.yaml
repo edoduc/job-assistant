@@ -15,3 +15,5 @@ token_counter: true
 llm_metadata: true
 # Opt-in : conserver les derniers documents dans data/application-documents/.
 document_storage: false
+# Opt-in : proposer la mention Job Assistant dans l’aperçu du CV.
+cv_attribution: false

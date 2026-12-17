@@ -37,6 +37,7 @@ class WebFeatures(BaseModel):
     token_counter: StrictBool = True
     llm_metadata: StrictBool = True
     document_storage: StrictBool = False
+    cv_attribution: StrictBool = False
 
     @property
     def home(self) -> str | None:

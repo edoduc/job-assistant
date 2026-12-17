@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from job_assistant.cv.compiler import MAX_TEX_BYTES, CompilerUnavailable, default_compiler
 from job_assistant.cv.generation import CvGenerationError, generate_cv_content
-from job_assistant.cv.latex import RenderError
+from job_assistant.cv.latex import RenderError, set_cv_attribution
 from job_assistant.cv.personal import PersonalData, PersonalError, load_personal
 from job_assistant.cv.pipeline import CvBuild, CvCancelled, build_cv
 from job_assistant.cv.privacy import (
@@ -169,6 +169,11 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
         language = payload.get("language")
         if language not in ("fr", "en"):
             raise HTTPException(status_code=422, detail="Choisir la langue du CV (fr ou en)")
+        include_attribution = payload.get("include_attribution", False)
+        if not isinstance(include_attribution, bool):
+            raise HTTPException(status_code=422, detail="Choix de mention du CV invalide")
+        if include_attribution and not app.state.features.cv_attribution:
+            raise HTTPException(status_code=404, detail="Mention Job Assistant désactivée")
         generation_started_at = datetime.now(UTC)
         generation_started = time.perf_counter()
         debug_enabled = os.getenv("LLM_DEBUG", "0").strip() == "1"
@@ -251,6 +256,7 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                 cancelled=request.is_disconnected,
                 protected_bullets=protected_bullets,
                 debug_steps=debug_steps if debug_enabled else None,
+                include_attribution=include_attribution,
             )
         except CvCancelled:
             raise HTTPException(status_code=499, detail="Génération interrompue") from None
@@ -371,6 +377,22 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
         payload = await read_json(request)
         tex = tex_from(payload)
         offer = load_job(job_id)
+        language = payload.get("language")
+        if "include_attribution" in payload:
+            enabled = payload["include_attribution"]
+            if not app.state.features.cv_attribution:
+                raise HTTPException(status_code=404, detail="Mention Job Assistant désactivée")
+            if not isinstance(enabled, bool) or language not in ("fr", "en"):
+                raise HTTPException(status_code=422, detail="Choix de mention du CV invalide")
+            try:
+                personal = load_personal(include_photo=False)
+                tex = set_cv_attribution(tex, personal, language, enabled)
+            except (PersonalError, RenderError) as error:
+                raise HTTPException(status_code=422, detail=str(error)) from None
+            if len(tex.encode("utf-8")) > MAX_TEX_BYTES:
+                raise HTTPException(
+                    status_code=413, detail="Code LaTeX trop volumineux (200 Ko max)"
+                )
         try:
             result = await compiler().compile(tex, photo_or_none())
         except CompilerUnavailable as error:
@@ -388,7 +410,8 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             **_result_fields(result),
             **preview_fields(app, result, basename),
         }
-        language = payload.get("language")
+        if "include_attribution" in payload:
+            response["tex"] = tex
         if language in ("fr", "en") and app.state.features.document_storage:
             cv_content = payload.get("cv_content")
             cleaned = None

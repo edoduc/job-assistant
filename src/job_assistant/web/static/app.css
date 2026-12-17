@@ -232,6 +232,8 @@ button:disabled{cursor:not-allowed;opacity:.5}
 /* Génération du CV : modale LaTeX et aperçu PDF. */
 .cv-dialog{width:min(1400px,97vw);max-height:94vh}
 .cv-language{width:min(520px,92vw)}
+.cv-attribution-option{display:flex;flex-direction:row;align-items:center;align-self:center;gap:7px;cursor:pointer}
+.cv-attribution-option input{width:auto;margin:0;accent-color:#3157a0;cursor:pointer}
 .cv-language-actions,.cv-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
 .cv-status{font-size:.85rem;font-weight:650;color:#53617a}
 .cv-status.ok{color:#23703d}.cv-status.ko{color:#a03024}

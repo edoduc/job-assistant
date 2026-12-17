@@ -182,3 +182,56 @@ def test_four_projects_and_new_headings(personal):
         tex = render_cv(content, personal, lang)
         assert heading in tex
         assert all(f"Projet {i}" in tex for i in range(4))
+
+
+@pytest.mark.parametrize(
+    ("language", "label"),
+    [("fr", "CV personnalisé avec Job Assistant"), ("en", "Resume tailored with Job Assistant")],
+)
+def test_attribution_is_opt_in_and_local(personal, language, label) -> None:
+    content = sample_content()
+    default = render_cv(content, personal, language)
+    assert default == render_cv(content, personal, language, include_attribution=False)
+    assert "github.com/edoduc/job-assistant" not in default
+    for density in (0, 1, 2):
+        source = render_cv(content, personal, language, density, include_attribution=True)
+        assert rf"\href{{https://github.com/edoduc/job-assistant}}{{{label} · GitHub}}" in source
+        assert source.index(label) < source.index("CV_REMAINING_VERTICAL_PT")
+        assert source.count(label) == 1
+
+
+def test_attribution_customization_escapes_text_and_url(personal) -> None:
+    config = personal.config.model_dump()
+    config["cv_attribution"] = {
+        "fr": r"Projet R&D développé par mes soins \input{test}",
+        "en": "My own project",
+        "url": "https://example.org/project_name",
+    }
+    custom = PersonalData(config=type(personal.config).model_validate(config))
+    source = render_cv(sample_content(), custom, "fr", include_attribution=True)
+    assert r"Projet R\&D développé par mes soins \textbackslash{}input\{test\}" in source
+    assert r"\href{https://example.org/project\_name}" in source
+    assert "My own project" not in source
+    assert "My own project" in render_cv(sample_content(), custom, "en", include_attribution=True)
+    assert "example.org/project" not in render_cv(sample_content(), custom, "fr")
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_toggle_attribution_preserves_manual_and_legacy_source(personal, language):
+    from job_assistant.cv.latex import set_cv_attribution
+
+    original = render_cv(sample_content(), personal, language) + "\n% manual edit"
+    on = set_cv_attribution(original, personal, language, True)
+    assert on == set_cv_attribution(on, personal, language, True)
+    assert set_cv_attribution(on, personal, language, False) == original
+    legacy = "\n".join(
+        line for line in on.split("\n") if not line.startswith("% JOB_ASSISTANT_ATTRIBUTION_")
+    )
+    assert set_cv_attribution(legacy, personal, language, False) == original
+    assert set_cv_attribution(legacy, personal, language, True) == on
+    assert set_cv_attribution(on.replace("\n", "\r\n"), personal, language, False) == (
+        original.replace("\n", "\r\n")
+    )
+    assert set_cv_attribution(original.replace("\n", "\r\n"), personal, language, True) == (
+        on.replace("\n", "\r\n")
+    )

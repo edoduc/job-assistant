@@ -8,6 +8,7 @@
   const showMetadata = dialog.dataset.llmMetadata !== 'false';
 
   const languageDialog = $('cv-language-dialog');
+  const attributionOption = $('cv-include-attribution');
   const source = $('cv-source');
   const preview = $('cv-preview');
   const previewNote = $('cv-preview-note');
@@ -45,13 +46,26 @@
     messages.hidden = items.length === 0;
   }
 
+  // Les marqueurs identifient le bloc actuel ; le motif historique permet de rouvrir
+  // les CV enregistrés avant leur introduction, y compris les mentions personnalisées.
+  function syncAttribution() {
+    if (!attributionOption) return;
+    attributionOption.checked = state.hasContent && (
+      /^% JOB_ASSISTANT_ATTRIBUTION_BEGIN\r?$/m.test(source.value) ||
+      /^\\par\\nobreak\\vspace\{4pt\}\\vfill\r?\n\{\\centering\\color\{muted\}\\fontsize\{8\}\{10\}\\selectfont\r?\n\\hypersetup\{urlcolor=muted\}\\href[^\r\n]* · GitHub\}\\par\}/m.test(source.value)
+    );
+  }
+
   function refreshButtons() {
     const ready = state.hasContent && !state.busy;
     buttons.recompile.disabled = !ready;
     buttons.tex.disabled = !ready;
     buttons.zip.disabled = !ready;
     buttons.pdf.disabled = !ready;
-    buttons.close.disabled = false;
+    buttons.close.disabled = state.busy && !state.controller;
+    source.readOnly = state.busy;
+    buttons.cancel.hidden = !state.controller;
+    if (attributionOption) attributionOption.disabled = !ready;
     $('cv-letter').disabled = !ready;
   }
 
@@ -169,6 +183,36 @@
     }
   }
 
+  async function toggleAttribution() {
+    if (!attributionOption || state.busy || !state.hasContent) return;
+    const enabled = attributionOption.checked;
+    setBusy(true, 'Actualisation de la mention et compilation en cours…');
+    try {
+      const result = await post('compile', {
+        tex: source.value, language: state.language, cv_content: state.cvContent,
+        include_attribution: enabled,
+      });
+      if (!result.conform || !result.pdf_base64 || typeof result.tex !== 'string') {
+        showMessages([
+          'Mention inchangée : la recompilation ne produit pas un CV conforme (une page A4).',
+          ...(result.errors || []), ...(result.warnings || []),
+        ], 'ko');
+        return;
+      }
+      source.value = result.tex;
+      applyResult(result, result.tex);
+      if (!result.storage_warning && window.jobDocumentState?.storageEnabled) {
+        state.savedTex = result.tex;
+      }
+      window.jobDocumentState?.refreshSaved();
+    } catch (error) {
+      showMessages([error.message], 'ko');
+    } finally {
+      syncAttribution();
+      setBusy(false);
+    }
+  }
+
   async function savePdf() {
     if (!isCurrent()) await recompile();
     if (!isCurrent()) return;
@@ -202,6 +246,7 @@
   }
 
   function closeModal() {
+    if (state.busy && !state.controller) return;
     if (state.busy && state.controller) state.controller.abort();
     if (isDirty() && !window.confirm('Des modifications du LaTeX ne sont pas enregistrées. Fermer quand même ?')) {
       return;
@@ -221,6 +266,7 @@
     }
     state.hasContent = true;
     source.value = result.tex;
+    syncAttribution();
     state.savedTex = result.tex;
     workspace.hidden = false;
     applyResult(result, result.tex);
@@ -267,6 +313,7 @@
       return;
     }
     state.hasContent = false; state.compiled = null; workspace.hidden = true;
+    syncAttribution();
     clearPreview(); usageLine.hidden = true; debugDetails.hidden = true; details.hidden = true;
     state.language = language;
     $('cv-title').textContent = `CV personnalisé (${labels[language]})`;
@@ -276,7 +323,10 @@
     showMessages([]);
     setBusy(true, 'Génération du CV en cours (modèle, mise en page, compilation)…');
     try {
-      const result = await post('generate', {language, prompts: window.jobDocumentState?.prompts('cv') || {}}, state.controller.signal);
+      const result = await post('generate', {
+        language,
+        prompts: window.jobDocumentState?.prompts('cv') || {},
+      }, state.controller.signal);
       loadResult(result, language);
       window.jobDocumentState?.refreshSaved();
     } catch (error) {
@@ -300,7 +350,8 @@
       generate(button.dataset.cvLanguage);
     });
   });
-  source.addEventListener('input', markStale);
+  source.addEventListener('input', () => { markStale(); syncAttribution(); });
+  attributionOption?.addEventListener('change', toggleAttribution);
   buttons.recompile.addEventListener('click', recompile);
   buttons.tex.addEventListener('click', saveTex);
   buttons.zip.addEventListener('click', saveZip);

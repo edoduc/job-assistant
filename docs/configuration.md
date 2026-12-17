@@ -175,6 +175,7 @@ prompt_editor: true
 token_counter: true
 llm_metadata: true
 document_storage: false
+cv_attribution: false
 ```
 
 | Option | Effet |
@@ -184,8 +185,9 @@ document_storage: false
 | `token_counter` | Active les compteurs d'entrée compatibles Ollama ; indépendant des métriques après génération |
 | `llm_metadata` | Affiche modèles, réglages techniques, coûts, statistiques et diagnostics dans les pages concernées |
 | `document_storage` | Active la conservation privée des derniers documents par annonce, type et langue |
+| `cv_attribution` | Propose la mention Job Assistant facultative dans l’aperçu du CV |
 
-Toutes ces options sont indépendantes ; elles valent `true` par défaut, sauf `document_storage`. Avec `llm_metadata: false`, la page Paramètres reste accessible et les métadonnées peuvent demeurer dans les réponses et le stockage : c'est un masquage visuel, pas un contrôle d'accès. Avec `token_counter: true`, les compteurs d’entrée restent visibles si compatibles ; les désactiver également pour des captures sans statistiques techniques. Si le tableau de bord est masqué, l'accueil redirige vers les annonces ou le premier onglet actif. Redémarrer `docker compose restart web` après modification.
+Toutes ces options sont indépendantes ; elles valent `true` par défaut, sauf `document_storage` et `cv_attribution`. Avec `llm_metadata: false`, la page Paramètres reste accessible et les métadonnées peuvent demeurer dans les réponses et le stockage : c'est un masquage visuel, pas un contrôle d'accès. Avec `token_counter: true`, les compteurs d’entrée restent visibles si compatibles ; les désactiver également pour des captures sans statistiques techniques. Si le tableau de bord est masqué, l'accueil redirige vers les annonces ou le premier onglet actif. Redémarrer `docker compose restart web` après modification.
 
 Voir [Documents de candidature](documents-candidature.md) pour le stockage et [Analyse IA](analyse-pipeline-v3.md) pour les prompts.
 

@@ -91,12 +91,26 @@ class MobilityPreferences(_Strict):
         return text or None
 
 
+class _CvAttribution(_Strict):
+    fr: str = Field(default="CV personnalisé avec Job Assistant", min_length=1, max_length=160)
+    en: str = Field(default="Resume tailored with Job Assistant", min_length=1, max_length=160)
+    url: str = Field(default="https://github.com/edoduc/job-assistant", max_length=300)
+
+    @field_validator("url")
+    @classmethod
+    def https_only(cls, value: str) -> str:
+        if not value.startswith("https://") or any(ord(char) <= 32 for char in value):
+            raise ValueError("une URL https:// sans espace est requise")
+        return value
+
+
 class PersonalConfig(_Strict):
     name: str = Field(min_length=1, max_length=120)
     photo_path: str = Field(default="", max_length=260)
     contact: _Contact = Field(default_factory=_Contact)
     interests: _Interests = Field(default_factory=_Interests)
     mobility: MobilityPreferences = Field(default_factory=MobilityPreferences)
+    cv_attribution: _CvAttribution = Field(default_factory=_CvAttribution)
 
 
 @dataclass(frozen=True)
