@@ -8,6 +8,7 @@
   const showMetadata = dialog.dataset.llmMetadata !== 'false';
 
   const languageDialog = $('cv-language-dialog');
+  const instructionsInput = $('cv-instructions');
   const attributionOption = $('cv-include-attribution');
   const source = $('cv-source');
   const preview = $('cv-preview');
@@ -85,7 +86,11 @@
     if (path === 'zip' && response.ok) return response.blob();
     let data = null;
     try { data = await response.json(); } catch (error) { /* corps non JSON */ }
-    if (!response.ok) throw new Error((data && data.detail) || `Erreur ${response.status}`);
+    if (!response.ok) {
+      const error = new Error((data && data.detail) || `Erreur ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
 
@@ -172,7 +177,8 @@
     const tex = source.value;
     setBusy(true, 'Compilation en cours…');
     try {
-      const result = await post('compile', {tex, language: state.language, cv_content: state.cvContent});
+      const result = await post('compile', {tex, language: state.language, cv_content: state.cvContent,
+        additional_instructions: state.instructions || ''});
       applyResult(result, tex);
       if (result.conform && !result.storage_warning && window.jobDocumentState?.storageEnabled) state.savedTex = tex;
       window.jobDocumentState?.refreshSaved();
@@ -190,7 +196,7 @@
     try {
       const result = await post('compile', {
         tex: source.value, language: state.language, cv_content: state.cvContent,
-        include_attribution: enabled,
+        include_attribution: enabled, additional_instructions: state.instructions || '',
       });
       if (!result.conform || !result.pdf_base64 || typeof result.tex !== 'string') {
         showMessages([
@@ -257,12 +263,15 @@
   function loadResult(result, language) {
     state.language = language;
     state.cvContent = result.cv_content || null;
+    state.instructions = result.additional_instructions || '';
     $('cv-title').textContent = `CV personnalisé (${labels[language]})`;
     state.basename = result.basename || 'cv';
     if (window.jobDocumentState) {
-      window.jobDocumentState.cv = {content: result.cv_content, language};
+      window.jobDocumentState.cv = {content: result.cv_content, language, instructions: state.instructions,
+        cost: result.generation_metadata?.cost_usd_estimate,
+        costComplete: result.generation_metadata?.cost_complete};
       window.jobDocumentState.refresh('letter');
-      window.jobDocumentState.refresh('cv', {language});
+      window.jobDocumentState.refresh('cv', {language, additional_instructions: state.instructions});
     }
     state.hasContent = true;
     source.value = result.tex;
@@ -283,7 +292,7 @@
     }
     if (metadata.reasoning_tokens) usage.push(`${metadata.reasoning_tokens} raisonnement`);
     if (metadata.cost_usd_estimate !== null && metadata.cost_usd_estimate !== undefined) {
-      usage.push(`CV estimé $${Number(metadata.cost_usd_estimate).toFixed(5)} USD`);
+      usage.push(`CV estimé $${Number(metadata.cost_usd_estimate).toFixed(5)} USD${metadata.cost_complete === false ? ' (partiel)' : ''}`);
     }
     if (metadata.candidature_cost_usd_estimate !== null &&
         metadata.candidature_cost_usd_estimate !== undefined) {
@@ -307,7 +316,7 @@
     if (!dialog.open) dialog.showModal();
   };
 
-  async function generate(language) {
+  async function generate(language, instructions) {
     if (isDirty() && !window.confirm(
       'Générer un nouveau CV écrasera les modifications non enregistrées du LaTeX. Continuer ?')) {
       return;
@@ -324,14 +333,15 @@
     setBusy(true, 'Génération du CV en cours (modèle, mise en page, compilation)…');
     try {
       const result = await post('generate', {
-        language,
+        language, additional_instructions: instructions,
         prompts: window.jobDocumentState?.prompts('cv') || {},
       }, state.controller.signal);
       loadResult(result, language);
+      if (result.conform) window.jobDocumentState?.rememberInstructions('cv', language, state.instructions);
       window.jobDocumentState?.refreshSaved();
     } catch (error) {
       const aborted = error && error.name === 'AbortError';
-      showMessages([aborted ? 'Génération annulée.' : showMetadata ? error.message : 'Génération impossible. Vérifie les paramètres LLM.'], 'ko');
+      showMessages([aborted ? 'Génération annulée.' : (showMetadata || error.status === 422) ? error.message : 'Génération impossible. Vérifie les paramètres LLM.'], 'ko');
       if (!state.hasContent) {
         workspace.hidden = true;
         statusLine.textContent = '';
@@ -342,12 +352,26 @@
     }
   }
 
-  openButton?.addEventListener('click', () => languageDialog.showModal());
+  let openingChoice = false;
+  openButton?.addEventListener('click', async () => {
+    if (openingChoice || languageDialog.open) return;
+    openingChoice = true;
+    try { await window.jobDocumentState?.refreshSaved(); } finally { openingChoice = false; }
+    instructionsInput.value = state.hasContent ? (state.instructions || '') :
+      (window.jobDocumentState?.preferredInstructions('cv', state.language) || '');
+    window.jobDocumentState?.updateInstructions('cv', {
+      language: state.language, additional_instructions: instructionsInput.value,
+    });
+    languageDialog.showModal();
+  });
+  instructionsInput.addEventListener('input', () => window.jobDocumentState?.updateInstructions('cv', {
+    language: state.language, additional_instructions: instructionsInput.value,
+  }));
   $('cv-language-cancel').addEventListener('click', () => languageDialog.close());
   languageDialog.querySelectorAll('[data-cv-language]').forEach((button) => {
     button.addEventListener('click', () => {
       languageDialog.close();
-      generate(button.dataset.cvLanguage);
+      generate(button.dataset.cvLanguage, instructionsInput.value);
     });
   });
   source.addEventListener('input', () => { markStale(); syncAttribution(); });
@@ -359,7 +383,7 @@
   buttons.close.addEventListener('click', closeModal);
   $('cv-letter').addEventListener('click', () => {
     closeModal();
-    if (!dialog.open) window.jobDocumentState?.openLetter(window.jobDocumentState.cv?.language || state.language);
+    if (!dialog.open) window.jobDocumentState?.openLetter(window.jobDocumentState.cv?.language || state.language, true);
   });
   buttons.cancel.addEventListener('click', () => state.controller && state.controller.abort());
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeModal(); });

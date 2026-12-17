@@ -310,7 +310,11 @@
   {% if features.document_storage or cv_ready %}
   <dialog id="cv-language-dialog" class="offer-preview cv-language">
     <h2>Générer le CV</h2>
-    <p class="muted small">Choisis la langue du CV. Seules tes données professionnelles, l'annonce et son analyse sont envoyées au modèle : nom, contacts, photo et loisirs restent en local.</p>
+    <p class="muted small">Choisis la langue du CV. Le profil professionnel, l’annonce, son analyse et les instructions complémentaires sont transmis au modèle. Nom, contacts, photo et loisirs restent en local.</p>
+    <label for="cv-instructions">Instructions complémentaires (facultatif)</label>
+    <textarea id="cv-instructions" class="document-instructions" rows="4" maxlength="4000"
+              placeholder="Précisez les éléments à privilégier…" aria-describedby="cv-instructions-help"></textarea>
+    <p id="cv-instructions-help" class="muted small">Ces instructions complètent le profil et l'analyse de l'annonce pour cette génération uniquement.</p>
     <div class="cv-language-actions">
       <button type="button" data-cv-language="fr">Français</button>
       <button type="button" data-cv-language="en">English</button>

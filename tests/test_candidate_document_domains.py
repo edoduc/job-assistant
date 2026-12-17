@@ -88,11 +88,19 @@ def test_document_pipeline_for_non_technical_career(
     payload = letters.letter_context(candidate, offer, {}, personal, language, "letter", content)
     assert achievement in json.dumps(payload, ensure_ascii=False)
     paragraphs = (
-        [f"Votre poste de {role} correspond à mon parcours."] * 5
+        [f"Votre poste de {role} correspond à mon parcours."] * 4
         if language == "fr"
-        else [f"I would welcome the opportunity to apply my experience in {skill}."] * 5
+        else [f"I would welcome the opportunity to apply my experience in {skill}."] * 4
     )
-    fake_letter = FakeChat({"paragraphs": paragraphs})
+    fake_letter = FakeChat(
+        letters.StructuredLetter(
+            company_and_motivation=paragraphs[0],
+            candidate_fit=paragraphs[1],
+            additional_fit=None,
+            future_collaboration=paragraphs[2],
+            conclusion=paragraphs[3],
+        ).model_dump()
+    )
     monkeypatch.setattr(letters, "chat", fake_letter)
     letter = asyncio.run(
         letters.generate_letter_content(

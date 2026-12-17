@@ -4,6 +4,15 @@
 
 Depuis la page d'une annonce analysée, le bouton **Générer le CV** produit un CV LaTeX adapté à l'offre, en français ou en anglais. Le LLM ne renvoie que les choix éditoriaux ; les faits fixes sont assemblés depuis `profile.yaml` et `personal.yaml`. Les coordonnées et la photo sont injectées localement, et le PDF est compilé dans un service isolé. Si un modèle distant est choisi, le contexte professionnel filtré lui est transmis.
 
+
+Dans la fenêtre de choix de la langue, le champ facultatif **Instructions complémentaires**
+(4 000 caractères maximum) permet de préciser les préférences éditoriales pour cette candidature.
+Le texte est envoyé au modèle et repris lors des corrections, réductions et enrichissements,
+sans déroger aux faits du profil ni à la conformité A4. Ne pas y saisir de coordonnées ou de liens.
+Ces instructions sont proposées par défaut lors de la génération d'une lettre depuis le CV et
+peuvent être modifiées ou supprimées. Si la conservation est activée, elles accompagnent le dernier
+CV conforme par langue ; sinon elles restent dans la page courante.
+
 ## Mention facultative de Job Assistant
 
 Active `cv_attribution: true` dans `config/web_features.yaml` puis redémarre le

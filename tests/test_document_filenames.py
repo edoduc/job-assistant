@@ -34,7 +34,7 @@ def test_letter_filename(env, monkeypatch, language):  # noqa: F811
 
     async def fake(*_args, kind, **_kwargs):
         if kind == "letter":
-            return LetterContent(paragraphs=["Une phrase de test."] * 5)
+            return LetterContent(paragraphs=["Une phrase de test."] * 4)
         return MessageContent(text="Message de test.")
 
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)

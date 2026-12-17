@@ -3,7 +3,7 @@
 import re
 from importlib import resources
 
-from job_assistant.cover_letter.generation import LetterContent
+from job_assistant.cover_letter.generation import LetterContent, StructuredLetter
 from job_assistant.cv.latex import RenderError, escape_tex, escape_url
 from job_assistant.cv.personal import PersonalData
 from job_assistant.domain.job import JobOffer
@@ -14,7 +14,7 @@ def _command(name: str, value: str) -> str:
 
 
 def render_letter(
-    content: LetterContent,
+    content: LetterContent | StructuredLetter,
     personal: PersonalData,
     offer: JobOffer,
     language: str,
@@ -43,13 +43,18 @@ def render_letter(
         if reference.casefold() not in title.casefold():
             title += f" ({reference})"
     title_tex = r"\textbf{" + escape_tex(title) + "}"
+    french_prefix = (
+        "Candidature au poste d'"
+        if re.match(r"^[aeiouyàâäéèêëîïôöùûüœ]", title.lstrip(), re.I)
+        else "Candidature au poste de "
+    )
     job_fields = {
         "Company": escape_tex(offer.company),
         "Recipient": (
             "À l'attention de l'équipe de recrutement" if language == "fr" else "Recruitment Team"
         ),
         "Subject": (
-            "Candidature au poste de " + title_tex
+            french_prefix + title_tex
             if language == "fr"
             else "Application for the " + title_tex + " position"
         ),

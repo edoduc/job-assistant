@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from typing import Annotated, Literal
 
 import httpx
@@ -12,7 +13,7 @@ from job_assistant.cv.privacy import assert_clean, build_context, find_private_d
 from job_assistant.cv.schema import CvContent
 from job_assistant.ingestion.llm import validate_ollama_url
 from job_assistant.semantic.document_prompts import render_prompt
-from job_assistant.semantic.llm_client import chat
+from job_assistant.semantic.llm_client import ChatReply, chat
 from job_assistant.semantic.settings import TaskSettings, provider_of
 
 
@@ -27,7 +28,7 @@ class MessageLimitError(ValueError):
 class LetterContent(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     paragraphs: list[Annotated[str, Field(min_length=1, max_length=1600)]] = Field(
-        min_length=5, max_length=5
+        min_length=3, max_length=5
     )
 
     @field_validator("paragraphs")
@@ -36,6 +37,49 @@ class LetterContent(BaseModel):
         if any(not value.strip() for value in values):
             raise ValueError("Paragraphe vide")
         return [" ".join(value.split()) for value in values]
+
+
+Paragraph = Annotated[str, Field(min_length=1, max_length=1600)]
+
+
+class StructuredLetter(BaseModel):
+    """Contrat de génération : chaque paragraphe a une fonction distincte."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    company_and_motivation: Paragraph = Field(description="Vous : entreprise et motivation")
+    candidate_fit: Paragraph = Field(description="Moi : adéquation démontrée")
+    additional_fit: Paragraph | None = Field(description="Second paragraphe Moi ou null")
+    future_collaboration: Paragraph = Field(description="Nous : contribution future")
+    conclusion: Paragraph = Field(description="Disponibilité, mobilité et entretien")
+
+    @field_validator(
+        "company_and_motivation",
+        "candidate_fit",
+        "additional_fit",
+        "future_collaboration",
+        "conclusion",
+    )
+    @classmethod
+    def single_paragraph(cls, value):
+        if value is None:
+            return None
+        if not value.strip() or re.search(r"\n[ \t\r]*\n", value):
+            raise ValueError("Un seul paragraphe non vide est attendu")
+        return " ".join(value.split())
+
+    @property
+    def paragraphs(self) -> list[str]:
+        return [
+            value
+            for value in (
+                self.company_and_motivation,
+                self.candidate_fit,
+                self.additional_fit,
+                self.future_collaboration,
+                self.conclusion,
+            )
+            if value is not None
+        ]
 
 
 class MessageContent(BaseModel):
@@ -77,8 +121,8 @@ def letter_context(
     return payload
 
 
-def output_schema(kind: str) -> type[LetterContent] | type[MessageContent]:
-    return LetterContent if kind == "letter" else MessageContent
+def output_schema(kind: str) -> type[StructuredLetter] | type[MessageContent]:
+    return StructuredLetter if kind == "letter" else MessageContent
 
 
 async def generate_letter_content(
@@ -88,7 +132,8 @@ async def generate_letter_content(
     *,
     kind: Literal["letter", "message"],
     overrides: dict | None = None,
-    previous: LetterContent | None = None,
+    previous: LetterContent | StructuredLetter | None = None,
+    usage: list[ChatReply] | None = None,
 ):
     """Un appel, une réparation bornée. Aucun texte tronqué ni LaTeX produit par le LLM."""
     schema = output_schema(kind)
@@ -111,6 +156,8 @@ async def generate_letter_content(
             reply = await chat(
                 client, settings, system, user, schema.model_json_schema(), ollama_url=url
             )
+            if usage is not None:
+                usage.append(reply)
             raw = reply.content or ""
             if find_private_data(raw, personal):
                 problem = "La réponse contient une donnée personnelle."

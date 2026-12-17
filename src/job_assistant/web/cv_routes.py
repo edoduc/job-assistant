@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from job_assistant.cv.compiler import MAX_TEX_BYTES, CompilerUnavailable, default_compiler
 from job_assistant.cv.generation import CvGenerationError, generate_cv_content
+from job_assistant.cv.instructions import INSTRUCTIONS_KEY, validate_instructions
 from job_assistant.cv.latex import RenderError, set_cv_attribution
 from job_assistant.cv.personal import PersonalData, PersonalError, load_personal
 from job_assistant.cv.pipeline import CvBuild, CvCancelled, build_cv
@@ -200,6 +201,12 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             except PrivacyError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from None
             try:
+                instructions = validate_instructions(payload.get(INSTRUCTIONS_KEY, ""), personal)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from None
+            if instructions:
+                context.payload[INSTRUCTIONS_KEY] = instructions
+            try:
                 overrides = validate_overrides("cv", payload.get("prompts"), personal)
             except (ValueError, PrivacyError):
                 raise HTTPException(status_code=422, detail="Prompts invalides") from None
@@ -284,6 +291,10 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             return sum(values) if values else None
 
         cv_cost = metric_total("cost_usd_estimate")
+        cv_cost_complete = bool(llm_calls) and all(
+            isinstance(call, dict) and isinstance(call.get("cost_usd_estimate"), (int, float))
+            for call in llm_calls
+        )
         analysis_cost = (analysis.get("analysis_metadata") or {}).get("cost_usd_estimate")
         known_costs = [
             value for value in (analysis_cost, cv_cost) if isinstance(value, (int, float))
@@ -323,9 +334,10 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             "output_tokens": metric_total("output_tokens"),
             "reasoning_tokens": metric_total("reasoning_tokens"),
             "cost_usd_estimate": cv_cost,
+            "cost_complete": cv_cost_complete,
             "analysis_cost_usd_estimate": analysis_cost,
             "candidature_cost_usd_estimate": sum(known_costs) if known_costs else None,
-            "candidature_cost_complete": len(known_costs) == 2,
+            "candidature_cost_complete": cv_cost_complete and len(known_costs) == 2,
             "content_validation": "passed",
             "privacy_validation": "passed",
             "one_page_a4": build.conform,
@@ -369,6 +381,7 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             **_serialize(build, basename, personal, metadata),
             **preview_fields(app, build.result, basename),
             "cv_content": sanitize_value(build.content.model_dump(mode="json"), personal)[0],
+            INSTRUCTIONS_KEY: instructions,
         }
         return JSONResponse(persist_result(app, job_id, "cv", language, result), headers=_NO_STORE)
 
@@ -422,9 +435,15 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
                     cleaned, _ = sanitize_value(content.model_dump(mode="json"), personal)
                 except (ValidationError, PersonalError, PrivacyError):
                     raise HTTPException(status_code=422, detail="Contexte CV invalide") from None
-            response = persist_result(
-                app, job_id, "cv", language, {**response, "tex": tex, "cv_content": cleaned}
-            )
+            record = {**response, "tex": tex, "cv_content": cleaned}
+            if INSTRUCTIONS_KEY in payload:
+                try:
+                    record[INSTRUCTIONS_KEY] = validate_instructions(
+                        payload[INSTRUCTIONS_KEY], load_personal(include_photo=False)
+                    )
+                except (ValueError, PersonalError) as error:
+                    raise HTTPException(status_code=422, detail=str(error)) from None
+            response = persist_result(app, job_id, "cv", language, record)
         return JSONResponse(response, headers=_NO_STORE)
 
     @app.post("/jobs/{job_id}/cv/zip")

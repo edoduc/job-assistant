@@ -43,7 +43,10 @@ certaines versions de navigateur peuvent ignorer cette indication.
   Le fichier contient le PDF encodé en base64 et le LaTeX, ou le texte du message, ainsi que la date et les métadonnées de génération utiles. Le CV contient aussi son contenu structuré filtré.
 - Les écritures sont atomiques. En cas d'échec de conservation, l'export du résultat reste
   disponible et un avertissement est affiché.
-- Les diagnostics détaillés, prompts bruts et jetons d'aperçu ne sont pas conservés.
+- Les instructions complémentaires explicites sont conservées avec chaque document conforme,
+  séparément par type et langue. Une nouvelle génération sans instruction remplace le commentaire
+  précédent par une chaîne vide ; une recompilation le conserve. Les anciens fichiers sans ce champ
+  restent compatibles. Les diagnostics détaillés, prompts bruts et jetons d'aperçu ne sont pas conservés.
   Les fichiers contiennent des données personnelles et ne sont pas chiffrés ; protéger le
   répertoire et ses sauvegardes. `data/` est déjà exclu de Git et du contexte Docker.
 - Les actions sur les documents sont protégées par le jeton CSRF existant et les réponses ne sont pas mises en cache. L’application reste mono-utilisateur, sans authentification.

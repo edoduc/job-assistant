@@ -35,6 +35,7 @@ _FIELDS = (
     "max_chars",
     "has_photo",
     "notices",
+    "additional_instructions",
 )
 
 
@@ -86,6 +87,10 @@ class DocumentStore:
         record["generation_metadata"] = {
             name: value for name, value in metadata.items() if name != "debug_trace"
         }
+        # Une recompilation ancienne peut omettre le champ ; une génération envoie
+        # toujours une chaîne, y compris vide pour supprimer la préférence précédente.
+        if "additional_instructions" not in record and "additional_instructions" in previous:
+            record["additional_instructions"] = previous["additional_instructions"]
         record.update(kind=kind, language=language, saved_at=datetime.now(UTC).isoformat())
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         # Écriture atomique : une interruption ne détruit pas le document précédent.
@@ -166,7 +171,16 @@ def install_saved_documents(app: FastAPI) -> None:
         action = data.get("action", "list")
         try:
             if action == "list":
-                fields = ("kind", "language", "saved_at", "basename", "pages", "a4", "conform")
+                fields = (
+                    "kind",
+                    "language",
+                    "saved_at",
+                    "basename",
+                    "pages",
+                    "a4",
+                    "conform",
+                    "additional_instructions",
+                )
                 return JSONResponse(
                     {"documents": [{k: r[k] for k in fields if k in r} for r in store.list(key)]},
                     headers=NO_STORE,

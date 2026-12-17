@@ -87,7 +87,7 @@ def test_letters_messages_use_saved_cv(storage, monkeypatch):
     async def fake(payload, personal, settings, *, kind, **kwargs):
         contexts.append(payload)
         if kind == "letter":
-            return LetterContent(paragraphs=["Une phrase de test."] * 5)
+            return LetterContent(paragraphs=["Une phrase de test."] * 4)
         return MessageContent(text="Je souhaite contribuer à votre équipe.")
 
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)

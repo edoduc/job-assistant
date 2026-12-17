@@ -12,13 +12,44 @@
   const prompts = task => editorEnabled ? (saved[task] || {}) : {};
   const storageEnabled = Boolean($('saved-documents'));
   const showMetadata = root.dataset.llmMetadata !== 'false';
-  const state = {cv: null, prompts, refresh, openLetter, storageEnabled, refreshSaved};
+  // Instructions de génération uniquement : mémoire de la page ou documents conservés.
+  const recent = new Map();
+  let storedInstructions = [];
+  const recordKey = (kind, language) => `${kind}:${language}`;
+  function rememberInstructions(kind, language, value) {
+    recent.set(recordKey(kind, language), {
+      kind, language, additional_instructions: value || '', saved_at: new Date().toISOString(),
+    });
+  }
+  function preferredRecord(kind, language) {
+    const records = new Map(storedInstructions.map(doc => [recordKey(doc.kind, doc.language), doc]));
+    for (const [key, record] of recent) records.set(key, record);
+    return [...records.values()].filter(doc => doc.kind === kind)
+      .sort((a, b) => Number(b.language === language) - Number(a.language === language) ||
+        b.saved_at.localeCompare(a.saved_at))[0];
+  }
+  function preferredInstructions(kind, language) {
+    return preferredRecord(kind, language)?.additional_instructions || '';
+  }
+  const state = {cv: null, prompts, refresh, openLetter, storageEnabled, refreshSaved,
+    rememberInstructions, preferredInstructions};
   window.jobDocumentState = state;
   const lastChoice = {cv: {language: 'fr'}, letter: {language: 'fr', kind: 'letter'}};
+  const latestLetterChoices = {};
+  const draftTimers = {};
+  function updateInstructions(task, choice) {
+    if (task === 'letter') latestLetterChoices[choice.kind] = choice;
+    lastChoice[task] = choice;
+    clearTimeout(draftTimers[task]);
+    // Le compteur suit le texte saisi sans solliciter le tokenizer à chaque touche.
+    draftTimers[task] = setTimeout(() => refresh(task, choice), 350);
+  }
+  state.updateInstructions = updateInstructions;
   const tokenSeq = {cv: 0, letter: 0};
   function context(task, choice = lastChoice[task], edits = prompts(task)) {
     return {...choice, prompts: edits, ...(task === 'letter' && state.cv?.content ?
-      {cv_content: state.cv.content} : {})};
+      {cv_content: state.cv.content, cv_cost_usd_estimate: state.cv.cost,
+        cv_cost_complete: state.cv.costComplete} : {})};
   }
   async function post(path, payload, signal) {
     const response = await fetch(base + path, {method: 'POST', credentials: 'same-origin',
@@ -26,11 +57,19 @@
       body: JSON.stringify({csrf_token: csrf, ...payload})});
     let data;
     try { data = await response.json(); } catch (_) { data = {}; }
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `Erreur ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(typeof data.detail === 'string' ? data.detail : `Erreur ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
   async function refresh(task, choice) {
-    if (choice) lastChoice[task] = choice;
+    if (choice) {
+      clearTimeout(draftTimers[task]);
+      lastChoice[task] = choice;
+      if (task === 'letter') latestLetterChoices[lastChoice[task].kind] = lastChoice[task];
+    }
     const el = $(`${task}-context`);
     if (!el) return;
     const seq = ++tokenSeq[task];
@@ -81,8 +120,11 @@
     }
     function choice() {
       const kind = step.value === 'message' ? 'message' : 'letter';
-      const max = lastChoice.letter.kind === 'message' ? lastChoice.letter.max_chars : null;
-      return {language: language.value, ...(task === 'letter' ? {kind, ...(kind === 'message' && max ? {max_chars: max} : {})} : {})};
+      const max = latestLetterChoices.message?.max_chars;
+      const instructions = task === 'cv' ? lastChoice.cv.additional_instructions :
+        latestLetterChoices[kind]?.additional_instructions;
+      return {language: language.value, additional_instructions: instructions || '',
+        ...(task === 'letter' ? {kind, ...(kind === 'message' && max ? {max_chars: max} : {})} : {})};
     }
     async function updatePreview() {
       const result = await post(`/documents/${task}/prompts`, context(task, choice(), draft));
@@ -155,11 +197,28 @@
   const source = $('letter-source');
   const message = $('message-source');
   const maxInput = $('message-max-chars');
+  const letterInstructions = $('letter-instructions');
+  const messageInstructions = $('message-instructions');
   let messageLimit = null;
   const preview = $('letter-preview');
   let kind = 'letter', language = 'fr', basename = 'lettre', controller = null, compiled = null;
   let previewUrl = null, busyFlag = false, initial = '', hasContent = false;
-  function openLetter(language = state.cv?.language || 'fr') {
+  let currentInstructions = '';
+  let opening = false;
+  async function openLetter(language = state.cv?.language || 'fr', fromCv = false) {
+    if (opening || choiceDialog.open) return;
+    opening = true;
+    try { await refreshSaved(); } finally { opening = false; }
+    const cvInstructions = state.cv ? (state.cv.instructions || '') : preferredInstructions('cv', language);
+    // Depuis l'aperçu, le CV sélectionné est la source explicite ; depuis l'annonce,
+    // on retrouve en priorité les instructions propres au format déjà généré.
+    letterInstructions.value = fromCv ? cvInstructions :
+      (preferredRecord('letter', language)?.additional_instructions ?? cvInstructions);
+    messageInstructions.value = fromCv ? cvInstructions :
+      (preferredRecord('message', language)?.additional_instructions ?? cvInstructions);
+    latestLetterChoices.message = {kind: 'message', language, additional_instructions: messageInstructions.value,
+      ...(maxInput.valueAsNumber > 0 ? {max_chars: maxInput.valueAsNumber} : {})};
+    updateInstructions('letter', {kind: 'letter', language, additional_instructions: letterInstructions.value});
     maxInput.setCustomValidity('');
     choiceDialog.querySelectorAll('[data-letter-language]').forEach(button => {
       button.classList.toggle('preferred-language', button.dataset.letterLanguage === language);
@@ -168,6 +227,12 @@
     choiceDialog.querySelector(`[data-letter-kind="letter"][data-letter-language="${language}"]`)?.focus();
   }
   $('letter-open').addEventListener('click', () => openLetter());
+  for (const [field, format] of [[letterInstructions, 'letter'], [messageInstructions, 'message']]) {
+    field.addEventListener('input', () => updateInstructions('letter', {
+      kind: format, language: lastChoice.letter.language, additional_instructions: field.value,
+      ...(format === 'message' && maxInput.valueAsNumber > 0 ? {max_chars: maxInput.valueAsNumber} : {}),
+    }));
+  }
   $('letter-choice-close').addEventListener('click', () => choiceDialog.close());
   function setBusy(value) {
     busyFlag = value;
@@ -211,14 +276,32 @@
   function dirty() { return hasContent && (kind === 'letter' ? source.value : message.value) !== initial; }
   function loadResult(data, choice) {
     kind = choice.kind; language = choice.language;
+    currentInstructions = data.additional_instructions || '';
     $('letter-title').textContent = `${kind === 'letter' ? 'Lettre de motivation' : 'Message au recruteur'} — ${language === 'fr' ? 'Français' : 'English'}`;
     $('letter-workspace').hidden = $('message-workspace').hidden = true;
     $('letter-details').hidden = true;
     $('letter-error').textContent = '';
     basename = data.basename;
     const m = data.generation_metadata || {};
-    $('letter-model').hidden = !showMetadata;
-    $('letter-model').textContent = `Modèle : ${m.model || ''}${m.provider === 'openai' ? ' | Raisonnement : ' + m.reasoning_effort : m.provider === 'ollama' ? ' | Fenêtre de contexte : ' + m.num_ctx + ' tokens' : ''}${m.cv_context_used ? ' · CV personnalisé utilisé' : ' · Sans CV personnalisé'}`;
+    const usage = [];
+    const known = value => typeof value === 'number' && Number.isFinite(value);
+    if (m.model) usage.push(m.model);
+    if (known(m.input_tokens)) usage.push(`${m.input_tokens} tokens entrée`);
+    if (known(m.cached_input_tokens) && m.cached_input_tokens > 0) usage.push(`${m.cached_input_tokens} en cache`);
+    if (known(m.output_tokens)) usage.push(`${m.output_tokens} sortie`);
+    if (known(m.reasoning_tokens) && m.reasoning_tokens > 0) usage.push(`${m.reasoning_tokens} raisonnement`);
+    else if (m.provider === 'openai' && m.reasoning_effort) usage.push(`Raisonnement : ${m.reasoning_effort}`);
+    if (m.provider === 'ollama' && known(m.num_ctx)) usage.push(`Fenêtre de contexte : ${m.num_ctx} tokens`);
+    if (known(m.cost_usd_estimate)) {
+      const label = kind === 'letter' ? 'Lettre estimée' : 'Message estimé';
+      usage.push(`${label} $${m.cost_usd_estimate.toFixed(5)} USD${m.cost_complete === false ? ' (partiel)' : ''}`);
+    }
+    if (known(m.candidature_cost_usd_estimate)) {
+      usage.push(`Candidature estimée $${m.candidature_cost_usd_estimate.toFixed(5)} USD${m.candidature_cost_complete ? '' : ' (partiel)'}`);
+    }
+    if (typeof m.cv_context_used === 'boolean') usage.push(m.cv_context_used ? 'CV personnalisé utilisé' : 'Sans CV personnalisé');
+    $('letter-model').textContent = showMetadata ? usage.join(' · ') : '';
+    $('letter-model').hidden = !showMetadata || !usage.length;
     hasContent = true;
     if (kind === 'letter') {
       source.value = initial = data.tex;
@@ -249,17 +332,26 @@
     $('letter-error').textContent = $('letter-status').textContent = $('letter-model').textContent = '';
     dialog.showModal();
     controller = new AbortController(); setBusy(true);
+    clearTimeout(draftTimers.letter);
     lastChoice.letter = choice;
     try {
       const data = await post('/letter/generate', context('letter', choice), controller.signal);
       loadResult(data, choice);
+      if (kind === 'message' || data.conform) rememberInstructions(kind, language, currentInstructions);
       refreshSaved();
-    } catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Génération annulée.' : showMetadata ? error.message : 'Génération impossible. Vérifie les paramètres LLM.'; }
+    } catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Génération annulée.' : (showMetadata || error.status === 422) ? error.message : 'Génération impossible. Vérifie les paramètres LLM.'; }
     finally { controller = null; setBusy(false); refresh('letter', choice); }
   }
-  maxInput.addEventListener('input', () => maxInput.setCustomValidity(''));
+  maxInput.addEventListener('input', () => {
+    maxInput.setCustomValidity('');
+    updateInstructions('letter', {kind: 'message', language: lastChoice.letter.language,
+      additional_instructions: messageInstructions.value,
+      ...(maxInput.valueAsNumber > 0 ? {max_chars: maxInput.valueAsNumber} : {})});
+  });
   choiceDialog.querySelectorAll('[data-letter-kind]').forEach(button => button.addEventListener('click', () => {
     const choice = {kind: button.dataset.letterKind, language: button.dataset.letterLanguage};
+    choice.additional_instructions = (choice.kind === 'message' ? messageInstructions : letterInstructions).value;
+    latestLetterChoices[choice.kind] = choice;
     if (choice.kind === 'message') {
       maxInput.setCustomValidity('');
       if (maxInput.value !== '') {
@@ -278,7 +370,7 @@
     const tex = source.value;
     controller = new AbortController(); setBusy(true);
     try {
-      const data = await post('/letter/compile', {tex, language}, controller.signal);
+      const data = await post('/letter/compile', {tex, language, additional_instructions: currentInstructions}, controller.signal);
       result(data, tex);
       if (data.conform && !data.storage_warning && storageEnabled) initial = tex;
       refreshSaved();
@@ -349,6 +441,7 @@
     try {
       const {documents} = await post('/saved-documents', {action: 'list'});
       if (seq !== savedSeq) return;
+      storedInstructions = documents;
       list.replaceChildren();
       status.textContent = documents.length ? '' : 'Aucun document conservé pour cette annonce.';
       for (const doc of documents) {
@@ -367,6 +460,8 @@
             try {
               const result = await post('/saved-documents', {...selection, action: action === 'download' ? 'open' : action});
               if (action === 'delete') {
+                recent.delete(recordKey(doc.kind, doc.language));
+                storedInstructions = storedInstructions.filter(item => item.kind !== doc.kind || item.language !== doc.language);
                 if (doc.kind === 'cv' && state.cv?.language === doc.language) state.cv = null;
                 await refreshSaved();
               } else if (action === 'open') {

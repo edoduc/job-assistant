@@ -27,17 +27,27 @@ from job_assistant.cv.compiler import CompileResult, LocalCompiler
 from job_assistant.cv.privacy import build_context
 from job_assistant.domain.mobility import needs_relocation
 from job_assistant.semantic.document_prompts import prompt_defaults
+from job_assistant.semantic.llm_client import ChatReply
 from job_assistant.semantic.settings import LlmSettings, TaskSettings, load_settings, save_settings
-from job_assistant.web import document_routes
+from job_assistant.web import cv_routes, document_routes
 from job_assistant.web.features import WebFeatures
 
 BODY = [
     "Mon parcours associe ingénierie et apprentissage automatique. Le poste m'intéresse.",
     "J'ai conçu un prototype en Python pour analyser des images et évaluer les résultats.",
-    "Mes travaux de R&D m'ont appris à définir des démarches expérimentales rigoureuses.",
     "Je souhaite contribuer à la mise en production des modèles de vision par ordinateur.",
     "Je serais ravi d'échanger avec vous sur les missions proposées.",
 ]
+
+
+def structured_body(paragraphs):
+    return letters.StructuredLetter(
+        company_and_motivation=paragraphs[0],
+        candidate_fit=paragraphs[1],
+        additional_fit=None,
+        future_collaboration=paragraphs[2],
+        conclusion=paragraphs[3],
+    ).model_dump()
 
 
 @pytest.mark.parametrize(
@@ -160,7 +170,7 @@ def test_generation_validates_and_repairs_without_leaking(monkeypatch, tmp_path)
 
     async def chat(_client, _settings, system, user, schema, **_kwargs):
         seen.append((system, user, schema))
-        raw = {"paragraphs": [EMAIL]} if len(seen) == 1 else {"paragraphs": BODY}
+        raw = {"paragraphs": [EMAIL]} if len(seen) == 1 else structured_body(BODY)
         return SimpleNamespace(content=json.dumps(raw, ensure_ascii=False))
 
     monkeypatch.setattr(letters, "chat", chat)
@@ -202,12 +212,11 @@ def test_letter_generation_accepts_a_non_ai_specialist(monkeypatch, tmp_path):
         "Votre poste de médiation culturelle m'intéresse.",
         "Mon expérience m'a appris à concevoir des ateliers accessibles.",
         "J'ai coordonné des partenaires autour de projets locaux.",
-        "Ma formation et mes compétences répondent aux missions annoncées.",
         "Je serais ravie d'échanger avec vous.",
     ]
 
     async def fake_chat(*_args, **_kwargs):
-        return SimpleNamespace(content=json.dumps({"paragraphs": paragraphs}, ensure_ascii=False))
+        return SimpleNamespace(content=json.dumps(structured_body(paragraphs), ensure_ascii=False))
 
     monkeypatch.setattr(letters, "chat", fake_chat)
     result = asyncio.run(
@@ -256,7 +265,7 @@ def test_compaction_and_rewrite(tmp_path):
 
     async def shorter(previous):
         assert previous == content
-        return content.model_copy(update={"paragraphs": ["Révisé."] * 5})
+        return content.model_copy(update={"paragraphs": ["Révisé."] * 4})
 
     async def cancelled():
         return False
@@ -342,7 +351,7 @@ def test_prompts_tokens_and_features(env, monkeypatch):  # noqa: F811
         return {"Profil": 100, "Annonce": 50}
 
     async def total(_system, _user, _settings, schema):
-        assert "paragraphs" in schema["properties"]
+        assert "conclusion" in schema["properties"]
         return 200
 
     monkeypatch.setattr(document_routes, "count_many", counts)
@@ -374,7 +383,8 @@ def test_letter_settings_independent():
     assert len(prompt_defaults("letter")) == 4
 
 
-def test_document_controls_in_browser(env, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("store_on,meta_on", [(False, True), (True, True), (True, False)])
+def test_document_controls_in_browser(env, monkeypatch, store_on, meta_on):  # noqa: F811
     import os
     import re
     import shutil
@@ -387,7 +397,9 @@ def test_document_controls_in_browser(env, monkeypatch):  # noqa: F811
     )
     if not executable:
         pytest.skip("Chromium n'est pas installé")
-    http, _, engine = env
+    http, app, engine = env
+    app.state.features.document_storage = store_on
+    app.state.features.llm_metadata = meta_on
     add_analysis(engine)
     save_settings(
         LlmSettings(
@@ -397,13 +409,30 @@ def test_document_controls_in_browser(env, monkeypatch):  # noqa: F811
         )
     )
 
-    async def fake(*_args, kind, **_kwargs):
+    received = []
+
+    async def fake(payload, *_args, kind, **_kwargs):
+        received.append((kind, payload.get("additional_instructions")))
+        _kwargs["usage"].append(
+            ChatReply(
+                content="{}",
+                prompt_tokens=200,
+                completion_tokens=40,
+                reasoning_tokens=10,
+                cost_usd_estimate=0.01,
+            )
+        )
         return (
             LetterContent(paragraphs=BODY)
             if kind == "letter"
             else MessageContent(text="Je souhaite contribuer à vos projets de vision.")
         )
 
+    async def fake_cv(context, *_args, **_kwargs):
+        received.append(("cv", context.payload.get("additional_instructions")))
+        return sample_content()
+
+    monkeypatch.setattr(cv_routes, "generate_cv_content", fake_cv)
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch(
@@ -456,15 +485,82 @@ def test_document_controls_in_browser(env, monkeypatch):  # noqa: F811
             )
             assert "{{context}}" in page.locator("#document-prompt-user").input_value()
             page.locator("#document-prompt-close").click()
-            page.locator("#letter-open").click()
+            page.locator("#cv-open").click()
+            page.locator("#cv-instructions").fill("Valoriser les projets opérationnels.")
+            page.locator('[data-cv-language="fr"]').click()
+            page.locator("#cv-workspace").wait_for(state="visible")
+            page.locator("#cv-letter").click()
+            page.locator("#letter-instructions").wait_for(state="visible")
+            assert page.locator("#letter-instructions").input_value() == (
+                "Valoriser les projets opérationnels."
+            )
+            assert page.locator("#message-instructions").input_value() == (
+                "Valoriser les projets opérationnels."
+            )
+            page.locator("#message-instructions").fill("Insister sur les résultats.")
             page.locator('[data-letter-kind="message"][data-letter-language="fr"]').click()
             page.locator("#message-workspace").wait_for(state="visible")
             assert "Je souhaite contribuer" in page.locator("#message-source").input_value()
+            if meta_on:
+                assert "Message estimé $0.01000 USD" in page.locator("#letter-model").inner_text()
+                assert "200 tokens entrée" in page.locator("#letter-model").inner_text()
+            else:
+                assert page.locator("#letter-model").is_hidden()
+                assert page.locator("#letter-model").text_content() == ""
             page.locator("#letter-close").click()
             page.locator("#letter-open").click()
+            page.locator("#letter-instructions").wait_for(state="visible")
+            assert page.locator("#letter-instructions").input_value() == (
+                "Valoriser les projets opérationnels."
+            )
+            assert page.locator("#message-instructions").input_value() == (
+                "Insister sur les résultats."
+            )
+            page.locator("#letter-instructions").fill("")
             page.locator('[data-letter-kind="letter"][data-letter-language="en"]').click()
             page.locator("#letter-workspace").wait_for(state="visible")
             assert "1 page A4" in page.locator("#letter-status").inner_text()
             assert "\\letterBody" in page.locator("#letter-source").input_value()
+            if meta_on:
+                assert "Lettre estimée $0.01000 USD" in page.locator("#letter-model").inner_text()
+                assert "10 raisonnement" in page.locator("#letter-model").inner_text()
+            else:
+                assert page.locator("#letter-model").is_hidden()
+                assert page.locator("#letter-model").text_content() == ""
+            assert received == [
+                ("cv", "Valoriser les projets opérationnels."),
+                ("message", "Insister sur les résultats."),
+                ("letter", None),
+            ]
+            if store_on:
+                # Une nouvelle page ne dispose d'aucune préférence en mémoire JS.
+                reopened = browser.new_page(viewport={"width": 1440, "height": 900})
+                reopened.set_content(html)
+                reopened.add_style_tag(content=css)
+                reopened.expose_function("testFetch", test_fetch)
+                reopened.evaluate("""() => {
+                    window.fetch = async (path, opts = {}) => {
+                        const data = await window.testFetch(
+                            path, opts.method || 'GET', opts.body || '');
+                        return new Response(data.body, {status: data.status});
+                    };
+                    history.replaceState = () => {};
+                }""")
+                for url in dict.fromkeys(scripts):
+                    reopened.add_script_tag(content=http.get(url).text)
+                reopened.locator("#letter-open").click()
+                reopened.locator("#letter-instructions").wait_for(state="visible")
+                # La lettre a explicitement été générée sans commentaire.
+                assert reopened.locator("#letter-instructions").input_value() == ""
+                assert reopened.locator("#message-instructions").input_value() == (
+                    "Insister sur les résultats."
+                )
+                reopened.locator("#letter-choice-close").click()
+                reopened.locator("#cv-open").click()
+                reopened.locator("#cv-instructions").wait_for(state="visible")
+                assert reopened.locator("#cv-instructions").input_value() == (
+                    "Valoriser les projets opérationnels."
+                )
+                reopened.close()
         finally:
             browser.close()

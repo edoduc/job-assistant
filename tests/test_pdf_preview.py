@@ -48,7 +48,7 @@ def test_named_letter_preview(env, monkeypatch, language):  # noqa: F811
 
     async def fake(*_args, kind, **_kwargs):
         if kind == "letter":
-            return LetterContent(paragraphs=["Une phrase de test."] * 5)
+            return LetterContent(paragraphs=["Une phrase de test."] * 4)
         return MessageContent(text="Message de test.")
 
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)
@@ -144,7 +144,7 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
     )
 
     async def fake(*_args, **_kwargs):
-        return LetterContent(paragraphs=["Une phrase de test."] * 5)
+        return LetterContent(paragraphs=["Une phrase de test."] * 4)
 
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)
     html = http.get("/jobs/1").text

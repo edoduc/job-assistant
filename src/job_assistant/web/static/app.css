@@ -358,3 +358,6 @@ button.action-edit-label:hover{background:#edf3ff;color:#234c96}
 .saved-document-row { display: flex; align-items: center; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid var(--border, #dce1ea); }
 .saved-document-info { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .saved-document-actions { display: flex; gap: .35rem; align-items: center; flex-shrink: 0; margin-left: auto; }
+
+.document-instructions{display:block;width:100%;box-sizing:border-box;resize:vertical;min-height:5rem}
+#letter-choice{max-height:90vh;overflow-y:auto}

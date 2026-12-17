@@ -14,6 +14,11 @@ contact:
   github:
     url: ""
     label: "GitHub"
+# Texte facultatif du pied de CV, uniquement si la case est cochée à la génération.
+cv_attribution:
+  fr: "CV personnalisé avec Job Assistant"
+  en: "Resume tailored with Job Assistant"
+  url: "https://github.com/edoduc/job-assistant"
 interests:
   fr: []  # ex. [Tennis, Musique]
   en: []  # ex. [Tennis, Music]

@@ -70,3 +70,11 @@ Si l'éditeur de prompts est actif, le bouton à côté de la tâche permet de c
 ## 6. Aller plus loin
 
 Les commandes CLI de collecte, classement et diagnostic sont décrites dans [Sources et import](sources-et-import.md) et [Exploitation](exploitation.md). Pour limiter les informations techniques affichées, régler `llm_metadata: false` ; pour conserver les documents, activer `document_storage`. Ces options sont indépendantes.
+
+### Personnalisation ponctuelle des candidatures
+
+Avant de choisir la langue du CV, de la lettre ou du message au recruteur, indique éventuellement
+des instructions complémentaires. Les instructions du CV sont proposées dans la lettre ou le message
+lorsqu'ils sont générés depuis son aperçu. Depuis l'annonce, les préférences du format déjà généré
+sont reprises en priorité. Modifier ou vider le champ avant la génération ne change pas le profil.
+Voir [Génération du CV](generation-cv.md) et [Lettres et messages](generation-lettres.md).

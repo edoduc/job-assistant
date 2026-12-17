@@ -21,12 +21,25 @@
 <dialog id="letter-choice" class="offer-preview cv-language">
   <h2>Générer la lettre de motivation</h2>
   <p class="muted small">Choisis le format et la langue. Les coordonnées restent locales. {% if features.document_storage %}Un CV personnalisé déjà conservé pour cette annonce est utilisé s'il existe, en privilégiant la même langue.{% else %}Le dernier CV généré dans cette page est utilisé s'il existe.{% endif %}</p>
+    <label for="letter-instructions">Instructions complémentaires — Lettre (facultatif)</label>
+    <textarea id="letter-instructions" class="document-instructions" rows="4" maxlength="4000"
+              placeholder="Précisez les éléments à privilégier…" aria-describedby="letter-instructions-help"></textarea>
+    <p id="letter-instructions-help" class="muted small">Ces instructions complètent le profil et l'analyse de l'annonce pour cette génération uniquement.</p>
+  <div class="letter-choice-grid">
+    {% for kind, language, title, subtitle in [('letter','fr','Lettre de motivation','Français · LaTeX et PDF'),('letter','en','Cover letter','English · LaTeX et PDF')] %}
+    <button type="button" class="secondary" data-letter-kind="{{ kind }}" data-letter-language="{{ language }}"><strong>{{ title }}</strong><span>{{ subtitle }}</span></button>
+    {% endfor %}
+  </div>
+    <label for="message-instructions">Instructions complémentaires — Message (facultatif)</label>
+    <textarea id="message-instructions" class="document-instructions" rows="4" maxlength="4000"
+              placeholder="Précisez les éléments à privilégier…" aria-describedby="message-instructions-help"></textarea>
+    <p id="message-instructions-help" class="muted small">Ces instructions complètent le profil et l'analyse de l'annonce pour cette génération uniquement.</p>
   <label for="message-max-chars">Nombre maximal de caractères (message au recruteur uniquement)</label>
   <input id="message-max-chars" type="number" min="1" step="1" inputmode="numeric"
          placeholder="Sans limite explicite" aria-describedby="message-max-chars-help">
   <p id="message-max-chars-help" class="muted small">Facultatif · Espaces, sauts de ligne et signature compris. La limite ne modifie pas le budget de tokens du modèle.</p>
   <div class="letter-choice-grid">
-    {% for kind, language, title, subtitle in [('letter','fr','Lettre de motivation','Français · LaTeX et PDF'),('letter','en','Cover letter','English · LaTeX et PDF'),('message','fr','Message au recruteur','Français · Texte court'),('message','en','Recruiter message','English · Texte court')] %}
+    {% for kind, language, title, subtitle in [('message','fr','Message au recruteur','Français · Texte court'),('message','en','Recruiter message','English · Texte court')] %}
     <button type="button" class="secondary" data-letter-kind="{{ kind }}" data-letter-language="{{ language }}"><strong>{{ title }}</strong><span>{{ subtitle }}</span></button>
     {% endfor %}
   </div>

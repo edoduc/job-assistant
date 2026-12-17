@@ -11,9 +11,30 @@ Les retouches LaTeX manuelles ne sont pas réinterprétées. Aucun document pers
 stocké en base ; la conservation optionnelle se fait dans `data/application-documents/`.
 Voir [Documents de candidature](documents-candidature.md).
 
+## Instructions complémentaires
+
+La fenêtre de choix propose des instructions facultatives distinctes pour la lettre et le message
+(4 000 caractères maximum). Elles complètent le profil et l'analyse de l'annonce pour cette
+génération uniquement. Les instructions du CV ouvert sont reprises par défaut depuis son aperçu.
+Depuis l'annonce, les dernières instructions du format concerné sont prioritaires, sinon celles
+du CV de la page ou du CV conservé (langue préférée en priorité). Le champ reste modifiable :
+le vider signifie ne transmettre aucune instruction. Les instructions ne remplacent pas le profil,
+les contraintes de langue, de format, de véracité et de confidentialité. Ne pas saisir de coordonnées
+ni de liens ; le serveur refuse ces données. Avec le stockage activé, les instructions des documents
+conformes sont conservées par annonce, type et langue ; sinon elles restent en mémoire de la page.
+
 ## Lettre de motivation PDF
 
-La lettre suit cinq paragraphes et les templates A4 de référence (TeX Gyre Heros, comme le CV, marges de 25 mm).
+La lettre suit quatre à cinq paragraphes, selon la progression Vous – Moi – Nous – Conclusion
+(sans titres). Le schéma distingue l’entreprise, l’adéquation du candidat (un ou deux
+paragraphes), la contribution future et une conclusion séparée pour les informations pratiques
+(disponibilité et mobilité si pertinentes) et la proposition d’entretien.
+Elle vise environ 300 à 380 mots, sans longueur fixe : accroche spécifique, preuves concrètes,
+complémentarité avec le CV, contribution envisagée et proposition d'entretien. Le prompt exploite
+les faits disponibles sur le poste et l'entreprise, sans inventer d'actualité ni effectuer de recherche
+Internet. Le présent et le futur sont privilégiés ; les formulations génériques et le conditionnel
+de souhait sont évités. La disponibilité n'est précisée que si elle est connue et pertinente.
+Les templates A4 de référence utilisent TeX Gyre Heros, comme le CV, et des marges de 25 mm.
 Le LLM produit uniquement le corps structuré. Le rendu local ajoute l'objet, le destinataire
 par défaut, les coordonnées et la signature à partir de la configuration personnelle du CV.
 Le compilateur existant vérifie la conformité A4 sur une page, essaie une version compacte
@@ -32,6 +53,14 @@ une erreur explicite est renvoyée. Le compteur signale les dépassements après
 Les exemples privés ne sont pas inclus dans le dépôt.
 
 ## Aperçu et exports
+
+Lorsque `llm_metadata` est activé, la fenêtre de résultat affiche les tokens d’entrée,
+de sortie et de raisonnement disponibles, ainsi que le coût estimé de la lettre ou du
+message (réparations et condensation comprises). Le total estimé de candidature correspond
+à l’analyse disponible, au CV utilisé s’il y en a un et au document courant, et non à
+l’historique de toutes les générations. Un coût manquant donne un total partiel ; aucune
+valeur inconnue n’est remplacée par zéro. Ces statistiques restent associées aux documents
+conservés, et une recompilation LaTeX ne déclenche aucun nouvel appel LLM.
 
 Le téléchargement intégré au visionneur PDF utilise le même nom que l'export de l'application, de la forme `Lettre_motivation_Prenom_Nom_Entreprise_ja.pdf`. Le fragment `#page=1&view=FitH` demande une ouverture en haut de page, selon le support du navigateur. Les messages sont exportés en TXT ou copiés dans le presse-papiers.
 Le PDF est disponible via une URL locale à jeton aléatoire pendant une heure au maximum

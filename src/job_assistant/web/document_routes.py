@@ -1,6 +1,7 @@
 """Prompts et compteurs des documents, génération et compilation des lettres."""
 
 import json
+import math
 import secrets
 
 import httpx
@@ -19,6 +20,7 @@ from job_assistant.cover_letter.generation import (
 )
 from job_assistant.cover_letter.pipeline import build_letter
 from job_assistant.cv.compiler import MAX_TEX_BYTES, CompilerUnavailable, default_compiler
+from job_assistant.cv.instructions import INSTRUCTIONS_KEY, validate_instructions
 from job_assistant.cv.latex import RenderError
 from job_assistant.cv.personal import PersonalError, load_personal
 from job_assistant.cv.pipeline import CvCancelled
@@ -45,6 +47,55 @@ from job_assistant.web.pdf_preview import preview_fields
 from job_assistant.web.saved_documents import latest_cv, persist_result
 
 _NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _known_cost(value):
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
+
+
+def _usage_metadata(replies, analysis, cv_used, cv_cost, cv_cost_complete=True):
+    """Estimations de cette génération (y compris les révisions), pas une facture."""
+
+    def total(attr):
+        values = [getattr(reply, attr, None) for reply in replies]
+        known = [
+            value for value in values if isinstance(value, int) and not isinstance(value, bool)
+        ]
+        return sum(known) if known else None
+
+    costs = [_known_cost(getattr(reply, "cost_usd_estimate", None)) for reply in replies]
+    known_costs = [value for value in costs if value is not None]
+    cost = sum(known_costs) if known_costs else None
+    cost_complete = bool(costs) and len(known_costs) == len(costs)
+    analysis_cost = _known_cost((analysis.get("analysis_metadata") or {}).get("cost_usd_estimate"))
+    components = [cost]
+    if analysis:
+        components.append(analysis_cost)
+    if cv_used:
+        components.append(cv_cost)
+    known = [value for value in components if value is not None]
+    return {
+        "input_tokens": total("prompt_tokens"),
+        "cached_input_tokens": total("cached_prompt_tokens"),
+        "output_tokens": total("completion_tokens"),
+        "reasoning_tokens": total("reasoning_tokens"),
+        "cost_usd_estimate": cost,
+        "cost_complete": cost_complete,
+        "analysis_cost_usd_estimate": analysis_cost,
+        "cv_cost_usd_estimate": cv_cost if cv_used else None,
+        "candidature_cost_usd_estimate": sum(known) if known else None,
+        "candidature_cost_complete": (
+            cost_complete
+            and (not cv_used or cv_cost_complete)
+            and all(value is not None for value in components)
+        ),
+    }
 
 
 def install_document_routes(app: FastAPI, engine, profile) -> None:
@@ -104,6 +155,12 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
                 )
             except MessageLimitError as error:
                 raise HTTPException(status_code=422, detail=str(error)) from None
+        try:
+            instructions = validate_instructions(data.get(INSTRUCTIONS_KEY, ""), personal)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        if instructions:
+            payload[INSTRUCTIONS_KEY] = instructions
         overrides = validate_overrides(task, data.get("prompts"), personal)
         if overrides and not app.state.features.prompt_editor:
             raise HTTPException(status_code=404, detail="Éditeur de prompts désactivé")
@@ -195,15 +252,38 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
         running.add(job_id)
         try:
             settings = load_settings().for_task("letter")
+            usage = []
+            cv_used = "previous_cv_content" in payload
+            cv_cost = None
+            cv_cost_complete = True
+            if cv_used:
+                # Coût du CV affiché dans la page, ou du CV effectivement récupéré sur disque.
+                # Il s'agit uniquement d'une estimation d'affichage, jamais d'un contexte LLM.
+                if data.get("cv_content") is not None:
+                    cv_cost = _known_cost(data.get("cv_cost_usd_estimate"))
+                    cv_cost_complete = data.get("cv_cost_complete") is not False
+                if cv_cost is None:
+                    try:
+                        saved_cv = latest_cv(app, job_id, language)
+                    except HTTPException:
+                        # Une statistique indisponible ne doit pas bloquer la génération.
+                        saved_cv = None
+                    if saved_cv and (
+                        data.get("cv_content") is None
+                        or data["cv_content"] == saved_cv.get("cv_content")
+                    ):
+                        cv_metadata = saved_cv.get("generation_metadata") or {}
+                        cv_cost = _known_cost(cv_metadata.get("cost_usd_estimate"))
+                        cv_cost_complete = cv_metadata.get("cost_complete") is not False
             content = await generate_letter_content(
-                payload, personal, settings, kind=kind, overrides=overrides
+                payload, personal, settings, kind=kind, overrides=overrides, usage=usage
             )
             metadata = {
                 "model": settings.model,
                 "provider": provider_of(settings.model),
                 "reasoning_effort": settings.reasoning_effort,
                 "num_ctx": settings.num_ctx,
-                "cv_context_used": "previous_cv_content" in payload,
+                "cv_context_used": cv_used,
             }
             basename = (
                 document_basename(personal.config.name, offer.company, letter=True)
@@ -215,8 +295,12 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
                 "language": language,
                 "basename": basename,
                 "generation_metadata": metadata,
+                INSTRUCTIONS_KEY: payload.get(INSTRUCTIONS_KEY, ""),
             }
             if kind == "message":
+                metadata.update(
+                    _usage_metadata(usage, analysis, cv_used, cv_cost, cv_cost_complete)
+                )
                 text = format_message(content, personal, language)
                 maximum = payload.get("max_chars")
                 if maximum is not None and len(text) > maximum:
@@ -245,6 +329,7 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
                     kind="letter",
                     overrides=overrides,
                     previous=previous,
+                    usage=usage,
                 )
                 return revised
 
@@ -265,6 +350,7 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
                 cancelled=request.is_disconnected,
                 reference=reference,
             )
+            metadata.update(_usage_metadata(usage, analysis, cv_used, cv_cost, cv_cost_complete))
             response = {
                 **result,
                 "tex": tex,
@@ -318,5 +404,13 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
         }
         language = data.get("language")
         if language in ("fr", "en"):
-            response = persist_result(app, job_id, "letter", language, {**response, "tex": tex})
+            record = {**response, "tex": tex}
+            if INSTRUCTIONS_KEY in data:
+                try:
+                    record[INSTRUCTIONS_KEY] = validate_instructions(
+                        data[INSTRUCTIONS_KEY], load_personal(include_photo=False)
+                    )
+                except (ValueError, PersonalError) as error:
+                    raise HTTPException(status_code=422, detail=str(error)) from None
+            response = persist_result(app, job_id, "letter", language, record)
         return JSONResponse(response, headers=_NO_STORE)
