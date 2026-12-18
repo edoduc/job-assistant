@@ -128,7 +128,6 @@ def test_regional_source_can_be_completed_by_model():
 
 def test_edit_preserves_ranges_and_only_locks_changed_fields(tmp_path, monkeypatch):
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'fields.db'}")
     Base.metadata.create_all(engine)
     original = job(
@@ -216,7 +215,6 @@ def test_edit_preserves_ranges_and_only_locks_changed_fields(tmp_path, monkeypat
 
 def test_all_unknown_edit_does_not_lock_empty_fields(tmp_path, monkeypatch):
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'empty.db'}")
     Base.metadata.create_all(engine)
     job_id, _ = save_manual_job(engine, job())

@@ -270,8 +270,7 @@
       window.jobDocumentState.cv = {content: result.cv_content, language, instructions: state.instructions,
         cost: result.generation_metadata?.cost_usd_estimate,
         costComplete: result.generation_metadata?.cost_complete};
-      window.jobDocumentState.refresh('letter');
-      window.jobDocumentState.refresh('cv', {language, additional_instructions: state.instructions});
+      window.jobDocumentState.updateInstructions('cv', {language, additional_instructions: state.instructions});
     }
     state.hasContent = true;
     source.value = result.tex;

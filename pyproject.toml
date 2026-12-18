@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "2.0.0"
-description = "Assistant personnel de recherche d'emploi - veille, classement et analyse locale d’offres d’emploi"
+version = "3.0.0"
+description = "Assistant personnel de recherche d'emploi - analyse des offres, documents et suivi des candidatures"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -30,7 +30,6 @@ dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2"]
 [project.scripts]
 job-assistant = "job_assistant.cli:main"
 job-assistant-web = "job_assistant.web.server:main"
-job-assistant-scheduler = "job_assistant.automation.scheduler:main"
 job-assistant-llm-worker = "job_assistant.semantic.worker:main"
 job-assistant-cv-compiler = "job_assistant.cv.compile_worker:main"
 

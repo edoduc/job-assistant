@@ -1,34 +1,16 @@
-# Paramètres du modèle LLM. Copier vers config/llm.yaml ou éditer via Paramètres.
-# Les modèles/efforts analyse et CV peuvent être configurés séparément dans l'interface.
-# Fenêtres proposées :
-# llama3.2:1b : 2048, 4096, 8192, 16384
-# qwen2.5:3b : 2048, 4096, 8192, 16384, 32768
-# mistral:7b : 2048, 4096, 8192, 16384, 32768
-# gemma3:4b / llama3.2:3b : 2048, 4096, 8192, 16384, 32768
-# phi3:3.8b : 2048, 4096, 8192, 16384
-model_windows:
-  llama3.2:1b: [2048, 4096, 8192, 16384]
-  qwen2.5:3b: [2048, 4096, 8192, 16384, 32768]
-  mistral:7b: [2048, 4096, 8192, 16384, 32768]
-  gemma3:4b: [2048, 4096, 8192, 16384, 32768]
-  llama3.2:3b: [2048, 4096, 8192, 16384, 32768]
-  phi3:3.8b: [2048, 4096, 8192, 16384]
-llm:
-  model: qwen2.5:3b
-  num_ctx: 16384
-  temperature: 0.2
-  num_predict: 4096
-  keep_alive: 5m
+# Copier vers config/llm.yaml ; modifiable dans Paramètres.
+analysis:
+  model: openai:gpt-6.1-terra
+  reasoning_effort: high
+  num_predict: 32768
   timeout_seconds: 180
-  parallel: 1
-
-# Facultatif : réglages propres aux tâches (valeurs absentes = héritage de llm).
-# Les formulaires web renseignent automatiquement ces sections.
-# analysis_parameters:
-#   num_ctx: 16384
-#   temperature: 0.2
-#   keep_alive: 5m
-#   timeout_seconds: 180
-#   parallel: 1
-# cv_parameters:
-#   timeout_seconds: 300
+cv:
+  model: openai:gpt-6.1-terra
+  reasoning_effort: high
+  num_predict: 32768
+  timeout_seconds: 300
+letter:
+  model: openai:gpt-6.1-terra
+  reasoning_effort: high
+  num_predict: 16384
+  timeout_seconds: 180

@@ -403,7 +403,7 @@ def build_pasted_offer(
     L'URL reste vérifiée contre les cibles internes : aucune requête vers la page
     n'est toutefois effectuée dans ce mode.
     """
-    normalized = validate_public_url(url)
+    normalized = validate_public_url(url) if url else None
     title = clean_text(title)
     company = clean_text(company)
     description = clean_text(description)
@@ -443,5 +443,10 @@ def build_pasted_offer(
         extraction_method="manual_paste",
         canonical_url=normalized,
         source_id="manual",
-        external_id=hashlib.sha256(normalized.encode()).hexdigest(),
+        external_id=hashlib.sha256(
+            (
+                normalized
+                or json.dumps([title, company, location, description], ensure_ascii=False)
+            ).encode()
+        ).hexdigest(),
     )

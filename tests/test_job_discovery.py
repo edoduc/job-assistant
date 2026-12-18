@@ -5,23 +5,20 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
-from test_semantic_ollama import response
+from test_semantic_analysis import response
 
 from job_assistant.domain.candidate import Candidate
-from job_assistant.domain.enums import ContractType
 from job_assistant.domain.job import JobOffer
-from job_assistant.domain.search import SearchProfile
-from job_assistant.ingestion.pipeline import CollectionResult
 from job_assistant.persistence.llm_analysis import claim, enqueue, finish
 from job_assistant.persistence.models import Base, LlmJobAnalysis, StoredJob
-from job_assistant.persistence.repository import save_collection
-from job_assistant.semantic.ollama import validated_result
+from job_assistant.persistence.repository import save_manual_job
+from job_assistant.semantic.analysis import validated_result
 from job_assistant.web.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def sample_offer(source="demo"):
+def sample_offer(source="manual"):
     return JobOffer(
         title="AI Engineer",
         company="Exemple",
@@ -47,25 +44,16 @@ def test_llm_fields_require_source_evidence():
     )
     raw["offer_facts"]["city_evidence"] = "Le poste se situe à Paris."
     raw["offer_facts"]["experience_evidence"] = "Nous demandons 5 ans d'expérience"
-    search = SearchProfile(
-        id="test",
-        name="Test",
-        target_roles=["AI Engineer"],
-        country_codes=["FR"],
-        remote_policies=["HYBRID"],
-        contract_types=["CDI"],
-        seniority_levels=["JUNIOR"],
-    )
-    result = validated_result(raw, offer, Candidate(), search)
+    result = validated_result(raw, offer)
     assert result["city"] == "Paris"
     assert result["experience_years"] == 5
     assert result["contract_label"] == "CDI"
     assert result["remote_label"] == "HYBRID"
     assert result["remote_days"] == 2
-    unsupported = validated_result(response(city="Paris"), offer, Candidate(), search)
+    unsupported = validated_result(response(city="Paris"), offer)
     assert "city" not in unsupported
     raw["offer_facts"].update({"city": None, "remote_label": None, "remote_days": None})
-    result = validated_result(raw, offer, Candidate(), search)
+    result = validated_result(raw, offer)
     assert "city" not in result
     assert result["remote_days"] == 2
 
@@ -78,23 +66,14 @@ def test_collected_experience_requirement_is_kept_when_llm_gives_none():
             ],
         }
     )
-    search = SearchProfile(
-        id="test",
-        name="Test",
-        target_roles=["AI Engineer"],
-        country_codes=["FR"],
-        remote_policies=["ONSITE"],
-        contract_types=["CDI"],
-        seniority_levels=["SENIOR"],
-    )
     raw = response(remote_label="ONSITE")
-    result = validated_result(raw, offer, Candidate(), search)
+    result = validated_result(raw, offer)
     assert result["experience_years"] == 7
     assert result["remote_label"] == "HYBRID"
 
 
 def test_offer_facts_schema_requires_all_keys():
-    from job_assistant.semantic.ollama import Analysis, OfferFacts
+    from job_assistant.semantic.analysis import Analysis, OfferFacts
 
     required = set(OfferFacts.model_json_schema()["required"])
     assert {
@@ -133,7 +112,7 @@ def test_llm_can_invalidate_an_extracted_false_experience_requirement(tmp_path):
             ],
         }
     )
-    save_collection(engine, CollectionResult(offers=[job], counts={"demo": 1}, skipped={"demo": 0}))
+    save_manual_job(engine, job)
     with Session(engine) as session:
         stored = session.scalar(select(StoredJob))
         stored.field_metadata = {
@@ -145,21 +124,7 @@ def test_llm_can_invalidate_an_extracted_false_experience_requirement(tmp_path):
                 "manual_override": False,
             },
         }
-    enqueue(
-        engine,
-        1,
-        Candidate(),
-        SearchProfile(
-            id="test",
-            name="Test",
-            target_roles=["AI Engineer"],
-            country_codes=["FR"],
-            remote_policies=["HYBRID"],
-            contract_types=["CDI"],
-            seniority_levels=["JUNIOR"],
-        ),
-        "qwen2.5:3b",
-    )
+    enqueue(engine, 1, Candidate(), "openai:gpt-6.1-terra")
     claimed = claim(engine)
     assert claimed is not None
     finish(
@@ -185,89 +150,11 @@ def test_llm_can_invalidate_an_extracted_false_experience_requirement(tmp_path):
     engine.dispose()
 
 
-def test_rejected_job_is_not_recollected(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'reject.db'}")
-    Base.metadata.create_all(engine)
-    offer = sample_offer()
-    result = CollectionResult(offers=[offer], counts={"demo": 1}, skipped={"demo": 0})
-    save_collection(engine, result)
-    with Session(engine) as session, session.begin():
-        session.scalar(select(StoredJob)).status = "REJECTED"
-    newer = offer.model_copy(update={"title": "AI Engineer updated"})
-    save_collection(
-        engine, CollectionResult(offers=[newer], counts={"demo": 1}, skipped={"demo": 0})
-    )
-    with Session(engine) as session:
-        stored = session.scalar(select(StoredJob))
-        assert stored.status == "REJECTED"
-        assert stored.title == offer.title
-    engine.dispose()
-
-
-def test_unchanged_collection_backfills_known_job_fields(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'backfill.db'}")
-    Base.metadata.create_all(engine)
-    offer = sample_offer().model_copy(
-        update={
-            "contract_type": ContractType.CDI,
-            "experience_requirements": [
-                {"min_years": 7, "max_years": None, "mandatory": True, "evidence": "7 ans"}
-            ],
-        }
-    )
-    collection = CollectionResult(offers=[offer], counts={"demo": 1}, skipped={"demo": 0})
-    save_collection(engine, collection)
-    with Session(engine) as session, session.begin():
-        stored = session.scalar(select(StoredJob))
-        stored.contract_label = None
-        stored.experience_years = None
-    save_collection(engine, collection)
-    with Session(engine) as session:
-        stored = session.scalar(select(StoredJob))
-        assert stored.contract_label == "CDI"
-        assert stored.experience_years == 7
-    engine.dispose()
-
-
-def test_rejected_url_is_not_recollected_under_new_source(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'same-url.db'}")
-    Base.metadata.create_all(engine)
-    initial = sample_offer("first_source")
-    save_collection(
-        engine,
-        CollectionResult(offers=[initial], counts={"first_source": 1}, skipped={"first_source": 0}),
-    )
-    with Session(engine) as session, session.begin():
-        session.scalar(select(StoredJob)).status = "REJECTED"
-    another = initial.model_copy(
-        update={
-            "source_id": "second_source",
-            "external_id": "different",
-        }
-    )
-    save_collection(
-        engine,
-        CollectionResult(
-            offers=[another],
-            counts={"second_source": 1},
-            skipped={"second_source": 0},
-        ),
-    )
-    with Session(engine) as session:
-        jobs = session.scalars(select(StoredJob)).all()
-        assert len(jobs) == 1
-        assert jobs[0].status == "REJECTED"
-    engine.dispose()
-
-
 def test_listing_opened_favorite_and_result_persistence(tmp_path, monkeypatch):
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.example.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'listing.db'}")
     Base.metadata.create_all(engine)
-    save_collection(
-        engine, CollectionResult(offers=[sample_offer()], counts={"demo": 1}, skipped={"demo": 0})
-    )
+    save_manual_job(engine, sample_offer())
     app = create_app(engine=engine)
     with TestClient(app) as web:
         assert "Expérience" in web.get("/jobs").text
@@ -306,7 +193,7 @@ def test_listing_opened_favorite_and_result_persistence(tmp_path, monkeypatch):
         web.post("/jobs/1/favorite", data={"csrf_token": token})
         assert "AI Engineer" in web.get("/jobs?favorite=true").text
         assert "AI Engineer" in web.get("/jobs?city=Par&contract=CDI&remote=HYBRID").text
-        assert "AI Engineer" in web.get("/jobs?sort=skills").text
+        assert "AI Engineer" in web.get("/jobs").text
         web.post("/jobs/1/reject", data={"csrf_token": token})
         assert "AI Engineer" not in web.get("/jobs").text
         assert "AI Engineer" in web.get("/jobs?rejected=true").text
@@ -319,16 +206,7 @@ def test_llm_analysis_does_not_replace_manual_metadata(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'manual-metadata-analysis.db'}")
     Base.metadata.create_all(engine)
     job = sample_offer().model_copy(update={"location_text": "Aix-les-Bains"})
-    save_collection(engine, CollectionResult(offers=[job], counts={"demo": 1}, skipped={"demo": 0}))
-    search = SearchProfile(
-        id="test",
-        name="Test",
-        target_roles=["AI Engineer"],
-        country_codes=["FR"],
-        remote_policies=["HYBRID"],
-        contract_types=["CDI"],
-        seniority_levels=["JUNIOR"],
-    )
+    save_manual_job(engine, job)
     with Session(engine) as session, session.begin():
         stored = session.get(StoredJob, 1)
         stored.field_metadata = {
@@ -342,7 +220,7 @@ def test_llm_analysis_does_not_replace_manual_metadata(tmp_path):
         }
         stored.payload = {**stored.payload, "location_text": "Correction manuelle"}
         stored.city = "Correction manuelle"
-    enqueue(engine, 1, Candidate(), search, "qwen2.5:3b")
+    enqueue(engine, 1, Candidate(), "openai:gpt-6.1-terra")
     claimed = claim(engine)
     assert claimed is not None
     finish(
@@ -391,20 +269,7 @@ def test_source_llm_conflict_is_flagged_without_replacing_source_value():
         "confidence": "high",
         "invalidates_existing": False,
     }
-    analyzed = validated_result(
-        raw,
-        source,
-        Candidate(),
-        SearchProfile(
-            id="test",
-            name="Test",
-            target_roles=["AI Engineer"],
-            country_codes=["FR"],
-            remote_policies=["HYBRID"],
-            contract_types=["CDI"],
-            seniority_levels=["JUNIOR"],
-        ),
-    )
+    analyzed = validated_result(raw, source)
     metadata = field_metadata_for_offer(source)
 
     merged, metadata = merge_analysis_fields(source, metadata, analyzed)

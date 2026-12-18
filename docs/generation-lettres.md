@@ -72,20 +72,13 @@ que le PDF correspondant est disponible dans la page.
 ## Paramètres
 
 L'onglet Paramètres contient un troisième groupe LLM, indépendant de l'analyse et du CV.
-Les lettres et les messages utilisent la même configuration (`letter_model`,
-`letter_reasoning_effort`, `letter_num_predict`, `letter_parameters` dans le YAML LLM).
-Les configurations existantes restent compatibles : les paramètres absents héritent des
-réglages partagés, avec un effort de raisonnement par défaut `medium`.
+Les lettres et messages partagent les paramètres OpenAI de la tâche `letter` :
+modèle, raisonnement, limite de sortie et délai.
 
-Les options `prompt_editor` et `token_counter` de `web_features.yaml` s'appliquent aux trois
-tâches. Pour les documents, les gabarits système/utilisateur sont éditables ; la balise
-`{{context}}` doit être conservée une seule fois. L'aperçu du premier appel présente le contexte
-réel anonymisé. Les gabarits personnalisés sont enregistrés par annonce et par onglet dans
-`sessionStorage`, sans écriture SQL. Les étapes de révision reçoivent leur contexte au moment
-de l'appel. Les prompts d'analyse conservent leur mécanisme de sauvegarde existant.
-Le comptage exact est réservé à Ollama et porte sur l'appel initial du format/langue choisi.
-Les appels ultérieurs de révision ne sont pas inclus. Si le tokenizer est indisponible, aucun
-nombre estimé n'est présenté comme exact.
+L'option `prompt_editor` autorise l'édition des gabarits ; conserver une seule fois
+la balise `{{context}}`. Les gabarits personnalisés sont enregistrés pour l'onglet
+courant dans `sessionStorage`. Les statistiques réelles de génération sont visibles
+si `llm_metadata` est activé.
 
 ## Mobilité
 
@@ -99,6 +92,6 @@ d'analyse sémantique et n'affecte pas le matching. Les anciennes clés `mobilit
 
 ## Prérequis et dépannage
 
-Le profil et `personal.yaml` doivent être renseignés et le modèle de la tâche lettres/messages disponible. Une analyse réussie et un CV ne sont pas obligatoires. Pour une lettre PDF, démarrer `docker compose --profile cv up -d latex-compiler` ; le message court n’en a pas besoin. Si la sortie est invalide, vérifier le modèle, le budget de sortie et le délai. Si le PDF n’est pas conforme, éditer puis recompiler le LaTeX. Voir [Installation](installation.md) et [Génération du CV](generation-cv.md#service-de-compilation-docker) pour le service partagé.
+Le profil et `personal.yaml` doivent être renseignés et le modèle de la tâche lettres/messages disponible. Une analyse réussie et un CV ne sont pas obligatoires. Pour une lettre PDF, démarrer `docker compose up -d latex-compiler` ; le message court n’en a pas besoin. Si la sortie est invalide, vérifier le modèle, le budget de sortie et le délai. Si le PDF n’est pas conforme, éditer puis recompiler le LaTeX. Voir [Installation](installation.md) et [Génération du CV](generation-cv.md#service-de-compilation-docker) pour le service partagé.
 
 Si le message a été modifié manuellement, utiliser **Conserver les modifications** lorsque le stockage est actif et que le texte respecte la limite. Sans cette action, télécharger ou copier le texte ne suffit pas à mettre à jour le message conservé.

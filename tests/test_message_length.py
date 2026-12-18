@@ -132,9 +132,9 @@ def test_message_limit_in_browser(env, monkeypatch):  # noqa: F811
     http, _, _ = env
     save_settings(
         LlmSettings(
-            analysis_model="openai:gpt-6.1-terra",
-            cv_model="hf:openai/gpt-oss-120b",
-            letter_model="openai:gpt-6.1-terra",
+            analysis=TaskSettings(model="openai:gpt-6.1-terra"),
+            cv=TaskSettings(model="openai:gpt-6-luna"),
+            letter=TaskSettings(model="openai:gpt-6.1-terra"),
         )
     )
     requests = []

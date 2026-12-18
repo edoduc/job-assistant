@@ -55,3 +55,4 @@ id_ed25519
 /docs/JOB_ASSISTANT_CONTEXT.md
 /docs/CV_GENERATION_GUIDELINES.md
 /src/job_assistant/update_liora_profile.py
+*.dump

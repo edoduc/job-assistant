@@ -6,7 +6,7 @@ import pytest
 from cv_support import sample_analysis, sample_offer, sample_personal
 from pydantic import ValidationError
 from test_cv_routes import PDF, env, post  # noqa: F401
-from test_semantic_ollama import candidate, search
+from test_semantic_analysis import candidate
 
 from job_assistant.cover_letter import generation as letters
 from job_assistant.cover_letter.latex import render_letter
@@ -93,7 +93,7 @@ def test_missing_cost_is_not_zero():
 
 def test_letter_usage_repair_condensation_and_reopen(env, monkeypatch):  # noqa: F811
     http, app, engine = env
-    task = enqueue(engine, 1, candidate(), search(), "qwen2.5:3b", force=True)
+    task = enqueue(engine, 1, candidate(), "openai:gpt-6.1-terra", force=True)
     finish(
         engine,
         task.id,

@@ -80,7 +80,7 @@
     <p>Rejeter : retirer de la liste active, conserver l'annonce et son analyse. Restauration possible depuis les annonces rejetées.</p>
     <form action="/jobs/{{ stored.id }}/reject" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="secondary">Rejeter</button></form>
     {% endif %}
-    <p>Supprimer définitivement : effacer l'annonce, ses analyses et les documents conservés localement. Cette action est irréversible. Une collecte ultérieure peut retrouver l'annonce.</p>
+    <p>Supprimer définitivement : effacer l'annonce, ses analyses et les documents conservés localement. Cette action est irréversible. Une nouvelle importation pourra recréer l'annonce.</p>
     <form action="/jobs/{{ stored.id }}/delete" method="post" id="offer-delete-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="check"><input type="checkbox" name="confirm_delete" value="yes" required> Confirmer la suppression définitive</label>
@@ -195,7 +195,7 @@
     <div class="task-controls{% if not features.prompt_editor %} no-prompt-editor{% endif %}" id="document-tasks" data-job-id="{{ stored.id }}" data-csrf="{{ csrf_token }}" data-llm-metadata="{{ 'true' if features.llm_metadata else 'false' }}">
       {% for task, label in [('analysis', 'Réanalyser' if semantic else 'Analyser'), ('cv', 'Générer le CV'), ('letter', 'Générer la lettre de motivation')] %}
       {% set entry = task_settings[task] %}
-      {% set provider = provider_of(entry.model) %}
+      
       <div class="task-row">
         {% if task == 'analysis' %}
         <form action="/jobs/{{ stored.id }}/analyze" method="post" id="analysis-request-form">
@@ -211,25 +211,12 @@
         <button type="button" class="icon-action icon-edit task-prompt" id="{% if task == 'analysis' %}analysis-prompt-open{% else %}{{ task }}-prompt-open{% endif %}" title="Consulter et modifier les prompts — {{ label }}" aria-label="Consulter et modifier les prompts — {{ label }}" {% if task == 'cv' and not cv_ready %}disabled{% endif %}>{{ prompt_icon() }}</button>
         {% endif %}
         <div class="task-model">
-          {% if features.llm_metadata %}<p class="muted small analysis-model-summary">Modèle : {{ entry.model }}{% if provider == 'openai' %} | Raisonnement : {{ entry.reasoning_effort }}{% elif provider == 'ollama' %} | Fenêtre de contexte : {{ entry.num_ctx }} tokens{% endif %}</p>{% endif %}
-          {% if features.token_counter and provider == 'ollama' and (task != 'cv' or cv_ready) %}
-          <div class="context-breakdown task-context" id="{{ task }}-context" data-job-id="{{ stored.id }}" data-max="{{ entry.num_ctx }}" data-task="{{ task }}">
-            <div class="context-caption" id="{{ task }}-context-caption"></div>
-            <div class="context-bar" id="{{ task }}-context-bar" aria-label="Occupation de la fenêtre de contexte"></div>
-            <div class="context-numbers" id="{{ task }}-context-legend">Comptage des tokens en cours…</div>
-            <p class="context-warning" id="{{ task }}-context-warning" hidden></p>
-          </div>
-          {% endif %}
+          {% if features.llm_metadata %}<p class="muted small analysis-model-summary">Modèle : {{ entry.model }} | Raisonnement : {{ entry.reasoning_effort }}</p>{% endif %}
+          
         </div>
       </div>
       {% endfor %}
-      {% if features.token_counter and (provider_of(task_settings.analysis.model) == 'ollama' or (cv_ready and provider_of(task_settings.cv.model) == 'ollama') or provider_of(task_settings.letter.model) == 'ollama') %}
-      <div class="task-context-legend" aria-label="Légende des compteurs de tokens">
-        {% for color, label in [('context-1', 'Profil'), ('context-2', 'Annonce'), ('context-3', 'Instructions et contexte complémentaire'), ('context-4', 'Réponse réservée'), ('context-free', 'Disponible'), ('context-unclassified', 'Prompt non ventilé')] %}
-        <span><i class="{{ color }}"></i>{{ label }}</span>
-        {% endfor %}
-      </div>
-      {% endif %}
+      
     </div>
     {% if features.document_storage %}
     <section class="saved-documents" id="saved-documents" aria-labelledby="saved-documents-title">

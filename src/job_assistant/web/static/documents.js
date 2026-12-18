@@ -31,21 +31,16 @@
   function preferredInstructions(kind, language) {
     return preferredRecord(kind, language)?.additional_instructions || '';
   }
-  const state = {cv: null, prompts, refresh, openLetter, storageEnabled, refreshSaved,
+  const state = {cv: null, prompts, openLetter, storageEnabled, refreshSaved,
     rememberInstructions, preferredInstructions};
   window.jobDocumentState = state;
   const lastChoice = {cv: {language: 'fr'}, letter: {language: 'fr', kind: 'letter'}};
   const latestLetterChoices = {};
-  const draftTimers = {};
   function updateInstructions(task, choice) {
     if (task === 'letter') latestLetterChoices[choice.kind] = choice;
     lastChoice[task] = choice;
-    clearTimeout(draftTimers[task]);
-    // Le compteur suit le texte saisi sans solliciter le tokenizer à chaque touche.
-    draftTimers[task] = setTimeout(() => refresh(task, choice), 350);
   }
   state.updateInstructions = updateInstructions;
-  const tokenSeq = {cv: 0, letter: 0};
   function context(task, choice = lastChoice[task], edits = prompts(task)) {
     return {...choice, prompts: edits, ...(task === 'letter' && state.cv?.content ?
       {cv_content: state.cv.content, cv_cost_usd_estimate: state.cv.cost,
@@ -63,28 +58,6 @@
       throw error;
     }
     return data;
-  }
-  async function refresh(task, choice) {
-    if (choice) {
-      clearTimeout(draftTimers[task]);
-      lastChoice[task] = choice;
-      if (task === 'letter') latestLetterChoices[lastChoice[task].kind] = lastChoice[task];
-    }
-    const el = $(`${task}-context`);
-    if (!el) return;
-    const seq = ++tokenSeq[task];
-    const target = $(`${task}-context-legend`);
-    const caption = $(`${task}-context-caption`);
-    const selected = lastChoice[task];
-    caption.textContent = `Appel initial · ${selected.language.toUpperCase()}${task === 'letter' ? (selected.kind === 'message' ? ' · Message' : ' · Lettre') : ''}`;
-    target.textContent = 'Comptage des tokens en cours…';
-    $(`${task}-context-bar`).replaceChildren();
-    try {
-      const data = await post(`/documents/${task}/tokens`, context(task));
-      if (seq === tokenSeq[task]) renderTaskContext(el, data);
-    } catch (error) {
-      if (seq === tokenSeq[task]) target.textContent = 'Comptage exact indisponible.';
-    }
   }
   // Pas d'édition de prompts côté serveur : les gabarits (sans données personnelles)
   // restent dans la session de cet onglet. Le serveur valide chaque usage.
@@ -181,13 +154,13 @@
     }));
     save.addEventListener('click', async () => {
       remember(); busy(true);
-      try { await updatePreview(); status.textContent = 'Prompts enregistrés pour cet onglet.'; persist(); refresh(task, choice()); }
+      try { await updatePreview(); status.textContent = 'Prompts enregistrés pour cet onglet.'; persist(); updateInstructions(task, choice()); }
       catch (error) { status.textContent = error.message; }
       finally { busy(false); }
     });
     reset.addEventListener('click', async () => {
       draft = {}; fields(); busy(true);
-      try { await updatePreview(); status.textContent = 'Prompts d’origine rétablis.'; persist(); refresh(task, choice()); }
+      try { await updatePreview(); status.textContent = 'Prompts d’origine rétablis.'; persist(); updateInstructions(task, choice()); }
       catch (error) { status.textContent = error.message; }
       finally { busy(false); }
     });
@@ -291,7 +264,6 @@
     if (known(m.output_tokens)) usage.push(`${m.output_tokens} sortie`);
     if (known(m.reasoning_tokens) && m.reasoning_tokens > 0) usage.push(`${m.reasoning_tokens} raisonnement`);
     else if (m.provider === 'openai' && m.reasoning_effort) usage.push(`Raisonnement : ${m.reasoning_effort}`);
-    if (m.provider === 'ollama' && known(m.num_ctx)) usage.push(`Fenêtre de contexte : ${m.num_ctx} tokens`);
     if (known(m.cost_usd_estimate)) {
       const label = kind === 'letter' ? 'Lettre estimée' : 'Message estimé';
       usage.push(`${label} $${m.cost_usd_estimate.toFixed(5)} USD${m.cost_complete === false ? ' (partiel)' : ''}`);
@@ -332,7 +304,6 @@
     $('letter-error').textContent = $('letter-status').textContent = $('letter-model').textContent = '';
     dialog.showModal();
     controller = new AbortController(); setBusy(true);
-    clearTimeout(draftTimers.letter);
     lastChoice.letter = choice;
     try {
       const data = await post('/letter/generate', context('letter', choice), controller.signal);
@@ -340,7 +311,7 @@
       if (kind === 'message' || data.conform) rememberInstructions(kind, language, currentInstructions);
       refreshSaved();
     } catch (error) { $('letter-error').textContent = error.name === 'AbortError' ? 'Génération annulée.' : (showMetadata || error.status === 422) ? error.message : 'Génération impossible. Vérifie les paramètres LLM.'; }
-    finally { controller = null; setBusy(false); refresh('letter', choice); }
+    finally { controller = null; setBusy(false); updateInstructions('letter', choice); }
   }
   maxInput.addEventListener('input', () => {
     maxInput.setCustomValidity('');
@@ -486,6 +457,4 @@
     } catch (error) { if (seq === savedSeq) status.textContent = error.message; }
   }
   refreshSaved();
-  // En série pour limiter la pression sur le tokenizer local au chargement.
-  (async () => { await refreshContext(); await refresh('cv'); await refresh('letter'); })();
 })();

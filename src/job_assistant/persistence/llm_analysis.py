@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.job import JobOffer
-from job_assistant.domain.search import SearchProfile
 from job_assistant.persistence.job_metadata import field_metadata_for_offer, merge_analysis_fields
 from job_assistant.persistence.models import LlmJobAnalysis, StoredJob, now_utc
 from job_assistant.persistence.repository import fingerprint, initial_job_fields
+from job_assistant.semantic.settings import MODEL_LABELS
 from job_assistant.semantic.versions import ANALYSIS_PROMPT_VERSION, ANALYSIS_SCHEMA_VERSION
 
 
@@ -28,16 +28,16 @@ def digest(data: object) -> str:
 def cache_key(
     offer: JobOffer,
     candidate: Candidate,
-    search: SearchProfile,
     model: str,
     prompts: dict[str, str] | None = None,
+    settings: dict | None = None,
 ) -> str:
     return digest(
         {
             "offer": offer.model_dump(mode="json"),
             "profile": candidate.model_dump(mode="json"),
-            "search": search.model_dump(mode="json"),
             "model": model,
+            "settings": settings or {},
             "prompt": ANALYSIS_PROMPT_VERSION,
             "prompt_overrides": prompts or {},
             "schema": ANALYSIS_SCHEMA_VERSION,
@@ -76,21 +76,20 @@ def enqueue(
     engine: Engine,
     job_id: int,
     candidate: Candidate,
-    search: SearchProfile,
     model: str,
     *,
     force: bool = False,
     settings: dict | None = None,
     prompts: dict[str, str] | None = None,
 ) -> AnalysisRequest:
-    if not model.strip() or len(model) > 128:
-        raise ValueError("Modèle Ollama invalide")
+    if model not in MODEL_LABELS:
+        raise ValueError("Modèle OpenAI invalide")
     with Session(engine) as session:
         job = session.get(StoredJob, job_id)
         if job is None:
             raise LookupError("Annonce introuvable")
         offer = JobOffer.model_validate(job.payload)
-        key = uuid.uuid4().hex if force else cache_key(offer, candidate, search, model, prompts)
+        key = uuid.uuid4().hex if force else cache_key(offer, candidate, model, prompts, settings)
     with Session(engine) as session:
         existing = session.scalar(
             select(LlmJobAnalysis).where(
@@ -106,7 +105,6 @@ def enqueue(
             status="PENDING",
             offer_snapshot=offer.model_dump(mode="json"),
             profile_snapshot=candidate.model_dump(mode="json"),
-            search_snapshot=search.model_dump(mode="json"),
             result={
                 **({"_settings": settings} if settings else {}),
                 **({"_prompts": prompts} if prompts else {}),
@@ -147,7 +145,7 @@ def retry_failed(engine: Engine, job_id: int, key: str) -> bool:
         return True
 
 
-def claim(engine: Engine) -> tuple[int, JobOffer, Candidate, SearchProfile] | None:
+def claim(engine: Engine) -> tuple[int, JobOffer, Candidate] | None:
     """Verrou de ligne PostgreSQL : un worker traite une demande à la fois."""
     with Session(engine) as session, session.begin():
         query = (
@@ -167,7 +165,6 @@ def claim(engine: Engine) -> tuple[int, JobOffer, Candidate, SearchProfile] | No
             row.id,
             JobOffer.model_validate(row.offer_snapshot),
             Candidate.model_validate(row.profile_snapshot),
-            SearchProfile.model_validate(row.search_snapshot),
         )
 
 

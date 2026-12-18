@@ -1,4 +1,4 @@
-"""Worker Ollama séparé ; aucune donnée CV envoyée à un service cloud."""
+"""Worker durable des analyses demandées par l’utilisateur."""
 
 import argparse
 import asyncio
@@ -10,14 +10,14 @@ from sqlalchemy.orm import Session
 from job_assistant.persistence.llm_analysis import claim, finish, recover
 from job_assistant.persistence.models import LlmJobAnalysis
 from job_assistant.persistence.repository import new_engine
-from job_assistant.semantic.ollama import analyze
+from job_assistant.semantic.analysis import analyze
 from job_assistant.semantic.settings import TaskSettings, load_settings
 
 LOG = logging.getLogger(__name__)
 
 
 async def _run_task(engine, task) -> None:
-    request_id, offer, candidate, search = task
+    request_id, offer, candidate = task
     try:
         # Le modèle et ses paramètres sont figés à la création de la demande.
         with Session(engine) as session:
@@ -28,14 +28,14 @@ async def _run_task(engine, task) -> None:
             settings = (
                 TaskSettings.model_validate(snapshot)
                 if snapshot
-                else load_settings().for_task("analysis").model_copy(update={"model": model})
+                else TaskSettings.model_validate(
+                    {**load_settings().for_task("analysis").model_dump(), "model": model}
+                )
             )
         result = await analyze(
             offer,
             candidate,
-            search,
             model=model,
-            base_url=os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
             settings=settings,
             system_override=prompts.get("system"),
             prompt_override=prompts.get("user"),
@@ -51,31 +51,18 @@ async def serve(engine, *, once: bool = False, poll_seconds: int = 5) -> None:
     if poll_seconds < 1:
         raise ValueError("poll_seconds doit être positif")
     recover(engine)
-    active: set[asyncio.Task] = set()
     while True:
-        active = {task for task in active if not task.done()}
-        # Cette limite contrôle uniquement les requêtes du worker d'annonces.
-        # Les imports CV sont déclenchés depuis le service web.
-        parallel = 1 if once else load_settings().for_task("analysis").parallel
-        if len(active) < parallel:
-            task = claim(engine)
-            if task is not None:
-                running = asyncio.create_task(_run_task(engine, task))
-                active.add(running)
-                if once:
-                    await running
-                    return
-                continue
+        task = claim(engine)
+        if task is not None:
+            await _run_task(engine, task)
         if once:
             return
-        if active:
-            await asyncio.wait(active, timeout=poll_seconds, return_when=asyncio.FIRST_COMPLETED)
-        else:
+        if task is None:
             await asyncio.sleep(poll_seconds)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Worker local Ollama")
+    parser = argparse.ArgumentParser(description="Worker des analyses OpenAI")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--poll-seconds", type=int, default=5)
     args = parser.parse_args()

@@ -16,35 +16,26 @@ services:
       start_period: 10s
     # Aucun port DB exposé sur l'hôte : accès interne au réseau Compose.
 
-  app:
+  migrate:
     build: .
+    command: ["job-assistant", "db", "upgrade"]
     depends_on:
       db:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
-      SEARCH_CONFIG_PATH: /app/config/searches.yaml
-      PROFILE_CONFIG_PATH: /app/config/profile.yaml
-      LLM_CONFIG_PATH: /app/config/llm.yaml
-      SOURCES_CONFIG_PATH: /app/config/sources.yaml
-    volumes:
-      - ./config:/app/config:ro
-      - ./data:/data
     restart: "no"
 
   web:
     build: .
     command: ["job-assistant-web", "--host", "0.0.0.0", "--port", "8000"]
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
-      SEARCH_CONFIG_PATH: /app/config/searches.yaml
       PROFILE_CONFIG_PATH: /app/config/profile.yaml
       LLM_CONFIG_PATH: /app/config/llm.yaml
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
-      HF_TOKEN: ${HF_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_DEBUG: ${LLM_DEBUG:-0}
       PERSONAL_CONFIG_PATH: /app/config/personal.yaml
@@ -59,35 +50,14 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
 
-  scheduler:
-    build: .
-    command: ["job-assistant-scheduler", "--poll-seconds", "10"]
-    profiles: ["automation"]
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
-      SEARCH_CONFIG_PATH: /app/config/searches.yaml
-      PROFILE_CONFIG_PATH: /app/config/profile.yaml
-      LLM_CONFIG_PATH: /app/config/llm.yaml
-      SOURCES_CONFIG_PATH: /app/config/sources.yaml
-    volumes:
-      - ./config:/app/config:ro
-    restart: unless-stopped
-
-
   llm-worker:
     build: .
     command: ["job-assistant-llm-worker", "--poll-seconds", "5"]
-    profiles: ["llm"]
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql+psycopg://jobassistant:${POSTGRES_PASSWORD:?Créer .env}@db:5432/jobassistant
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
-      HF_TOKEN: ${HF_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_DEBUG: ${LLM_DEBUG:-0}
       LLM_CONFIG_PATH: /app/config/llm.yaml
@@ -96,12 +66,10 @@ services:
     restart: unless-stopped
 
   # Compilation des CV : aucun réseau, aucun secret, système de fichiers en lecture seule.
-  # Profil optionnel (image TeX Live volumineuse) : docker compose --profile cv up -d latex-compiler
   latex-compiler:
     build:
       context: .
       dockerfile: Dockerfile.latex
-    profiles: ["cv"]
     user: "10001:10001"
     network_mode: none
     read_only: true

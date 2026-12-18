@@ -297,7 +297,9 @@ def test_letter_and_message_routes(env, monkeypatch):  # noqa: F811
         return MessageContent(text="Je souhaite contribuer à vos projets de vision.")
 
     monkeypatch.setattr(document_routes, "generate_letter_content", fake)
-    save_settings(LlmSettings(letter_model="openai:gpt-6.1-terra", letter_reasoning_effort="high"))
+    save_settings(
+        LlmSettings(letter=TaskSettings(model="openai:gpt-6.1-terra", reasoning_effort="high"))
+    )
     generated = post(
         http,
         app,
@@ -326,17 +328,16 @@ def test_prompts_tokens_and_features(env, monkeypatch):  # noqa: F811
     add_analysis(engine)
     save_settings(
         LlmSettings(
-            analysis_model="openai:gpt-6.1-terra",
-            analysis_reasoning_effort="high",
-            cv_model="hf:openai/gpt-oss-120b",
-            letter_model="qwen2.5:3b",
+            analysis=TaskSettings(model="openai:gpt-6.1-terra", reasoning_effort="high"),
+            cv=TaskSettings(model="openai:gpt-6-luna"),
+            letter=TaskSettings(model="openai:gpt-6.1-terra"),
         )
     )
     page = http.get("/jobs/1").text
     assert 'id="analysis-context"' not in page and 'id="cv-context"' not in page
-    assert 'id="letter-context"' in page and page.count('class="task-context-legend"') == 1
+    assert 'id="letter-context"' not in page
     assert "openai:gpt-6.1-terra | Raisonnement : high" in page
-    assert "hf:openai/gpt-oss-120b</p>" in page
+    assert "openai:gpt-6-luna | Raisonnement : medium</p>" in page
     assert 'id="cv-letter"' in page and 'id="letter-open"' in page
     defaults = post(http, app, "/jobs/1/documents/cv/prompts", language="en").json()
     assert set(defaults["defaults"]) == {"standard", "fuller", "shorter", "repair"}
@@ -347,20 +348,8 @@ def test_prompts_tokens_and_features(env, monkeypatch):  # noqa: F811
     bad = {"letter": {"system": EMAIL, "user": "{{context}}"}}
     assert post(http, app, "/jobs/1/documents/letter/prompts", prompts=bad).status_code == 422
 
-    async def counts(_texts, _settings):
-        return {"Profil": 100, "Annonce": 50}
-
-    async def total(_system, _user, _settings, schema):
-        assert "conclusion" in schema["properties"]
-        return 200
-
-    monkeypatch.setattr(document_routes, "count_many", counts)
-    monkeypatch.setattr(document_routes, "count_chat_tokens", total)
-    result = post(http, app, "/jobs/1/documents/letter/tokens").json()
-    assert result["parts"] == {"Profil": 100, "Annonce": 50, "Instructions": 50}
-    assert result["prompt_total"] == 200
-    assert "unavailable" in post(http, app, "/jobs/1/documents/cv/tokens").json()
-    app.state.features = WebFeatures(prompt_editor=False, token_counter=False)
+    assert post(http, app, "/jobs/1/documents/letter/tokens").status_code == 404
+    app.state.features = WebFeatures(prompt_editor=False)
     page = http.get("/jobs/1").text
     assert 'id="document-prompt-dialog"' not in page and 'id="letter-context"' not in page
     assert post(http, app, "/jobs/1/documents/letter/prompts").status_code == 404
@@ -370,15 +359,14 @@ def test_prompts_tokens_and_features(env, monkeypatch):  # noqa: F811
 
 def test_letter_settings_independent():
     settings = LlmSettings(
-        analysis_model="openai:gpt-6.1-terra",
-        cv_model="hf:openai/gpt-oss-120b",
-        letter_model="qwen2.5:3b",
-        letter_num_predict=1024,
+        analysis=TaskSettings(model="openai:gpt-6.1-terra"),
+        cv=TaskSettings(model="openai:gpt-6-luna"),
+        letter=TaskSettings(model="openai:gpt-6.1-terra", num_predict=1024),
     )
     save_settings(settings)
     restored = load_settings()
-    assert restored.for_task("analysis").model == settings.analysis_model
-    assert restored.for_task("cv").model == settings.cv_model
+    assert restored.for_task("analysis").model == settings.analysis.model
+    assert restored.for_task("cv").model == settings.cv.model
     assert restored.for_task("letter").num_predict == 1024
     assert len(prompt_defaults("letter")) == 4
 
@@ -403,9 +391,9 @@ def test_document_controls_in_browser(env, monkeypatch, store_on, meta_on):  # n
     add_analysis(engine)
     save_settings(
         LlmSettings(
-            analysis_model="openai:gpt-6.1-terra",
-            cv_model="hf:openai/gpt-oss-120b",
-            letter_model="openai:gpt-6.1-terra",
+            analysis=TaskSettings(model="openai:gpt-6.1-terra"),
+            cv=TaskSettings(model="openai:gpt-6-luna"),
+            letter=TaskSettings(model="openai:gpt-6.1-terra"),
         )
     )
 

@@ -13,7 +13,7 @@ llm_metadata: true
 
 La conservation est désactivée par défaut. Mettre `llm_metadata: false` pour masquer les
 informations techniques LLM (hors page Paramètres). Ce réglage est indépendant de
-`prompt_editor` et `token_counter`. Redémarrer le service web après un changement de configuration.
+`prompt_editor`. Redémarrer le service web après un changement de configuration.
 
 ## Utilisation
 
@@ -50,7 +50,7 @@ certaines versions de navigateur peuvent ignorer cette indication.
   Les fichiers contiennent des données personnelles et ne sont pas chiffrés ; protéger le
   répertoire et ses sauvegardes. `data/` est déjà exclu de Git et du contexte Docker.
 - Les actions sur les documents sont protégées par le jeton CSRF existant et les réponses ne sont pas mises en cache. L’application reste mono-utilisateur, sans authentification.
-  La suppression définitive depuis la fiche web supprime ses documents locaux ; le rejet les conserve. Une erreur de nettoyage des fichiers après suppression SQL est signalée ; elle peut laisser des fichiers orphelins. Les suppressions SQL externes et certaines commandes CLI ne passent pas par cette route web.
+  La suppression définitive depuis la fiche web supprime ses documents locaux ; le rejet les conserve. Une erreur de nettoyage des fichiers après suppression SQL est signalée ; elle peut laisser des fichiers orphelins. Les suppressions SQL externes  ne passent pas par cette route web.
   Les aperçus temporaires déjà délivrés restent soumis à leur expiration habituelle.
 - Désactiver la conservation masque la bibliothèque et arrête les nouvelles écritures ;
   cela n'efface pas les fichiers précédemment conservés. Réactiver la fonctionnalité pour les

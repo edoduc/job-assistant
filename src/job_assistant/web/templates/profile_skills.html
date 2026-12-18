@@ -10,7 +10,7 @@
 </label>
 {% endmacro %}
 <details class="panel padded profile-section profile-collapsible" id="skills" data-profile-menu="section:skills">
-  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">Compétences <span class="profile-item-count">{{ candidate.skills|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-group="skills">—</small>{% endif %}</span>
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">Compétences <span class="profile-item-count">{{ candidate.skills|length }}</span> </span>
     <span class="profile-header-actions">
       <button type="button" class="icon-action icon-add" data-profile-add-open="profile-add-skill_categories" title="Ajouter une catégorie" aria-label="Ajouter une catégorie" aria-haspopup="dialog">{{ folder_plus_icon() }}</button>
       <button type="button" class="icon-action icon-add" data-profile-add-open="profile-add-skills" title="Ajouter une compétence" aria-label="Ajouter une compétence" aria-haspopup="dialog">{{ add_icon() }}</button>

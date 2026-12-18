@@ -171,7 +171,7 @@ Le service est dans le profil Compose `cv` (image TeX Live volumineuse) :
 ```powershell
 New-Item -ItemType Directory -Force data/cv-jobs | Out-Null
 docker compose build web latex-compiler
-docker compose --profile cv up -d web latex-compiler
+docker compose up -d web latex-compiler
 ```
 
 Le service web reçoit `CV_COMPILER_MODE=service`, `CV_JOBS_DIR=/jobs` et `PERSONAL_CONFIG_PATH=/app/config/personal.yaml`. Sans service actif, la génération s'arrête avec un message clair et le LaTeX reste disponible.
@@ -196,7 +196,7 @@ Modifier la mise en page = modifier les modèles (conserver les marqueurs) ; un 
 | Message | Piste |
 | --- | --- |
 | « Fichier personnel introuvable » | Créer `config/personal.yaml` |
-| « Le service de compilation LaTeX ne répond pas » | `docker compose --profile cv up -d latex-compiler` |
+| « Le service de compilation LaTeX ne répond pas » | `docker compose up -d latex-compiler` |
 | « Compilateur LaTeX non configuré » | Définir `CV_COMPILER_MODE=service` pour le service web |
 | « Une donnée personnelle n'a pas pu être retirée » | Retirer la donnée des champs libres du profil ou de l'annonce |
 | CV sur plusieurs pages malgré la réduction | Raccourcir le profil, ou éditer le LaTeX puis recompiler |

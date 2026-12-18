@@ -1,17 +1,7 @@
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#182238;background:#f6f8fc;font-synthesis:none}*{box-sizing:border-box}body{margin:0;line-height:1.5}a{color:#2156ae;text-decoration:none}a:hover{text-decoration:underline}.container{max-width:1180px;margin:auto;padding:0 28px}.topbar{background:#fff;border-bottom:1px solid #e4e9f2}.bar-inner{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:76px}.brand{display:flex;align-items:center;gap:9px;font-size:19px;color:#182238;font-weight:750;letter-spacing:-.5px}.brand-icon{display:inline-grid;place-items:center;width:36px;height:36px;color:white;background:#3157a0;border-radius:10px}.brand-sub{color:#9aa8bd;font-size:14px;font-weight:500}nav{display:flex;gap:8px;flex-wrap:wrap}nav a{color:#617087;padding:9px 13px;border-radius:8px;font-size:14px;font-weight:600}nav a[aria-current=page],nav a:hover{background:#eaf0fb;color:#234c96;text-decoration:none}main{min-height:calc(100vh - 160px)}.page-header{padding:38px 0 27px}.eyebrow{color:#5771a0;letter-spacing:.13em;font-size:11px;font-weight:800;margin:0 0 9px}h1{font-size:32px;letter-spacing:-1px;margin:0 0 7px;line-height:1.2}h2{font-size:18px;letter-spacing:-.3px}.muted{color:#728097}.small{font-size:12px}.page-header .muted{margin:8px 0 0}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.stat,.panel,.rank-card{background:#fff;border:1px solid #e3e8f1;border-radius:13px;box-shadow:0 4px 20px rgba(24,34,56,.025)}.stat{display:flex;flex-direction:column;gap:7px;padding:22px}.stat-label{font-size:13px;color:#64758b;font-weight:600}.stat strong{font-size:34px;letter-spacing:-1.3px;line-height:1.3}.stat span{font-size:12px}.section-heading{display:flex;align-items:center;justify-content:space-between;margin:36px 0 10px}.section-heading h2{margin:0}.section-heading a{font-size:13px;font-weight:600}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-transform:uppercase;letter-spacing:.055em;font-size:10px;color:#78869b;text-align:left;background:#fafbfd}th,td{padding:16px 18px;border-bottom:1px solid #edf0f5}tr:last-child td{border-bottom:0}.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}.job-link{font-weight:700}.footer{color:#91a0b1;font-size:12px;padding-top:34px;padding-bottom:30px}.quick-actions{display:flex;gap:12px;margin-top:26px}.button,button{display:inline-flex;align-items:center;justify-content:center;background:#3157a0;color:white;font:inherit;font-weight:650;font-size:13px;border:1px solid #3157a0;border-radius:8px;padding:11px 17px;cursor:pointer}.button:hover,button:hover{background:#244787;color:#fff;text-decoration:none}.button.secondary{background:#fff;color:#3157a0;border-color:#d3dceb}.button.secondary:hover{background:#edf3ff}.filters{display:flex;align-items:end;gap:13px;flex-wrap:wrap;background:#fff;border:1px solid #e3e8f1;padding:19px;margin-bottom:20px;border-radius:12px}.filters label{flex:1;min-width:145px}.filters label:first-child{flex:2}label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:#526176}input,select,textarea{border:1px solid #d5ddeb;border-radius:7px;padding:10px 12px;background:#fff;color:#263750;font:inherit;font-size:13px;min-width:0;width:100%}input:focus,select:focus,textarea:focus{outline:2px solid #a7c0fa}.filters .check{flex:0 1 200px;display:flex;flex-direction:row;align-items:center;gap:8px;padding-bottom:12px}.check input{width:auto}.tag{display:inline-block;border-radius:6px;padding:4px 8px;background:#f0f3fa;color:#52637f;font-size:10px;font-weight:800;letter-spacing:.025em}.tag.review{background:#e6f1ff;color:#2156ae}.tag.positive{background:#e6f6ef;color:#166b49}.tag.negative{background:#fff0ed;color:#a04c3c}.empty{padding:35px;color:#728097;text-align:center}.pagination{display:flex;align-items:center;justify-content:space-between;margin:20px 0;color:#617087;font-size:13px}.detail-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:20px;align-items:start}.padded{padding:24px}.detail-head{display:flex;align-items:center;justify-content:space-between;gap:15px}.meta-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:15px;border-bottom:1px solid #edf0f5;padding:20px 0}.meta-grid div{display:flex;flex-direction:column}.meta-grid span{color:#8692a5;font-size:12px}.meta-grid strong{font-size:13px}.description{font-size:13px;color:#43536d;white-space:pre-wrap;overflow-wrap:anywhere}.side-panel form{display:flex;flex-direction:column;gap:17px}.side-panel .muted{font-size:12px}.ranking-list{display:grid;gap:12px;margin-top:20px}.rank-card{display:flex;gap:20px;padding:20px}.rank-score{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 90px;border-right:1px solid #e7ebf3;color:#3157a0}.rank-score strong{font-size:28px}.rank-score span{font-size:11px;color:#8995a7}.rank-body{flex:1;min-width:0}.rank-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px;font-weight:700}.rank-body p{margin:7px 0}.progress{height:5px;background:#eef2f9;border-radius:9px;overflow:hidden;margin:12px 0}.progress div{height:100%;background:#5479bb}.rank-body details{font-size:12px;color:#69788d;margin-top:8px}.rank-body summary{cursor:pointer}.rank-body ul{margin-bottom:0}@media(max-width:850px){.stats{grid-template-columns:repeat(2,1fr)}.detail-grid{grid-template-columns:1fr}nav{gap:0}.bar-inner{flex-wrap:wrap;padding-top:14px;padding-bottom:12px}}@media(max-width:540px){.container{padding:0 16px}.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{padding:15px}.stat strong{font-size:27px}.bar-inner{align-items:start}nav a{padding:7px;font-size:12px}.page-header{padding-top:25px}h1{font-size:27px}.rank-card{gap:12px;padding:14px}.rank-score{flex-basis:62px}.rank-score strong{font-size:23px}.filters{align-items:stretch}.filters label,.filters label:first-child{flex:1 1 100%}}
-/* LOT 6.1 : centre de contrôle des collectes. */
-.collection-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:20px}
-.collection-actions form{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #e3e8f1;border-radius:10px;padding:18px;flex-wrap:wrap}
-.collection-actions button.secondary{background:#fff;color:#3157a0;border-color:#d3dceb}
 button:disabled{cursor:not-allowed;opacity:.5}
-.collection-progress{display:flex;gap:15px;align-items:center;background:#eef5ff;border-radius:10px;padding:18px;margin-top:16px}
-.collection-progress[hidden],#task-result[hidden]{display:none}
-.collection-progress>div{flex:1}.collection-progress p{margin:5px 0}
 .loader{display:inline-block;width:22px;height:22px;border:3px solid #c8d9f2;border-top-color:#3157a0;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.collect-bar{background:#dce7f6;height:8px;border-radius:6px;overflow:hidden;margin-top:8px}
-.collect-bar div{height:100%;background:#3157a0;transition:width .3s ease}
-@media(max-width:750px){.collection-actions{grid-template-columns:1fr}}
 
 /* Ajout volontaire d’une offre par URL. */
 .import-panel{margin-bottom:20px}.import-panel h2{margin-top:0}.import-job-form{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.import-job-form label{flex:1;min-width:220px}.import-error{color:#a43b31;background:#fff1ef;padding:12px;border-radius:8px}
@@ -34,27 +24,19 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .profile-record {margin-block:.55rem;border:1px solid #e3e7ef;border-radius:.5rem;padding:.75rem 1rem;}
 .profile-record summary {cursor:pointer;font-weight:600;}
 .profile-record[open] summary {margin-bottom:1rem;}
-.profile-tokens p {margin:.55rem 0;}
 
-/* Paramètres Ollama : formulaire compact et lisible. */
+/* Paramètres OpenAI : formulaire compact et lisible. */
 .settings-section { margin-bottom: 1.25rem; }
 .settings-form { display: grid; gap: 1rem; max-width: 650px; }
 .settings-form label { display: grid; gap: .35rem; }
 .settings-form input[type="range"] { width: 100%; cursor: pointer; }
 .settings-form select, .settings-form input[type="number"] { max-width: 100%; }
-.settings-form .context-range { line-height: 1.5; }
 
 /* Feedback pendant l'analyse ponctuelle du CV. */
 .cv-upload-progress{display:flex;align-items:center;gap:.65rem;color:#3157a0;font-size:.82rem;font-weight:600}
 .cv-upload-progress[hidden]{display:none}
 .cv-upload-progress .loader{flex:0 0 22px}
 
-/* Profil : informations LLM discrètes, en bas de page. */
-.profile-token-summary{display:grid;grid-template-columns:1fr;gap:.3rem;
-  padding:1.1rem .25rem .35rem;color:#7b8494;font-size:.72rem;line-height:1.65}
-.profile-token-use{display:flex;flex-direction:column;gap:.05rem;min-width:0}
-.profile-token-title{font-weight:600;color:#727c8c;margin-bottom:.25rem}
-@media(max-width:650px){.profile-token-summary{grid-template-columns:1fr;gap:.85rem}}
 /* Formulaire CV : indicateur multiligne et modèle réellement configuré. */
 .cv-upload-progress .cv-progress-message{display:flex;flex-direction:column;gap:.15rem;line-height:1.35}
 .cv-upload-progress .cv-progress-message small{font-size:.75rem;font-weight:400;color:#66758b}
@@ -159,11 +141,7 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .experience-edit-range label{flex:1}
 .offer-edit-form .cv-actions{grid-column:1/-1;justify-content:flex-end}
 @media(max-width:620px){.offer-metadata-grid,.offer-edit-form{grid-template-columns:1fr}.offer-edit-form fieldset{grid-template-columns:1fr}.experience-edit-range{grid-column:auto}}
-.context-breakdown{margin-top:16px;font-size:12px;color:#617087}
-.context-bar{display:flex;background:#e6eaf2;border-radius:6px;height:12px;overflow:hidden}
-.context-segment{min-width:0;flex-shrink:0}.context-1{background:#4367a5}
 .context-2{background:#3a9b91}.context-3{background:#dc9952}.context-4{background:#9577bc}
-.context-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:5px}
 .analysis-overlay[hidden]{display:none}
 .analysis-overlay{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.62);display:grid;place-items:center}
 .analysis-overlay-content{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;background:white;border-radius:14px;padding:36px 48px;box-shadow:0 12px 50px #12203e45}
@@ -206,28 +184,14 @@ button:disabled{cursor:not-allowed;opacity:.5}
 
 .offer-raw-data{max-width:100%;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;padding:12px;background:#f4f6fb;border-radius:8px}
 
-/* Répartition compacte du contexte : un second panneau pourra être placé à droite. */
+/* Commandes d’analyse. */
 .analysis-controls{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .analysis-controls form{margin:0}
-.context-breakdown{width:50%;max-width:100%;margin-top:12px}
-.context-legend{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:8px}
-.context-legend .context-1{color:#4367a5;background:transparent}
-.context-legend .context-2{color:#217f75;background:transparent}
-.context-legend .context-3{color:#af6b15;background:transparent}
-.context-legend .context-4{color:#805cae;background:transparent}
-.context-legend .context-remaining{color:#64748b}
-.context-legend .context-warning,.context-warning{color:#a34825;font-size:12px}
-.context-bar .context-1{background:#4367a5}
-.context-bar .context-2{background:#3a9b91}
-.context-bar .context-3{background:#dc9952}
-.context-bar .context-4{background:#9577bc}
 .prompt-dialog{width:min(1050px,96vw)}
 .prompt-dialog form{display:flex;flex-direction:column;gap:12px}
 .prompt-dialog textarea{display:block;width:100%;font-family:ui-monospace,monospace;font-size:12px;line-height:1.45}
 .prompt-custom>summary{cursor:pointer;font-weight:700;color:#234c96;margin:.9rem 0 .5rem}
 .offer-raw-data{max-height:65vh}
-.profile-token-count{font-size:.69rem;color:#8490a2;font-weight:400;margin-left:.5rem}
-@media(max-width:780px){.context-breakdown{width:100%}}
 
 /* Génération du CV : modale LaTeX et aperçu PDF. */
 .cv-dialog{width:min(1400px,97vw);max-height:94vh}
@@ -327,17 +291,12 @@ button.action-edit-label:hover{background:#edf3ff;color:#234c96}
 .applied-indicator .action-icon{width:16px;height:16px;flex-basis:16px}
 @media(max-width:480px){.offer-summary-grid{grid-template-columns:1fr;gap:8px}}
 
-/* Three independent LLM commands; one legend for all local tokenizer graphs. */
+/* Commandes LLM indépendantes. */
 .task-controls{display:flex;flex-direction:column;gap:.8rem;margin-top:1rem}
 .task-row{display:grid;grid-template-columns: minmax(210px,250px) 28px minmax(0,1fr);align-items:center;gap:.6rem}
 .task-row>form{margin:0}.task-row>form>button,.task-row>button:not(.task-prompt){width:100%;min-height:38px}
 .task-row .task-prompt{justify-self:center}.task-row .task-model{grid-column:3;min-width:0}
 .task-row .analysis-model-summary{margin:0;overflow-wrap:anywhere}
-.task-row .task-context{width:100%;margin-top:5px}.context-numbers{font-size:11px;margin-top:4px}
-.task-context-legend{display:flex;gap:.7rem;flex-wrap:wrap;font-size:11px;color:#617087}
-.task-context-legend span{display:inline-flex;align-items:center;gap:4px}
-.task-context-legend i{width:10px;height:10px;display:inline-block;border-radius:2px}
-.task-context-legend .context-free{background:#e6eaf2}
 .letter-choice-grid,.document-prompt-selectors{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:1rem 0}
 .letter-choice-grid button{display:flex;flex-direction:column;gap:.35rem;align-items:center;padding:1rem;text-align:center}
 .letter-choice-grid button span{font-size:12px;font-weight:400}
@@ -347,7 +306,6 @@ button.action-edit-label:hover{background:#edf3ff;color:#234c96}
 #letter-dialog [hidden],#document-prompt-dialog [hidden]{display:none!important}
 @media(max-width:780px){.task-row{grid-template-columns:minmax(0,1fr) 28px}.task-row .task-model{grid-column:1/-1}.letter-choice-grid{grid-template-columns:1fr}}
 
-.context-unclassified{background:#94a3b8}
 .task-controls.no-prompt-editor .task-row{grid-template-columns:minmax(210px,250px) minmax(0,1fr)}
 .task-controls.no-prompt-editor .task-model{grid-column:2}
 @media(max-width:780px){.task-controls.no-prompt-editor .task-row{grid-template-columns:1fr}.task-controls.no-prompt-editor .task-model{grid-column:1}}

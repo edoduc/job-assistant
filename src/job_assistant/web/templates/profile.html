@@ -56,7 +56,7 @@
   </form>
 </div>
 <details class="panel padded profile-section profile-collapsible" id="presentation" data-profile-menu="section:presentation">
-  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">Présentation professionnelle {% if show_token_counter %}<small class="profile-token-count" data-token-key="presentation">—</small>{% endif %}</span>
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">Présentation professionnelle </span>
     <span class="profile-header-actions"><button type="button" class="icon-action icon-edit profile-edit-toggle" title="Modifier" aria-label="Modifier" data-edit-target="presentation-form" aria-expanded="false">{{ edit_icon() }}</button></span>
   </summary>
   <div class="profile-collapsible-content">
@@ -82,7 +82,7 @@
 {% else %}
 {% set add_label = {'experiences':'Ajouter une expérience', 'education':'Ajouter une formation', 'projects':'Ajouter un projet', 'languages':'Ajouter une langue', 'urls':'Ajouter un lien'}[kind] %}
 <details class="panel padded profile-section profile-collapsible" id="{{ kind }}" data-profile-menu="section:{{ kind }}">
-  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-group="{{ kind }}">—</small>{% endif %}</span>
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">{{ section_title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> </span>
     <span class="profile-header-actions"><button type="button" class="icon-action icon-add" data-profile-add-open="profile-add-{{ kind }}" title="{{ add_label }}" aria-label="{{ add_label }}" aria-haspopup="dialog">{{ add_icon() }}</button></span>
   </summary>
   <div class="profile-collapsible-content">
@@ -94,7 +94,7 @@
         {% if kind in ('experiences', 'education') %}
           <span class="profile-record-meta">{{ item.start_date or '—' }}{% if item.end_date %} – {{ item.end_date }}{% else %} – En cours{% endif %}</span>
         {% elif kind == 'languages' %}<span class="profile-record-meta">{{ item.level }}</span>{% elif kind == 'skills' and item.category %}<span class="profile-record-meta">{{ item.category }}</span>{% endif %}
-        {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}:{{ loop.index0 }}">—</small>{% endif %}</span>
+        </span>
         <span class="profile-header-actions">
           <button type="button" class="icon-action icon-edit profile-edit-toggle" title="Modifier" aria-label="Modifier" data-edit-target="{{ form_id }}" aria-expanded="false">{{ edit_icon() }}</button>
           <button type="submit" class="icon-action icon-delete" title="Supprimer" aria-label="Supprimer" form="{{ form_id }}-delete" onclick="return confirm('Supprimer cette entrée ?')">{{ delete_icon() }}</button>
@@ -159,7 +159,7 @@
 {% endfor %}
 {% for kind, title in [('qualities','Qualités professionnelles')] %}
 <details class="panel padded profile-section profile-collapsible" id="{{ kind }}" data-profile-menu="section:{{ kind }}">
-  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> {% if show_token_counter %}<small class="profile-token-count" data-token-key="{{ kind }}">—</small>{% endif %}</span>
+  <summary class="profile-category-title profile-action-summary"><span class="profile-heading-text">{{ title }} <span class="profile-item-count">{{ candidate[kind]|length }}</span> </span>
     <span class="profile-header-actions"><button type="button" class="icon-action icon-edit profile-edit-toggle" title="Modifier" aria-label="Modifier" data-edit-target="{{ kind }}-form" aria-expanded="false">{{ edit_icon() }}</button></span>
   </summary>
   <div class="profile-collapsible-content">
@@ -182,13 +182,6 @@
   </div>
 </details>
 {% endfor %}
-{% if show_token_counter %}<div class="profile-token-summary" aria-label="Informations LLM du profil">
-  <div class="profile-token-use">
-    {% if features.llm_metadata %}<span>Modèle LLM : <span id="profile-llm-model">—</span></span>{% endif %}
-    {% if features.llm_metadata %}<span>Fenêtre max de contexte : <span id="profile-llm-context">—</span> tokens</span>{% endif %}
-    <span>Tokens du profil : <span id="profile-llm-tokens">Calcul…</span></span>
-  </div>
-</div>
-{% endif %}
+
 <script src="{{ url_for('static',path='/profile.js').include_query_params(v=profile_js_revision) }}" defer></script>
 {% endblock %}

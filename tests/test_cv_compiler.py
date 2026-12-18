@@ -207,10 +207,12 @@ def test_default_compiler_modes(monkeypatch, tmp_path) -> None:
 
 def start_worker(jobs, compiler):
     stop = threading.Event()
+    ready = threading.Event()
 
     def loop() -> None:
         while not stop.is_set():
             (jobs / "worker.alive").write_text("1", encoding="utf-8")
+            ready.set()
             inbox = jobs / "in"
             if inbox.is_dir():
                 for entry in inbox.iterdir():
@@ -220,6 +222,10 @@ def start_worker(jobs, compiler):
 
     thread = threading.Thread(target=loop, daemon=True)
     thread.start()
+    if not ready.wait(timeout=5):
+        stop.set()
+        thread.join(5)
+        pytest.fail("Le faux service LaTeX n’a pas signalé sa disponibilité.")
     return stop, thread
 
 

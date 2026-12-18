@@ -1,19 +1,6 @@
-# Configuration locale générique de l'interface web.
-# Copier vers config/web_features.yaml puis adapter les onglets et outils à son usage.
-tabs:
-  dashboard: true
-  profile: true
-  jobs: true
-  duplicates: true
-  ranking: true
-  notifications: true
-  runs: true
-  settings: true
 prompt_editor: true
-token_counter: true
-# Affichage des informations techniques (hors page Paramètres).
 llm_metadata: true
-# Opt-in : conserver les derniers documents dans data/application-documents/.
+# Conservation des derniers documents par annonce, type et langue.
 document_storage: false
-# Opt-in : proposer la mention Job Assistant dans l’aperçu du CV.
+# Proposer la mention Job Assistant dans l'aperçu du CV.
 cv_attribution: false

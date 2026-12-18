@@ -32,10 +32,9 @@ from job_assistant.cv.schema import (
     CvLanguage,
     CvProject,
 )
-from job_assistant.ingestion.llm import validate_ollama_url
 from job_assistant.semantic.document_prompts import render_prompt
 from job_assistant.semantic.llm_client import chat
-from job_assistant.semantic.settings import TaskSettings, load_settings, provider_of
+from job_assistant.semantic.settings import TaskSettings, load_settings
 
 LANGUAGES = ("fr", "en")
 _MONTHS = {
@@ -398,7 +397,6 @@ def _parse(
 async def _ask(
     client: httpx.AsyncClient,
     settings: TaskSettings,
-    url: str | None,
     payload: dict,
     instruction: str,
     trace: dict[str, object] | None = None,
@@ -415,14 +413,14 @@ async def _ask(
     if find_private_data(system + "\n" + user, personal):
         raise CvGenerationError("Donnée personnelle détectée dans le prompt.")
     reply = await chat(
-        client, settings, system, user, CvGeneration.model_json_schema(), ollama_url=url
+        client, settings, system, user, CvGeneration.model_json_schema()
     )
     if trace is not None:
         calls = trace.setdefault("llm_calls", [])
         if isinstance(calls, list):
             calls.append(
                 {
-                    "provider": reply.provider or provider_of(settings.model),
+                    "provider": "openai",
                     "model": settings.model,
                     "prompt_tokens": reply.prompt_tokens,
                     "cached_prompt_tokens": reply.cached_prompt_tokens,
@@ -459,7 +457,6 @@ async def generate_cv_content(
     personal: PersonalData,
     *,
     settings: TaskSettings | None = None,
-    base_url: str | None = None,
     density: str = "standard",
     previous: CvContent | None = None,
     trace: dict[str, object] | None = None,
@@ -470,15 +467,6 @@ async def generate_cv_content(
         raise CvGenerationError("Langue non prise en charge")
     settings = settings or load_settings().for_task("cv")
     capture_debug = capture_debug or os.getenv("LLM_DEBUG", "0").strip() == "1"
-    local = provider_of(settings.model) == "ollama"
-    url = (
-        validate_ollama_url(
-            base_url or os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
-        )
-        + "/api/chat"
-        if local
-        else None
-    )
     payload = {**context.payload, "density_request": density}
     instruction = CV_USER_INTRO
     if density in {"shorter", "fuller"} and previous is not None:
@@ -519,7 +507,7 @@ async def generate_cv_content(
             raw = await _ask(
                 client,
                 settings,
-                url,
+
                 payload,
                 instruction,
                 trace,
@@ -548,7 +536,7 @@ async def generate_cv_content(
                 raw = await _ask(
                     client,
                     settings,
-                    url,
+
                     repair,
                     instruction + "\n" + CV_REPAIR_INSTRUCTION,
                     trace,

@@ -5,16 +5,15 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from test_semantic_ollama import offer, response, search
+from test_semantic_analysis import offer, response
 
 from job_assistant.domain.candidate import Candidate
 from job_assistant.persistence.models import Base, LlmJobAnalysis, StoredJob, now_utc
-from job_assistant.semantic.ollama import (
+from job_assistant.semantic.analysis import (
     SYSTEM,
     _make_prompt,
     validated_result,
 )
-from job_assistant.semantic.settings import LlmSettings, TaskSettings
 from job_assistant.web.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "absent_llm.yaml"))
     db = create_engine(f"sqlite:///{tmp_path / 'new.db'}")
     Base.metadata.create_all(db)
@@ -40,7 +38,6 @@ def _app(tmp_path, monkeypatch):
                 payload=listing.model_dump(mode="json"),
                 first_seen_at=now_utc(),
                 last_seen_at=now_utc(),
-                missing_successful_runs=0,
             )
         )
     return db, create_app(engine=db)
@@ -70,7 +67,7 @@ def test_save_prompt_no_analysis_then_analyze_with_saved_and_reset(tmp_path, mon
         page = client.get("/jobs/1").text
         assert "Règles françaises JSON" in page
         assert "Rétablir le prompt d'origine" in page
-        assert "Fenêtre de contexte" in page
+        assert "Fenêtre de contexte" not in page
         # Opening the page without a prior analysis triggers the initial job.
         with Session(db) as session:
             first = session.query(LlmJobAnalysis).first()
@@ -99,26 +96,11 @@ def test_collected_facts_and_llm_facts_are_kept_with_the_new_result_shape():
     user = _make_prompt(listing, Candidate(presentation="Je veux faire de l'IA."), retry=False)
     assert "Localisation : Lyon" in user
     result = validated_result(
-        response(city="Lyon", experience_years=5, contract_label="CDI"),
-        listing,
-        Candidate(presentation="Je veux faire de l'IA."),
-        search(),
+        response(city="Lyon", experience_years=5, contract_label="CDI"), listing
     )
     assert result["city"] == "Lyon"
     assert result["experience_years"] == 5
     assert result["contract_label"] == "CDI"
-
-
-def test_new_models_and_legacy_settings_are_compatible():
-    config = LlmSettings(model_windows={"llama3.2:1b": [4096]})
-    assert "gemma3:4b" in config.model_windows
-    assert "llama3.2:3b" in config.model_windows
-    assert TaskSettings(model="gemma3:4b", num_ctx=8192)
-    assert TaskSettings(model="llama3.2:3b", num_ctx=8192)
-    assert TaskSettings(model="phi3:3.8b", num_ctx=4096)
-    from job_assistant.semantic.ollama import ollama_model_name
-
-    assert ollama_model_name("llama3.2:3b") == "llama3.2"
 
 
 def test_manual_form_contains_city_and_not_contract():
@@ -140,8 +122,8 @@ def test_career_fit_judged_by_the_model_gives_the_aspirations_score():
     )
     value = response()
     value["career_fit"]["score"] = 85
-    person = Candidate(presentation="Objectif : robotique")
-    data = validated_result(value, listing, person, search())
+    Candidate(presentation="Objectif : robotique")
+    data = validated_result(value, listing)
     assert data["aspirations_score"] == 85
     assert data["career_fit"]["score"] == 85
     assert "français" in SYSTEM

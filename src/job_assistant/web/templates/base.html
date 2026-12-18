@@ -9,9 +9,9 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="container bar-inner"><a class="brand" href="{{ features.home or '/' }}" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
+    <div class="container bar-inner"><a class="brand" href="/jobs" aria-label="Job Assistant, accueil"><span class="brand-icon">J</span> Job Assistant <span class="brand-sub">/ local</span></a>
       <nav aria-label="Navigation principale">
-        {% for key, url, label in navigation if features.tabs[key] %}
+        {% for key, url, label in navigation %}
         <a href="{{ url }}" {% if request.url.path == url or (url != '/' and request.url.path.startswith(url + '/')) %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>

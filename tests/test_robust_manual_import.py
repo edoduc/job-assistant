@@ -197,7 +197,6 @@ def test_manual_paste_web_persists_and_deduplicates(tmp_path, monkeypatch):
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(root / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(root / "config/profile.demo.yaml"))
     engine = create_engine(f"sqlite:///{tmp_path / 'manual.db'}")
     Base.metadata.create_all(engine)

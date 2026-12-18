@@ -16,7 +16,6 @@ from job_assistant.cover_letter.generation import (
     format_message,
     generate_letter_content,
     letter_context,
-    output_schema,
 )
 from job_assistant.cover_letter.pipeline import build_letter
 from job_assistant.cv.compiler import MAX_TEX_BYTES, CompilerUnavailable, default_compiler
@@ -25,7 +24,6 @@ from job_assistant.cv.latex import RenderError
 from job_assistant.cv.personal import PersonalError, load_personal
 from job_assistant.cv.pipeline import CvCancelled
 from job_assistant.cv.privacy import PrivacyError, build_context
-from job_assistant.cv.schema import CvGeneration
 from job_assistant.domain.job import JobOffer
 from job_assistant.persistence.llm_analysis import latest_for_job
 from job_assistant.persistence.models import StoredJob
@@ -35,8 +33,7 @@ from job_assistant.semantic.document_prompts import (
     validate_overrides,
 )
 from job_assistant.semantic.llm_client import LlmError
-from job_assistant.semantic.settings import load_settings, provider_of
-from job_assistant.semantic.token_count import count_chat_tokens, count_many
+from job_assistant.semantic.settings import load_settings
 from job_assistant.web.cv_routes import (
     _result_fields,
     _UnavailableCompiler,
@@ -195,53 +192,6 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
             headers=_NO_STORE,
         )
 
-    @app.post("/jobs/{job_id}/documents/{task}/tokens")
-    async def tokens(job_id: int, task: str, request: Request):
-        allowed_task(task)
-        if not app.state.features.token_counter:
-            raise HTTPException(status_code=404, detail="Compteur désactivé")
-        data = await read(request)
-        settings = load_settings().for_task(task)
-        if provider_of(settings.model) != "ollama":
-            return JSONResponse({"unavailable": "Tokenizer indisponible"}, headers=_NO_STORE)
-        _, _, _, payload, overrides = prepared(job_id, task, data)
-        kind = data.get("kind", "letter")
-        step = "standard" if task == "cv" else kind
-        schema = CvGeneration if task == "cv" else output_schema(kind)
-        system, user = render_prompt(task, step, payload, overrides)
-        counts = {"Profil": None, "Annonce": None, "Instructions": None}
-        total = None
-        try:
-            counts.update(
-                await count_many(
-                    {
-                        "Profil": json.dumps(
-                            payload["candidate_profile"], ensure_ascii=False, indent=2
-                        ),
-                        "Annonce": json.dumps(payload["job_offer"], ensure_ascii=False, indent=2),
-                    },
-                    settings,
-                )
-            )
-            total = await count_chat_tokens(system, user, settings, schema.model_json_schema())
-            if total is not None and all(
-                isinstance(counts[key], int) for key in ("Profil", "Annonce")
-            ):
-                residual = total - counts["Profil"] - counts["Annonce"]
-                counts["Instructions"] = residual if residual >= 0 else None
-        except Exception:
-            total = None
-        return JSONResponse(
-            {
-                "model": settings.model,
-                "max": settings.num_ctx,
-                "parts": counts,
-                "prompt_total": total,
-                "reserved": settings.num_predict,
-            },
-            headers=_NO_STORE,
-        )
-
     @app.post("/jobs/{job_id}/letter/generate")
     async def generate(job_id: int, request: Request):
         data = await read(request)
@@ -280,9 +230,8 @@ def install_document_routes(app: FastAPI, engine, profile) -> None:
             )
             metadata = {
                 "model": settings.model,
-                "provider": provider_of(settings.model),
+                "provider": "openai",
                 "reasoning_effort": settings.reasoning_effort,
-                "num_ctx": settings.num_ctx,
                 "cv_context_used": cv_used,
             }
             basename = (

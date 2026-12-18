@@ -2,13 +2,12 @@
 
 from pathlib import Path
 
-from test_semantic_ollama import response
+from test_semantic_analysis import response
 
 from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.enums import ContractType, RemotePolicy, SeniorityLevel
 from job_assistant.domain.job import JobOffer
-from job_assistant.domain.search import SearchProfile
-from job_assistant.semantic.ollama import validated_result
+from job_assistant.semantic.analysis import validated_result
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,7 +28,7 @@ def test_detail_has_polling_overlay_preview_and_context():
     template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text(encoding="utf-8")
     assert 'id="analysis-overlay"' in template
     assert 'id="offer-preview"' in template
-    assert 'class="context-bar"' in template
+    assert 'class="context-bar"' not in template
     assert "tf.get('confidence')" in template
     assert "cf.get('confidence')" in template
     assert "Confiance globale" in template
@@ -56,22 +55,13 @@ def test_advisor_judgement_is_kept_and_feeds_job_fields_and_list_scores():
         contract_type=ContractType.CDI,
         seniority=SeniorityLevel.JUNIOR,
     )
-    candidate = Candidate(presentation="Je souhaite travailler en robotique.", skills=["Python"])
-    search = SearchProfile(
-        id="test",
-        name="Test",
-        target_roles=["AI Engineer"],
-        country_codes=["FR"],
-        remote_policies=[RemotePolicy.HYBRID],
-        contract_types=[ContractType.CDI],
-        seniority_levels=[SeniorityLevel.JUNIOR],
-    )
+    Candidate(presentation="Je souhaite travailler en robotique.", skills=["Python"])
     value = response(city="Paris", experience_years=3, contract_label="CDI")
     value["offer_facts"]["city_evidence"] = "Paris"
     value["offer_facts"]["experience_evidence"] = "3-5 ans d'expérience"
     value["technical_fit"]["transferable_skills"] = ["Robotique : stage en robots industriels"]
     value["technical_fit"]["missing_skills"] = ["Java : non maîtrisé"]
-    result = validated_result(value, offer, candidate, search)
+    result = validated_result(value, offer)
     assert result["technical_fit"]["transferable_skills"] == [
         "Robotique : stage en robots industriels"
     ]

@@ -88,23 +88,6 @@ def field_metadata_for_offer(offer: JobOffer, previous: dict | None = None) -> d
     return metadata
 
 
-def preserve_manual_fields(
-    offer: JobOffer, previous_payload: dict, metadata: dict | None
-) -> JobOffer:
-    if not metadata or not any(
-        isinstance(metadata.get(field), dict) and metadata[field].get("manual_override")
-        for field in _FIELD_ATTRIBUTES
-    ):
-        return offer
-    previous = JobOffer.model_validate(previous_payload)
-    updates = {
-        attribute: getattr(previous, attribute)
-        for field, attribute in _FIELD_ATTRIBUTES.items()
-        if isinstance(metadata.get(field), dict) and metadata[field].get("manual_override")
-    }
-    return offer.model_copy(update=updates)
-
-
 def merge_analysis_fields(
     offer: JobOffer, metadata: dict | None, result: dict
 ) -> tuple[JobOffer, dict[str, dict]]:

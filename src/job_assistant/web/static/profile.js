@@ -1,4 +1,4 @@
-/* Compteurs de caractères instantanés ; mesure des tokens UNIQUEMENT après sauvegarde. */
+/* Compteurs de caractères instantanés. */
 (() => {
   // L'état des menus est propre à cet onglet du navigateur, jamais au profil YAML.
   const menus = Array.from(document.querySelectorAll('details[data-profile-menu]'));
@@ -196,41 +196,4 @@
       if (status) status.hidden = false;
     });
   }
-  if (!document.getElementById('profile-llm-tokens')) return;
-  fetch('/profile/fragment-tokens', {cache: 'no-store'})
-    .then((response) => {
-      if (!response.ok) throw new Error('Comptage indisponible');
-      return response.json();
-    }).then(({counts}) => {
-      document.querySelectorAll('[data-token-key]').forEach((el) => {
-        const count = counts[el.dataset.tokenKey];
-        el.textContent = Number.isInteger(count) ?
-          `${count.toLocaleString('fr-FR')} tokens` : '—';
-      });
-      document.querySelectorAll('[data-token-group]').forEach((el) => {
-        const count = counts[el.dataset.tokenGroup];
-        el.textContent = Number.isInteger(count) ?
-          `${count.toLocaleString('fr-FR')} tokens` : '—';
-      });
-    }).catch(() => {
-      document.querySelectorAll('.profile-token-count').forEach((el) => {
-        el.textContent = '—';
-      });
-    });
-  if (!document.getElementById('profile-llm-tokens')) return;
-  fetch('/profile/tokens').then((response) => {
-    if (!response.ok) throw new Error('Comptage indisponible');
-    return response.json();
-  }).then((data) => {
-    const model = document.getElementById('profile-llm-model');
-    const context = document.getElementById('profile-llm-context');
-    if (model) model.textContent = data.model;
-    if (context) context.textContent = Number(data.context_used).toLocaleString('fr-FR');
-    document.getElementById('profile-llm-tokens').textContent = data.tokens === null ?
-      'Indisponible' :
-      `${data.method === 'limite de contexte' ? '≥ ' : ''}` +
-      `${Number(data.tokens).toLocaleString('fr-FR')} tokens`;
-  }).catch(() => {
-    document.getElementById('profile-llm-tokens').textContent = 'Indisponible';
-  });
 })();
