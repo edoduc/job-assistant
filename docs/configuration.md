@@ -1,6 +1,6 @@
 # Configuration
 
-Les fichiers actifs sont locaux ; copier les exemples uniquement en l'absence de fichier existant.
+Les fichiers actifs sont locaux ; copier les exemples uniquement en l'absence de fichier existant. À partir de la V3.0.1, `config/web_features.yaml` n'est plus suivi par Git : conserver le fichier local lors d'une mise à jour.
 
 | Fichier | Usage |
 |---|---|

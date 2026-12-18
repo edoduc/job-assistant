@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-assistant"
-version = "3.0.0"
+version = "3.0.1"
 description = "Assistant personnel de recherche d'emploi - analyse des offres, documents et suivi des candidatures"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "pydantic>=2.9,<3",
@@ -23,6 +25,10 @@ dependencies = [
   "python-docx>=1.1,<2",
   "openai>=1.66,<3",
 ]
+
+[project.urls]
+Repository = "https://github.com/edoduc/job-assistant"
+Issues = "https://github.com/edoduc/job-assistant/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2"]
