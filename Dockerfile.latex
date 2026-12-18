@@ -1,6 +1,6 @@
 # Service de compilation LaTeX des CV et lettres : TeX Live + outils minimaux, sans accès réseau à l'exécution.
 # Image volontairement séparée de l'application : aucun secret, aucune base de données.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
