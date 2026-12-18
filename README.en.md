@@ -25,22 +25,7 @@ The video shows the end-to-end workflow using demonstration data; some interface
 
 ## Architecture and engineering
 
-```mermaid
-flowchart TD
-  U[User / browser] <-->|Local HTTP| W[FastAPI / Jinja2 / JS]
-  subgraph D[Docker Compose]
-    W <-->|Vacancies and status| DB[(PostgreSQL)]
-    M[Alembic migration] --> DB
-    L[Analysis worker] <-->|Queue and results| DB
-    W <-->|YAML and documents| F[(Local files)]
-    W <-->|LaTeX and PDF| J[(Compilation directory)]
-    J <--> C[Isolated TeX Live]
-    F -->|Configuration| L
-  end
-  W -->|Manual HTTPS import| S[Career websites]
-  W <-->|Documents and CV import| A[OpenAI API]
-  L <-->|Assessment| A
-```
+![Job Assistant architecture: local Docker Compose services, browser, career websites, OpenAI API, PostgreSQL, local files and isolated LaTeX compilation.](docs/assets/architecture-en.png)
 
 - **Applied AI:** task-specific prompts, structured JSON output, validation, human correction and error handling.
 - **Architecture:** separated responsibilities, PostgreSQL-backed asynchronous analysis, Alembic migrations and network-isolated LaTeX compilation.

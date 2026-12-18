@@ -2,22 +2,7 @@
 
 ## Vue d'ensemble
 
-```mermaid
-flowchart TD
-  U[Utilisateur] <-->|HTTP local| W[Web - FastAPI / Jinja2 / JS]
-  subgraph D[Docker Compose]
-    W <-->|Offres, suivi, analyses| DB[(PostgreSQL)]
-    M[Migrate - Alembic] --> DB
-    L[LLM worker] <-->|File durable et résultats| DB
-    W <-->|Lecture / écriture| F[(Configuration YAML et documents)]
-    F -->|Configuration en lecture| L
-    W <-->|Demandes et résultats| J[(Dossier partagé CV-jobs)]
-    J <--> C[Compilateur - TeX Live]
-  end
-  W -->|Import manuel HTTPS| S[Sites carrière et API ATS]
-  W <-->|CV, lettres, messages, import de CV| A[API OpenAI]
-  L <-->|Analyse individuelle| A
-```
+![Vue d’ensemble des services locaux et des échanges avec les services externes.](assets/architecture-fr.png)
 
 ## Services
 

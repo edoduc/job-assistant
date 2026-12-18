@@ -25,22 +25,7 @@ La vidéo présente le parcours de candidature de bout en bout avec un jeu de d�
 
 ## Architecture et choix techniques
 
-```mermaid
-flowchart TD
-  U[Utilisateur / navigateur] <-->|HTTP local| W[FastAPI / Jinja2 / JS]
-  subgraph D[Docker Compose]
-    W <-->|Offres et états| DB[(PostgreSQL)]
-    M[Alembic / migration] --> DB
-    L[Worker d'analyse] <-->|File et résultats| DB
-    W <-->|YAML et documents| F[(Fichiers locaux)]
-    W <-->|LaTeX et PDF| J[(Dossier de compilation)]
-    J <--> C[TeX Live - isolé]
-    F -->|Configuration| L
-  end
-  W -->|Import volontaire HTTPS| S[Sites carrière]
-  W <-->|Documents et import de CV| A[API OpenAI]
-  L <-->|Analyse| A
-```
+![Architecture de Job Assistant : services locaux Docker Compose, navigateur, sites carrière, API OpenAI, PostgreSQL, fichiers locaux et compilation LaTeX isolée.](docs/assets/architecture-fr.png)
 
 - **IA appliquée :** prompts contextualisés par tâche, sorties JSON structurées, validation, corrections manuelles et gestion des erreurs.
 - **Architecture :** séparation des responsabilités, persistance des analyses asynchrones PostgreSQL, migrations Alembic et compilation LaTeX isolée sans réseau.
