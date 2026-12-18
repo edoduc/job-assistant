@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
-from job_assistant.domain.models import ProfileConfig, SearchConfig
+from job_assistant.domain.candidate import ProfileConfig
 
 
 class ConfigurationError(Exception):
@@ -21,10 +21,6 @@ def read_yaml[ModelT: BaseModel](path: Path, model: type[ModelT]) -> ModelT:
         return model.model_validate(data)
     except (OSError, yaml.YAMLError, ValueError) as exc:
         raise ConfigurationError(f"Configuration invalide ({path}) : {exc}") from exc
-
-
-def load_searches(path: Path) -> SearchConfig:
-    return read_yaml(path, SearchConfig)
 
 
 def load_profile(path: Path) -> ProfileConfig:

@@ -1,86 +1,52 @@
-
-
-
 # Job Assistant
 
 **Français** · [English](README.en.md)
 
-Assistant personnel de recherche d'emploi : centraliser les annonces, évaluer leur adéquation avec son profil et préparer des candidatures personnalisées. L'application fonctionne sur son propre ordinateur, avec une interface web en français et des modèles d'IA locaux ou distants au choix. Elle ne candidate jamais à votre place.
+Assistant personnel de recherche d'emploi : sélectionner soi-même les annonces, vérifier leur adéquation avec son profil et préparer des candidatures personnalisées. Interface web en français, application locale et analyse via OpenAI. Aucun envoi automatique de candidature.
 
 ## Démonstration
 
-Découvrez le parcours complet, de l'analyse d'une annonce
-à la préparation d'une candidature personnalisée.
-
-
 https://github.com/user-attachments/assets/b676ed9c-f972-4b6f-ad11-e0164a5cba69
 
-Du profil professionnel au suivi de candidature : ouverture d'une annonce, analyse automatique, CV personnalisé, lettre de motivation et marquage de l'offre comme postulée. Les annotations de la vidéo sont en anglais ; l'interface reste en français.
+La vidéo présente le parcours utilisateur : profil, analyse d'une annonce, CV, lettre et suivi. Certains éléments de l'interface peuvent différer de la version actuelle.
 
 ## Fonctionnalités
 
-| Domaine | Possibilités |
-| --- | --- |
-| Veille | Collectes manuelles ou planifiées de sources configurables ; import d'une offre par URL ou par texte |
-| Profil | Expériences, formations, projets, compétences catégorisées, langues, qualités et liens ; import PDF/DOCX avec validation humaine |
-| Annonces | Recherche, filtres, favoris, rapprochements de doublons, rejet/restauration, corrections des données et accès à la source |
-| Évaluation | Classement par règles et analyse IA : missions, scores de compatibilité technique et d'aspirations, réserves et recommandation |
-| CV | CV adapté en français ou anglais, LaTeX éditable, compilation isolée, contrôle d'une page A4 et export PDF/TeX/ZIP |
-| Lettres et messages | Lettre de motivation A4 ou message court au recruteur, en français ou anglais, avec limite de caractères facultative pour le message |
-| Documents | Conservation locale facultative des derniers CV, lettres et messages par annonce et langue, réouverture sans nouvel appel IA |
-| Suivi | Marquage manuel des candidatures envoyées, alertes locales et historique des collectes |
-| Configuration IA | Ollama, Hugging Face Inference Providers ou OpenAI ; réglages distincts pour analyse, CV/import et lettres/messages |
+- **Profil** : présentation, expériences, formations, projets, compétences, langues, qualités et liens ; import PDF/DOCX avec validation humaine.
+- **Annonces** : ajout par URL ou saisie manuelle, correction des informations, filtres, favoris, rejet/restauration et suivi des candidatures.
+- **Analyse** : missions, adéquation technique et aspirations, réserves et recommandation pour chaque offre.
+- **Documents** : CV adapté (FR/EN), lettre de motivation ou message au recruteur, instructions complémentaires propres à chaque génération, LaTeX éditable, PDF et exports ; conservation locale facultative.
+- **Paramètres** : modèles OpenAI, raisonnement, limite de sortie et délai par usage.
 
 ## Démarrage rapide
 
-Prérequis : Git, Docker Desktop avec Docker Compose (conteneurs Linux), PowerShell pour les commandes ci-dessous. Python 3.12/3.13 et `uv` sont nécessaires uniquement pour le développement local. Pour les fonctions IA, prévoir Ollama sur l'hôte ou un accès API distant compatible.
-
-Depuis la racine du dépôt, initialiser les fichiers locaux sans écraser d'éventuelle configuration existante :
+Docker Desktop avec Docker Compose, clé API OpenAI. Depuis la racine du dépôt, sous PowerShell :
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-foreach ($name in @('profile','personal','searches','sources','llm','web_features')) {
+foreach ($name in @('profile','personal','llm','web_features')) {
     if (-not (Test-Path "config/$name.yaml")) {
         Copy-Item "config/$name.example.yaml" "config/$name.yaml"
     }
 }
 ```
 
-Modifier `POSTGRES_PASSWORD` dans `.env`. Adapter les recherches et activer les sources voulues (les exemples de sources sont désactivés). Pour utiliser Ollama, démarrer son serveur sur l'hôte et installer un modèle du catalogue (par exemple `ollama pull qwen2.5:3b`). Pour un fournisseur distant, renseigner la clé correspondante dans `.env` puis choisir le modèle dans **Paramètres**.
+Renseigner le mot de passe PostgreSQL et la clé OpenAI dans `.env`, puis compléter le profil et les coordonnées dans la configuration locale.
 
 ```powershell
-docker compose build app web scheduler llm-worker latex-compiler
-docker compose up -d db
-docker compose run --rm app job-assistant db upgrade
-docker compose --profile automation --profile llm --profile cv up -d web scheduler llm-worker latex-compiler
+docker compose up -d --build
 ```
 
-Ouvrir **http://127.0.0.1:8000**. Le scheduler traite les collectes, même manuelles depuis le web ; le worker LLM traite les analyses d'annonces quel que soit le fournisseur choisi ; le compilateur sert aux CV et lettres PDF. Les services facultatifs peuvent être omis pour un usage limité (voir [Installation](docs/installation.md)).
-
-Pour conserver les documents, ajouter `document_storage: true` à `config/web_features.yaml` puis redémarrer `web`. Compléter `config/personal.yaml` localement avant de générer un document.
-
-> `docker compose down` conserve les données. Ne pas utiliser `docker compose down -v` pour un arrêt normal.
-
-## Parcours utilisateur
-
-1. Compléter le profil et sélectionner les modèles adaptés à chaque tâche.
-2. Collecter ou importer les annonces intéressantes.
-3. Ouvrir une annonce : consulter ses scores, son analyse et les éléments à vérifier ; réanalyser si nécessaire.
-4. Générer et relire le CV, la lettre ou le message ; éditer et exporter les documents.
-5. Envoyer la candidature sur le site d'origine, puis activer la coche « postulée » dans Job Assistant.
-6. Retrouver les documents enregistrés dans la fiche si leur conservation a été activée.
+Ouvrir **http://127.0.0.1:8000**. La migration est effectuée avant le démarrage du serveur et du worker. Pour une installation V2 existante, lire impérativement [la procédure de mise à jour et de sauvegarde](docs/exploitation.md) avant de démarrer.
 
 ## Documentation
 
-- [Index de la documentation](docs/README.md)
-- **Utilisation** : [installation](docs/installation.md), [guide utilisateur](docs/guide-utilisateur.md), [configuration](docs/configuration.md), [sources et imports](docs/sources-et-import.md).
-- **Candidatures** : [CV](docs/generation-cv.md), [lettres et messages](docs/generation-lettres.md), [documents conservés](docs/documents-candidature.md).
-- **Technique** : [architecture](docs/architecture.md), [analyse IA](docs/analyse-pipeline-v3.md), [exploitation et sauvegardes](docs/exploitation.md), [développement et tests](docs/developpement.md).
+- [Installation](docs/installation.md) · [Guide utilisateur](docs/guide-utilisateur.md) · [Configuration](docs/configuration.md) · [Import](docs/sources-et-import.md)
+- [CV](docs/generation-cv.md) · [Lettres et messages](docs/generation-lettres.md) · [Conservation des documents](docs/documents-candidature.md)
+- [Architecture](docs/architecture.md) · [Analyse IA](docs/analyse-pipeline-v3.md) · [Exploitation](docs/exploitation.md) · [Développement](docs/developpement.md)
 
-## Technologies et limites
+## Confidentialité et limites
 
-Python, FastAPI, Jinja2, JavaScript natif, Pydantic, SQLAlchemy, Alembic, PostgreSQL, httpx, pypdf, python-docx, TeX Live, Docker Compose, pytest et Ruff. La version du package est définie dans `pyproject.toml`.
+L'application est réservée à l'usage individuel local. Les données professionnelles nécessaires sont envoyées à OpenAI après filtrage des données personnelles ; cela ne constitue pas une anonymisation complète. Les secrets, le profil personnel et les documents restent hors Git. Les scores ne sont pas des probabilités d'embauche : vérifier les annonces et relire les documents avant de candidater. Les pages protégées peuvent nécessiter une saisie manuelle.
 
-L'interface est destinée à un usage individuel sur la boucle locale, sans authentification multi-utilisateur. Le profil actif est en YAML ; les offres et analyses sont en PostgreSQL ; les documents de candidature peuvent être conservés dans `data/`. Les configurations actives, secrets et documents personnels doivent rester privés. Avec un fournisseur distant, le contexte professionnel nécessaire au traitement est transmis au fournisseur : la protection des coordonnées dans la génération documentaire ne rend pas tout le profil anonyme. Voir [Architecture et confidentialité](docs/architecture.md).
-
-Les connecteurs ne couvrent pas tout le marché, certaines pages ne sont pas importables et les analyses IA peuvent se tromper. Les scores ne sont pas des probabilités d'embauche. Toujours relire les documents et vérifier les informations avant de candidater.
+Le code utilise Python, FastAPI, Jinja2, JavaScript natif, PostgreSQL, Alembic et TeX Live. Le compilateur est isolé du réseau et des secrets.

@@ -1,19 +1,16 @@
 """Contrats du prompt editable, de l'aperçu brut et des compteurs de tokens."""
 
-import asyncio
 from pathlib import Path
 
-import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from test_semantic_ollama import offer
+from test_semantic_analysis import offer
 
 from job_assistant.domain.candidate import Candidate, Experience
 from job_assistant.persistence.models import Base, LlmJobAnalysis, StoredJob, now_utc
-from job_assistant.semantic.ollama import SYSTEM, _make_prompt, profile_fragments, profile_text
+from job_assistant.semantic.analysis import SYSTEM, _make_prompt, profile_fragments, profile_text
 from job_assistant.semantic.settings import LlmSettings, TaskSettings, save_settings
-from job_assistant.semantic.token_count import count_chat_tokens, count_tokens
 from job_assistant.web.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,14 +47,6 @@ def test_prompt_contains_source_location_profile_and_french_rule():
     assert "français" in SYSTEM
 
 
-def test_profile_template_has_per_record_token_indicators():
-    template = (ROOT / "src/job_assistant/web/templates/profile.html").read_text()
-    assert 'data-token-key="{{ kind }}:{{ loop.index0 }}"' in template
-    assert 'data-token-group="{{ kind }}"' in template
-    assert 'data-token-key="presentation"' in template
-    assert 'data-token-key="{{ kind }}"' in template
-
-
 def test_detail_template_exposes_prompt_and_raw_collected_payload():
     template = (ROOT / "src/job_assistant/web/templates/detail.html").read_text(encoding="utf-8")
     assert 'id="analysis-prompt-dialog"' in template
@@ -66,45 +55,9 @@ def test_detail_template_exposes_prompt_and_raw_collected_payload():
     assert "Données exploitées par l'application" in template
     assert "Données brutes de la source" in template
     assert "stored.source_payload" in template
-    assert 'id="{{ task }}-context-bar"' in template
-    assert 'class="context-breakdown task-context"' in template
-    assert 'class="task-context-legend"' in template
-
-
-def test_exact_ollama_token_count_and_truncation(monkeypatch):
-    import job_assistant.semantic.token_count as tokens
-
-    requests = []
-
-    def handler(request):
-        requests.append(request)
-        return httpx.Response(200, json={"prompt_eval_count": 137})
-
-    original = httpx.AsyncClient
-
-    class MockClient(original):
-        def __init__(self, *args, **kwargs):
-            super().__init__(transport=httpx.MockTransport(handler))
-
-    monkeypatch.setattr(tokens.httpx, "AsyncClient", MockClient)
-    cfg = TaskSettings(model="qwen2.5:3b", num_ctx=4096)
-    assert asyncio.run(count_tokens("abc", cfg)) == 137
-    assert asyncio.run(count_chat_tokens("system", "user", cfg, {})) == 137
-    assert requests[0].url.path == "/api/generate"
-    assert requests[1].url.path == "/api/chat"
-    assert b'"num_predict":1' in requests[0].content
-    assert b'"num_predict":1' in requests[1].content
-    tokens._CACHE.clear()
-
-    def limited(_request):
-        return httpx.Response(200, json={"prompt_eval_count": 4095})
-
-    class LimitedClient(original):
-        def __init__(self, *args, **kwargs):
-            super().__init__(transport=httpx.MockTransport(limited))
-
-    monkeypatch.setattr(tokens.httpx, "AsyncClient", LimitedClient)
-    assert asyncio.run(count_tokens("different", cfg)) is None
+    assert 'id="{{ task }}-context-bar"' not in template
+    assert 'class="context-breakdown task-context"' not in template
+    assert 'class="task-context-legend"' not in template
 
 
 def _stored_job(session, listing, *, external_id, fingerprint):
@@ -120,17 +73,22 @@ def _stored_job(session, listing, *, external_id, fingerprint):
             payload=listing.model_dump(mode="json"),
             first_seen_at=now_utc(),
             last_seen_at=now_utc(),
-            missing_successful_runs=0,
         )
     )
 
 
 def _environment(tmp_path, monkeypatch, name, **llm):
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     # Configuration LLM isolee : aucune dependance aux reglages personnels.
     llm_path = tmp_path / "llm.yaml"
-    save_settings(LlmSettings(llm=TaskSettings(model="qwen2.5:3b", num_ctx=16384, **llm)), llm_path)
+    save_settings(
+        LlmSettings(
+            analysis=TaskSettings(model="openai:gpt-6.1-terra", **llm),
+            cv=TaskSettings(model="openai:gpt-6.1-terra", **llm),
+            letter=TaskSettings(model="openai:gpt-6.1-terra", **llm),
+        ),
+        llm_path,
+    )
     monkeypatch.setenv("LLM_CONFIG_PATH", str(llm_path))
     engine = create_engine(f"sqlite:///{tmp_path / name}")
     Base.metadata.create_all(engine)
@@ -180,77 +138,20 @@ def test_user_edited_prompts_are_queued_and_protected(tmp_path, monkeypatch):
                 "user_prompt": "user",
             },
         )
-        assert data.status_code == 403
+        assert data.status_code == 404
     engine.dispose()
 
 
 def test_city_given_by_the_model_is_kept():
-    from test_semantic_ollama import candidate, response, search
+    from test_semantic_analysis import response
 
-    from job_assistant.semantic.ollama import validated_result
+    from job_assistant.semantic.analysis import validated_result
 
     listing = offer().model_copy(update={"location_text": "Lyon, France"})
     value = response(city="Lyon")
     value["offer_facts"]["city_evidence"] = "Lyon"
-    result = validated_result(value, listing, candidate(), search())
+    result = validated_result(value, listing)
     assert result["city"] == "Lyon"
-
-
-def test_counting_splits_profile_and_offer_and_uses_the_real_chat_total(tmp_path, monkeypatch):
-    import job_assistant.web.app as module
-
-    engine = _environment(tmp_path, monkeypatch, "single.db", num_predict=2048)
-
-    async def fake_many(texts, _settings):
-        assert set(texts) == {"Profil", "Annonce", "Instructions"}
-        assert "<presentation>" in texts["Profil"]
-        assert "Description :" in texts["Annonce"]
-        return {"Profil": 90, "Annonce": 160, "Instructions": 60}
-
-    async def fake_chat(system, user, settings, schema):
-        assert "# PROFIL CANDIDAT" in user
-        assert schema["required"][0] == "offer_facts"
-        return 320
-
-    monkeypatch.setattr(module, "count_many", fake_many)
-    monkeypatch.setattr(module, "count_chat_tokens", fake_chat)
-    with Session(engine) as session, session.begin():
-        _stored_job(session, offer(), external_id="single-test", fingerprint="a")
-    app = create_app(engine=engine)
-    with TestClient(app) as client:
-        data = client.get("/jobs/1/tokens").json()
-        assert "steps" not in data
-        assert data["prompt_total"] == 320
-        assert data["reserved"] == 2048
-        assert data["max"] == 16384
-        assert data["parts"] == {"Profil": 90, "Annonce": 160, "Instructions": 70}
-    engine.dispose()
-
-
-def test_free_prompt_without_the_model_tags_has_no_breakdown(tmp_path, monkeypatch):
-    import job_assistant.web.app as module
-
-    engine = _environment(tmp_path, monkeypatch, "free.db")
-
-    async def fake_chat(system, user, settings, schema):
-        return 500
-
-    monkeypatch.setattr(module, "count_chat_tokens", fake_chat)
-    with Session(engine) as session, session.begin():
-        _stored_job(session, offer(), external_id="free-test", fingerprint="e")
-    app = create_app(engine=engine)
-    with TestClient(app) as client:
-        data = client.post(
-            "/jobs/1/tokens",
-            json={
-                "csrf_token": app.state.csrf_token,
-                "system_prompt": "système libre",
-                "user_prompt": "prompt libre",
-            },
-        ).json()
-        assert data["prompt_total"] == 500
-        assert data["parts"] == {"Profil": None, "Annonce": None, "Instructions": None}
-    engine.dispose()
 
 
 def test_prompt_popup_shows_the_single_prompt_and_custom_prompts(tmp_path, monkeypatch):
@@ -281,10 +182,10 @@ def test_prompt_popup_shows_the_single_prompt_and_custom_prompts(tmp_path, monke
 
 
 def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monkeypatch):
-    from test_semantic_ollama import response
+    from test_semantic_analysis import response
 
     from job_assistant.persistence.llm_analysis import claim, finish
-    from job_assistant.semantic.ollama import validated_result
+    from job_assistant.semantic.analysis import validated_result
 
     engine = _environment(tmp_path, monkeypatch, "sections.db")
     listing = offer().model_copy(update={"description": offer().description + " Salaire 45-55 k€."})
@@ -309,7 +210,7 @@ def test_detail_shows_filled_sections_and_translates_enumerations(tmp_path, monk
         # l'ouverture de la fiche demande l'analyse automatique
         client.get("/jobs/1")
         task = claim(engine)
-        result = validated_result(value, listing, task[2], task[3])
+        result = validated_result(value, listing)
         result["analysis_seconds"] = 42.4
         finish(engine, task[0], result=result)
         page = client.get("/jobs/1").text

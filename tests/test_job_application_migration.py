@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import MetaData, Table, create_engine, inspect, select
@@ -53,10 +54,11 @@ def test_application_migration_preserves_existing_jobs(tmp_path):
         command.upgrade(config, "head")
         with Session(engine) as session:
             assert session.get(StoredJob, 1).applied_at is not None
-        command.downgrade(config, "0010")
         columns = inspect(engine).get_columns("job_offers")
-        assert "applied_at" not in {col["name"] for col in columns}
-        with engine.connect() as conn:
-            assert conn.execute(select(table)).mappings().one() == before
+        assert "applied_at" in {col["name"] for col in columns}
+        assert "missing_successful_runs" not in {col["name"] for col in columns}
+        assert "collection_runs" not in inspect(engine).get_table_names()
+        with pytest.raises(RuntimeError, match="sauvegarde PostgreSQL"):
+            command.downgrade(config, "0010")
     finally:
         engine.dispose()

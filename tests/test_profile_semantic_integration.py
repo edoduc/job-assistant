@@ -3,27 +3,25 @@
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from test_semantic_ollama import offer, response, search
+from test_semantic_analysis import offer, response
 
 from job_assistant.domain.candidate import Candidate
 from job_assistant.persistence.export_legacy_profile import export
 from job_assistant.persistence.models import Base, CandidateProfileVersion, now_utc
-from job_assistant.semantic.ollama import profile_text, validated_result
+from job_assistant.semantic.analysis import profile_text, validated_result
 from job_assistant.semantic.settings import TaskSettings
 
 
 def test_dual_scores_are_independent():
-    person = Candidate(
-        presentation="Je souhaite développer des modèles Python en santé", skills=["Python"]
-    )
+    Candidate(presentation="Je souhaite développer des modèles Python en santé", skills=["Python"])
     result = response()
     result["technical_fit"]["score"] = 90
     result["career_fit"]["score"] = 55
-    tested = validated_result(result, offer(), person, search())
+    tested = validated_result(result, offer())
     assert tested["skills_score"] == 90
     assert tested["aspirations_score"] == 55
     result["career_fit"]["score"] = None
-    tested = validated_result(result, offer(), person, search())
+    tested = validated_result(result, offer())
     assert tested["aspirations_score"] is None
     assert tested["skills_score"] == 90
 
@@ -62,11 +60,6 @@ def test_analysis_serializes_skill_proficiency_and_language_certification():
     assert "certification : Certification C1 85/100" in text
 
 
-def test_context_configuration():
-    assert TaskSettings(model="qwen2.5:3b", num_ctx=8192).num_ctx == 8192
-    assert TaskSettings(model="llama3.2:1b", num_ctx=4096).num_ctx == 4096
-
-
 def test_export_legacy_profile_does_not_overwrite(tmp_path):
     database = tmp_path / "db.sqlite"
     url = f"sqlite:///{database}"
@@ -96,8 +89,7 @@ def test_export_legacy_profile_does_not_overwrite(tmp_path):
 
 def test_semantic_cv_analysis_accepts_only_quoted_evidence(monkeypatch):
     import asyncio
-
-    import httpx
+    import json
 
     import job_assistant.semantic.cv_import as cv
 
@@ -108,16 +100,12 @@ def test_semantic_cv_analysis_accepts_only_quoted_evidence(monkeypatch):
         ]
     }
 
-    def handler(request):
-        import json
+    from job_assistant.semantic.llm_client import ChatReply
 
-        return httpx.Response(200, json={"message": {"content": json.dumps(payload)}})
+    async def fake_chat(*args, **kwargs):
+        return ChatReply(content=json.dumps(payload))
 
-    class MockClient(httpx.AsyncClient):
-        def __init__(self, *args, **kwargs):
-            super().__init__(transport=httpx.MockTransport(handler))
-
-    monkeypatch.setattr(cv.httpx, "AsyncClient", MockClient)
+    monkeypatch.setattr(cv, "chat", fake_chat)
     suggestions = asyncio.run(cv.analyze_cv("Expérience Python en entreprise, plusieurs années"))
     assert len(suggestions) == 1
     assert suggestions[0]["fields"]["name"] == "Python"
@@ -131,11 +119,13 @@ def test_online_cv_import_scrubs_private_values_before_llm(monkeypatch, tmp_path
 
     import job_assistant.semantic.cv_import as cv
     from job_assistant.semantic.llm_client import ChatReply
-    from job_assistant.semantic.settings import LlmSettings, TaskSettings
+    from job_assistant.semantic.settings import LlmSettings
 
     monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(write_personal(tmp_path / "cfg")))
     monkeypatch.setenv("LLM_CONFIG_PATH", str(tmp_path / "llm.yaml"))
-    settings = LlmSettings(llm=TaskSettings(), cv_model="hf:meta-llama/Llama-3.3-70B-Instruct")
+    settings = LlmSettings(
+        analysis=TaskSettings(), cv=TaskSettings(model="openai:gpt-6.2-sol"), letter=TaskSettings()
+    )
     monkeypatch.setattr(cv, "load_settings", lambda: settings)
     requests = []
 
@@ -150,7 +140,7 @@ def test_online_cv_import_scrubs_private_values_before_llm(monkeypatch, tmp_path
     )
     assert asyncio.run(cv.analyze_cv(text)) == []
     model, sent = requests[0]
-    assert model == "hf:meta-llama/Llama-3.3-70B-Instruct"
+    assert model == "openai:gpt-6.2-sol"
     for private in (NAME, EMAIL, PHONE, "linkedin.com", "github.com", "jdupont"):
         assert private.casefold() not in sent.casefold()
     assert "Computer Vision" in sent
@@ -160,10 +150,12 @@ def test_online_cv_import_requires_personal_config(monkeypatch, tmp_path):
     import asyncio
 
     import job_assistant.semantic.cv_import as cv
-    from job_assistant.semantic.settings import LlmSettings, TaskSettings
+    from job_assistant.semantic.settings import LlmSettings
 
     monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(tmp_path / "absent.yaml"))
-    settings = LlmSettings(llm=TaskSettings(), cv_model="openai:gpt-6.2-sol")
+    settings = LlmSettings(
+        analysis=TaskSettings(), cv=TaskSettings(model="openai:gpt-6.2-sol"), letter=TaskSettings()
+    )
     monkeypatch.setattr(cv, "load_settings", lambda: settings)
 
     async def no_call(*args, **kwargs):
@@ -209,8 +201,6 @@ def test_cv_llm_dates_are_normalized_before_review(monkeypatch):
     import asyncio
     import json
 
-    import httpx
-
     import job_assistant.semantic.cv_import as cv
 
     text = "Stage chez Acme de Janvier 2026 à février 2026 en Python."
@@ -230,14 +220,12 @@ def test_cv_llm_dates_are_normalized_before_review(monkeypatch):
         ]
     }
 
-    def handler(request):
-        return httpx.Response(200, json={"message": {"content": json.dumps(payload)}})
+    from job_assistant.semantic.llm_client import ChatReply
 
-    class MockClient(httpx.AsyncClient):
-        def __init__(self, *args, **kwargs):
-            super().__init__(transport=httpx.MockTransport(handler))
+    async def fake_chat(*args, **kwargs):
+        return ChatReply(content=json.dumps(payload))
 
-    monkeypatch.setattr(cv.httpx, "AsyncClient", MockClient)
+    monkeypatch.setattr(cv, "chat", fake_chat)
     suggestions = asyncio.run(cv.analyze_cv(text))
     assert suggestions[0]["fields"]["start_date"] == "2026-01"
     assert suggestions[0]["fields"]["end_date"] == "2026-02"

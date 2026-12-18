@@ -1,4 +1,4 @@
-"""Analyse locale ou en ligne : le LLM conseille le candidat sur une offre en un seul appel."""
+"""Analyse OpenAI : le LLM conseille le candidat sur une offre en un seul appel."""
 
 import json
 import logging
@@ -17,7 +17,6 @@ from job_assistant.domain.candidate import Candidate
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
 from job_assistant.domain.mobility import without_relocation_sentences
-from job_assistant.domain.search import SearchProfile
 from job_assistant.ingestion.experience import extract_experience
 from job_assistant.ingestion.extraction import contract_from_text, remote_from_text
 from job_assistant.ingestion.field_values import (
@@ -25,15 +24,11 @@ from job_assistant.ingestion.field_values import (
     experience_minimum,
     weekly_days_for_offer,
 )
-from job_assistant.ingestion.filtering import Compatibility, assess
-from job_assistant.ingestion.llm import validate_ollama_url
-from job_assistant.matching import rank_job
 from job_assistant.persistence.llm_analysis import digest
 from job_assistant.persistence.repository import initial_job_fields
 from job_assistant.semantic.llm_client import chat
-from job_assistant.semantic.llm_client import ollama_model_name as ollama_model_name
 from job_assistant.semantic.prompts import RETRY_PREFIX, SYSTEM, USER_TEMPLATE
-from job_assistant.semantic.settings import TaskSettings, load_settings, provider_of
+from job_assistant.semantic.settings import TaskSettings, load_settings
 from job_assistant.semantic.versions import ANALYSIS_PROMPT_VERSION, ANALYSIS_SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
@@ -448,42 +443,13 @@ def _validated_metadata_proposals(
 
 
 def validated_result(
-    raw: dict, offer: JobOffer, candidate: Candidate, search: SearchProfile
+    raw: dict, offer: JobOffer
 ) -> dict:
-    """Mise en forme du jugement du LLM ; les règles objectives gardent la priorité."""
+    """Mise en forme du jugement du LLM ; les faits de l’annonce gardent la priorité."""
     parsed = Analysis.model_validate(raw)
     fit_score = _round_to_five(parsed.technical_fit.score)
     interest_score = _round_to_five(parsed.career_fit.score)
-    # Un résultat sémantique ne modifie pas les incompatibilités objectives.
-    base = rank_job(offer, candidate, search)
-    compatibility = base.compatibility.value
-    # Une annonce volontairement importée et jugée pertinente par le modèle ne doit pas rester
-    # exclue sur son seul intitulé. Les refus objectifs de pays, contrat ou modalité restent
-    # prioritaires.
-    objective_block = (
-        (offer.country_code is not None and offer.country_code not in search.country_codes)
-        or (
-            offer.contract_type not in search.contract_types
-            and offer.contract_type != ContractType.UNKNOWN
-        )
-        or (
-            offer.remote_policy not in search.remote_policies
-            and not (offer.remote_policy == RemotePolicy.UNKNOWN and search.include_unknown_remote)
-        )
-    )
-    favourable = parsed.conclusion.recommendation not in ("low_priority", "not_recommended")
-    if (
-        offer.source_id == "manual"
-        and not assess(offer, search).title_match
-        and favourable
-        and not objective_block
-    ):
-        compatibility = Compatibility.REVIEW.value
-    if compatibility != Compatibility.INCOMPATIBLE.value and (
-        parsed.technical_fit.blocking_requirements or parsed.technical_fit.unconfirmed_skills
-    ):
-        compatibility = Compatibility.REVIEW.value
-    # Les valeurs déjà connues par la collecte priment ; le LLM complète les manquantes.
+    # Les valeurs déjà connues par l’import priment ; le LLM complète les manquantes.
     facts = parsed.offer_facts
     source_text = "\n".join(
         part
@@ -531,8 +497,8 @@ def validated_result(
         ),
         "remote_days": weekly_days_for_offer(offer),
     }
-    collected = {k: v for k, v in initial_job_fields(offer).items() if v is not None}
-    fields = {k: v for k, v in {**llm_fields, **collected}.items() if v is not None}
+    known = {k: v for k, v in initial_job_fields(offer).items() if v is not None}
+    fields = {k: v for k, v in {**llm_fields, **known}.items() if v is not None}
     analysis = parsed.model_dump(exclude={"offer_facts", "offer_metadata"})
     additional = analysis["additional_information"]
     facts = parsed.offer_facts
@@ -591,13 +557,8 @@ def validated_result(
         **fields,
         **analysis,
         "metadata_proposals": metadata_proposals,
-        # La liste et le classement lisent ces clés : scores technique, envies et global.
-        "score": fit_score if fit_score is not None else base.score,
         "skills_score": fit_score,
         "aspirations_score": interest_score,
-        "rules_score": base.score,
-        "compatibility": compatibility,
-        "reasons": list(base.reasons),
         "caution": "Analyse indicative produite par le modèle : à relire avant toute candidature.",
     }
 
@@ -667,23 +628,11 @@ def _make_prompt(offer: JobOffer, candidate: Candidate, *, retry: bool = False) 
     return RETRY_PREFIX + prompt if retry else prompt
 
 
-def split_user_prompt(user: str) -> tuple[str, str] | None:
-    """Blocs profil et offre d'un prompt utilisateur, pour la jauge de contexte."""
-    profile = re.search(r"<profil_candidat>(.*?)</profil_candidat>", user, re.DOTALL)
-    listing = re.search(r"<offre_emploi>(.*?)</offre_emploi>", user, re.DOTALL)
-    if not profile or not listing:
-        return None
-    return profile.group(1).strip(), listing.group(1).strip()
-
-
 async def analyze(
     offer: JobOffer,
     candidate: Candidate,
-    search: SearchProfile,
     *,
     model: str,
-    base_url: str,
-    timeout: float = 120,
     settings: TaskSettings | None = None,
     system_override: str | None = None,
     prompt_override: str | None = None,
@@ -691,11 +640,8 @@ async def analyze(
 ) -> dict:
     settings = settings or load_settings().for_task("analysis")
     if settings.model != model:
-        settings = settings.model_copy(update={"model": model})
+        settings = TaskSettings.model_validate({**settings.model_dump(), "model": model})
     timeout = settings.timeout_seconds
-    # L'URL Ollama n'est contrôlée que pour un modèle local ; un modèle en ligne ne l'utilise pas.
-    local = provider_of(model) == "ollama"
-    url = validate_ollama_url(base_url) + "/api/chat" if local else None
     if not model.strip():
         raise ValueError("Aucun modèle LLM défini")
     system_prompt = SYSTEM if system_override is None else system_override
@@ -722,11 +668,10 @@ async def analyze(
                 system_prompt,
                 user_prompt,
                 ConciseAnalysis.model_json_schema(),
-                ollama_url=url,
             )
             usage_calls.append(
                 {
-                    "provider": reply.provider or provider_of(model),
+                    "provider": "openai",
                     "model": model,
                     "prompt_tokens": reply.prompt_tokens,
                     "cached_prompt_tokens": reply.cached_prompt_tokens,
@@ -758,7 +703,7 @@ async def analyze(
                 if trace is not None:
                     trace["debug_calls"] = debug_calls
             try:
-                result = validated_result(json.loads(content), offer, candidate, search)
+                result = validated_result(json.loads(content), offer)
                 private = find_private_data(json.dumps(result, ensure_ascii=False), debug_personal)
                 if private:
                     raise ValueError("La réponse d'analyse contient des données personnelles.")
@@ -772,7 +717,7 @@ async def analyze(
                 if not has_analysis_content:
                     raise ValueError(
                         "Le modèle n'a extrait aucune information exploitable. "
-                        "Augmente la fenêtre de contexte ou réessaie l'analyse."
+                        "Réessaie l’analyse."
                     )
                 if debug_entry is not None:
                     debug_entry["validated_result"] = json.loads(
@@ -788,17 +733,14 @@ async def analyze(
 
                 result["analysis_metadata"] = {
                     "model": model,
-                    "provider": provider_of(model),
+                    "provider": "openai",
                     "prompt_version": ANALYSIS_PROMPT_VERSION,
                     "schema_version": ANALYSIS_SCHEMA_VERSION,
-                    "reasoning_effort": settings.reasoning_effort
-                    if provider_of(model) == "openai"
-                    else None,
+                    "reasoning_effort": settings.reasoning_effort,
                     "custom_prompt": system_override is not None or prompt_override is not None,
                     "prompt_fingerprint": prompt_fingerprint,
                     "profile_fingerprint": digest(candidate.model_dump(mode="json")),
                     "offer_fingerprint": digest(offer.model_dump(mode="json")),
-                    "search_fingerprint": digest(search.model_dump(mode="json")),
                     "generated_at": datetime.now(UTC).isoformat(),
                     "attempts": sum(call["api_attempts"] for call in usage_calls),
                     "validation_attempts": attempt + 1,
@@ -836,6 +778,6 @@ async def analyze(
                 )
                 raise ValueError(
                     f"Le modèle a produit un {label} après deux tentatives. "
-                    "Réessaie l'analyse ou utilise un modèle/contexte plus adapté."
+                    "Réessaie l'analyse ou utilise un modèle plus adapté."
                 ) from exc
     raise RuntimeError("Aucune réponse exploitable du modèle")

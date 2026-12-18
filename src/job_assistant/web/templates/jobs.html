@@ -16,7 +16,7 @@
   <details class="manual-paste"><summary>Ou saisir manuellement une annonce</summary>
     <form action="/jobs/import/paste" method="post" class="import-job-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label>URL officielle<input name="url" type="url" required maxlength="2048" pattern="https://.*"></label>
+      <label>URL officielle (facultative)<input name="url" type="url" maxlength="2048" pattern="https://.*"></label>
       <label>Intitulé<input name="title" placeholder="-" maxlength="500"></label>
       <label>Entreprise<input name="company" placeholder="-" maxlength="300"></label>
       <label>Ville (facultatif)<input name="city" placeholder="-" maxlength="150"></label>
@@ -33,7 +33,7 @@
     <label>Lieu<input name="city" value="{{ city_filter }}" maxlength="150"></label>
     <label>Contrat<select name="contract"><option value="">Tous</option>{% for val, label in [('CDI','CDI'),('CDD','CDD'),('INTERIM','Intérim')] %}<option value="{{ val }}" {% if contract == val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label>Télétravail<select name="remote"><option value="">Tous</option>{% for val in range(6) %}<option value="{{ val }}" {% if remote == val|string %}selected{% endif %}>{{ val }} {{ 'jour' if val == 1 else 'jours' }}/semaine</option>{% endfor %}</select></label>
-    <label class="filter-small">Trier<select name="sort"><option value="recent">Plus récentes</option><option value="skills" {% if sort=='skills' %}selected{% endif %}>Score compétences</option><option value="aspirations" {% if sort=='aspirations' %}selected{% endif %}>Score aspirations</option><option value="applied" {% if sort=='applied' %}selected{% endif %}>Annonces postulées</option></select></label>
+    <label class="filter-small">Trier<select name="sort"><option value="recent">Plus récentes</option><option value="applied" {% if sort=='applied' %}selected{% endif %}>Annonces postulées</option></select></label>
     <label class="filter-tiny">Par page<select name="page_size">{% for val in [10,25,50,100] %}<option value="{{ val }}" {% if page_size == val %}selected{% endif %}>{{ val }}</option>{% endfor %}</select></label>
   </div>
   <div class="offer-filters-actions">

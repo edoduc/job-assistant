@@ -14,7 +14,7 @@ from job_assistant.core.config import load_profile
 from job_assistant.domain.candidate import Candidate, Education, Experience
 from job_assistant.persistence.models import Base
 from job_assistant.persistence.profile_store import current_profile, save_profile
-from job_assistant.semantic.ollama import profile_text
+from job_assistant.semantic.analysis import profile_text
 from job_assistant.web.app import create_app
 
 
@@ -25,9 +25,6 @@ def environment(tmp_path, monkeypatch):
     target = tmp_path / "profile.yaml"
     target.write_text("candidate:\n  presentation: Début du profil\n", encoding="utf-8")
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(target))
-    monkeypatch.setenv(
-        "SEARCH_CONFIG_PATH", str(Path(__file__).resolve().parents[1] / "config/searches.yaml")
-    )
     app = create_app(engine=engine)
     with TestClient(app) as client:
         yield client, app, engine, target
@@ -398,42 +395,6 @@ def test_cv_is_not_persisted_and_suggestions_are_editable(environment, monkeypat
     saved = load_profile(path).candidate
     assert saved.skills[0].name == "Python"
     assert saved.experiences[0].job_title == "Data Scientist"
-
-
-def test_token_endpoint_uses_only_saved_profile(environment, monkeypatch):
-    import job_assistant.web.profile_routes as routes
-
-    passed = []
-
-    async def token_info(content):
-        passed.append(content)
-        return {"model": "qwen2.5:3b", "context_used": 4096, "tokens": 74, "method": "exacte"}
-
-    monkeypatch.setattr(routes, "profile_token_info", token_info)
-    client, app, _, _ = environment
-    csrf = app.state.csrf_token
-    client.post(
-        "/profile/presentation",
-        data={
-            "csrf_token": csrf,
-            "presentation": "Mes aspirations en IA",
-        },
-    )
-    response = client.get("/profile/tokens")
-    assert response.status_code == 200
-    assert response.json()["tokens"] == 74
-    assert len(passed) == 1
-    assert "Mes aspirations" in passed[0]
-    assert (
-        client.post(
-            "/profile/tokens",
-            json={
-                "csrf_token": csrf,
-                "candidate": {"presentation": "NON SAUVEGARDÉ"},
-            },
-        ).status_code
-        == 405
-    )
 
 
 def test_cv_import_has_loading_feedback_and_french_suggestion_labels(environment, monkeypatch):

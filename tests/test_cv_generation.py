@@ -39,7 +39,7 @@ class FakeChat:
 
     async def __call__(self, client, settings, system, user, schema, **kwargs) -> ChatReply:
         self.calls.append(
-            {"system": system, "user": user, "schema": schema, "url": kwargs.get("ollama_url")}
+            {"system": system, "user": user, "schema": schema}
         )
         reply = self.replies.pop(0)
         return ChatReply(content=reply if isinstance(reply, str) else json.dumps(reply))
@@ -62,7 +62,6 @@ def run(context, personal, language="fr", **kwargs):
             language,
             personal,
             settings=TaskSettings(),
-            base_url="http://localhost:11434",
             **kwargs,
         )
     )
@@ -77,7 +76,6 @@ def test_generation_uses_dedicated_prompt_and_schema(monkeypatch, context, perso
     assert call["schema"] == generation.CvGeneration.model_json_schema()
     assert "education" not in call["schema"]["properties"]
     assert "languages" not in call["schema"]["properties"]
-    assert call["url"] == "http://localhost:11434/api/chat"
     assert "AI Engineer" in call["user"]
     assert "Kubernetes" in call["user"]
     for secret in (NAME, EMAIL, "Dupont", "06 12", "linkedin.com"):

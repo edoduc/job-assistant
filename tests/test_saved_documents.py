@@ -9,7 +9,7 @@ from test_cv_routes import PDF, env, generated, post  # noqa: F401
 
 from job_assistant.cover_letter.generation import LetterContent, MessageContent
 from job_assistant.cv.compiler import CompileResult
-from job_assistant.semantic.settings import LlmSettings, save_settings
+from job_assistant.semantic.settings import LlmSettings, TaskSettings, save_settings
 from job_assistant.web import document_routes
 from job_assistant.web.app import create_app
 from job_assistant.web.features import WebFeatures
@@ -22,7 +22,7 @@ def storage(generated, tmp_path, monkeypatch):  # noqa: F811
     root = tmp_path / "private-docs"
     monkeypatch.setenv("APPLICATION_DOCUMENTS_DIR", str(root))
     app.state.document_store = DocumentStore(root)
-    app.state.features = WebFeatures(document_storage=True, token_counter=False)
+    app.state.features = WebFeatures(document_storage=True)
     return http, app, seen, root
 
 
@@ -174,11 +174,16 @@ def test_opt_in_and_io_failure(generated, tmp_path, monkeypatch):  # noqa: F811
 
 def test_metadata_switch_is_independent(storage):
     http, app, _, _ = storage
-    save_settings(LlmSettings(analysis_model="qwen2.5:3b", cv_model="hf:openai/gpt-oss-120b"))
-    app.state.features = WebFeatures(llm_metadata=False, token_counter=True, prompt_editor=True)
+    save_settings(
+        LlmSettings(
+            analysis=TaskSettings(model="openai:gpt-6.1-terra"),
+            cv=TaskSettings(model="openai:gpt-6-luna"),
+        )
+    )
+    app.state.features = WebFeatures(llm_metadata=False, prompt_editor=True)
     page = http.get("/jobs/1").text
-    assert "Modèle :" not in page and "hf:openai/gpt-oss-120b" not in page
-    assert 'id="analysis-context"' in page and 'id="analysis-prompt-open"' in page
+    assert "Modèle :" not in page and "openai:gpt-6-luna" not in page
+    assert 'id="analysis-context"' not in page and 'id="analysis-prompt-open"' in page
     assert 'data-llm-metadata="false"' in page
     assert "Compatibilité technique" in page
     profile = http.get("/profile").text

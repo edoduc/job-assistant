@@ -121,7 +121,7 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
     import re
     import shutil
 
-    from job_assistant.semantic.settings import LlmSettings, save_settings
+    from job_assistant.semantic.settings import LlmSettings, TaskSettings, save_settings
 
     playwright = pytest.importorskip("playwright.sync_api")
     executable = (
@@ -134,12 +134,12 @@ def test_browser_uses_named_preview(generated, monkeypatch):  # noqa: F811
     from job_assistant.web.features import WebFeatures
 
     http, app, seen = generated
-    app.state.features = WebFeatures(document_storage=True, llm_metadata=False, token_counter=False)
+    app.state.features = WebFeatures(document_storage=True, llm_metadata=False)
     save_settings(
         LlmSettings(
-            analysis_model="openai:gpt-6.1-terra",
-            cv_model="hf:openai/gpt-oss-120b",
-            letter_model="openai:gpt-6.1-terra",
+            analysis=TaskSettings(model="openai:gpt-6.1-terra"),
+            cv=TaskSettings(model="openai:gpt-6-luna"),
+            letter=TaskSettings(model="openai:gpt-6.1-terra"),
         )
     )
 

@@ -11,7 +11,7 @@ from cv_support import EMAIL, JPEG, NAME, sample_analysis, sample_content, write
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from test_semantic_ollama import candidate, search
+from test_semantic_analysis import candidate
 
 from job_assistant.cv.compiler import CompileResult, CompilerUnavailable
 from job_assistant.cv.generation import CvGenerationError
@@ -45,7 +45,6 @@ class MissingCompiler:
 def env(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'cv.db'}")
     Base.metadata.create_all(engine)
-    monkeypatch.setenv("SEARCH_CONFIG_PATH", str(ROOT / "tests/fixtures/searches.yaml"))
     monkeypatch.setenv("PROFILE_CONFIG_PATH", str(ROOT / "config/profile.demo.yaml"))
     monkeypatch.setenv("PERSONAL_CONFIG_PATH", str(write_personal(tmp_path / "cfg")))
     offer = JobOffer(
@@ -73,7 +72,6 @@ def env(tmp_path, monkeypatch):
                 payload=offer.model_dump(mode="json"),
                 first_seen_at=offer.first_seen_at,
                 last_seen_at=offer.last_seen_at,
-                missing_successful_runs=0,
             )
         )
     app = create_app(engine=engine)
@@ -84,7 +82,7 @@ def env(tmp_path, monkeypatch):
 
 
 def add_analysis(engine) -> None:
-    task = enqueue(engine, 1, candidate(), search(), "qwen2.5:3b", force=True)
+    task = enqueue(engine, 1, candidate(), "openai:gpt-6.1-terra", force=True)
     finish(engine, task.id, result=sample_analysis())
 
 
@@ -283,15 +281,6 @@ def test_safe_basename_is_ascii_only() -> None:
     name = cv_routes.safe_basename(7, offer, "fr")
     assert name.startswith("cv-7-") and name.endswith("-fr")
     assert name.isascii() and "/" not in name and ".." not in name and " " not in name
-
-
-def test_generation_still_works_with_profile_tab_disabled(generated):
-    http, app, seen = generated
-    app.state.features.tabs.profile = False
-    assert http.get("/profile").status_code == 404
-    result = post(http, app, "/jobs/1/cv/generate", language="fr")
-    assert result.status_code == 200 and result.json()["conform"]
-    assert seen
 
 
 @pytest.mark.parametrize(

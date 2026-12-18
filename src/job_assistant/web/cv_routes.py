@@ -39,7 +39,7 @@ from job_assistant.persistence.llm_analysis import digest, latest_for_job
 from job_assistant.persistence.models import StoredJob
 from job_assistant.semantic.document_prompts import validate_overrides
 from job_assistant.semantic.llm_client import LlmError
-from job_assistant.semantic.settings import load_settings, provider_of
+from job_assistant.semantic.settings import load_settings
 from job_assistant.web.pdf_preview import install_pdf_preview, preview_fields
 from job_assistant.web.saved_documents import persist_result
 
@@ -325,10 +325,8 @@ def install_cv_routes(app: FastAPI, engine: Engine, profile) -> None:
             ),
             "offer_fingerprint": digest(context.payload["job_offer"]),
             "analysis_fingerprint": digest(context.payload["job_analysis"]),
-            "provider": provider_of(settings.model),
-            "reasoning_effort": settings.reasoning_effort
-            if provider_of(settings.model) == "openai"
-            else None,
+            "provider": "openai",
+            "reasoning_effort": settings.reasoning_effort,
             "input_tokens": metric_total("prompt_tokens"),
             "cached_input_tokens": metric_total("cached_prompt_tokens"),
             "output_tokens": metric_total("output_tokens"),

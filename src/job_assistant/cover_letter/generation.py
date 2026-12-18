@@ -1,7 +1,6 @@
 """Génération structurée, sans coordonnées personnelles dans les appels LLM."""
 
 import json
-import os
 import re
 from typing import Annotated, Literal
 
@@ -11,10 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from job_assistant.cv.personal import PersonalData
 from job_assistant.cv.privacy import assert_clean, build_context, find_private_data, sanitize_value
 from job_assistant.cv.schema import CvContent
-from job_assistant.ingestion.llm import validate_ollama_url
 from job_assistant.semantic.document_prompts import render_prompt
 from job_assistant.semantic.llm_client import ChatReply, chat
-from job_assistant.semantic.settings import TaskSettings, provider_of
+from job_assistant.semantic.settings import TaskSettings
 
 
 class LetterError(RuntimeError):
@@ -142,19 +140,13 @@ async def generate_letter_content(
     if previous is not None:
         data["previous_output"] = previous.model_dump(mode="json")
     assert_clean(data, personal)
-    url = None
-    if provider_of(settings.model) == "ollama":
-        url = (
-            validate_ollama_url(os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
-            + "/api/chat"
-        )
     async with httpx.AsyncClient(timeout=settings.timeout_seconds, trust_env=False) as client:
         for _ in range(2):
             system, user = render_prompt("letter", step, data, overrides)
             if find_private_data(system + "\n" + user, personal):
                 raise LetterError("Donnée personnelle détectée dans le prompt.")
             reply = await chat(
-                client, settings, system, user, schema.model_json_schema(), ollama_url=url
+                client, settings, system, user, schema.model_json_schema()
             )
             if usage is not None:
                 usage.append(reply)

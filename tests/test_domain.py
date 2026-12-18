@@ -1,6 +1,5 @@
 """Validation et sérialisation des nouveaux contrats métier."""
 
-import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -8,11 +7,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from job_assistant.connectors.base import JobConnector, RawJob
-from job_assistant.connectors.demo import DemoConnector
 from job_assistant.core.config import load_profile
 from job_assistant.domain.candidate import Candidate, Education, Experience
-from job_assistant.domain.demo import normalize_demo_job
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
 from job_assistant.domain.skills import Skill
@@ -130,28 +126,3 @@ def test_country_code_validation() -> None:
             external_id="1",
             country_code="France",
         )
-
-
-def test_raw_job_rejects_missing_external_id() -> None:
-    with pytest.raises(ValidationError):
-        RawJob(source_id="x", external_id="", payload={})
-
-
-def test_demo_connector_implements_protocol() -> None:
-    connector = DemoConnector()
-    assert isinstance(connector, JobConnector)
-    raw = asyncio.run(connector.fetch_jobs())
-    assert len(raw) == 1
-    offer = normalize_demo_job(raw[0])
-    assert offer.remote_policy == RemotePolicy.HYBRID
-    assert offer.contract_type == ContractType.CDI
-    assert offer.source_id == "demo_local"
-
-
-def test_demo_cli(capsys) -> None:  # type: ignore[no-untyped-def]
-    from job_assistant.cli import main
-
-    assert main(["domain", "demo"]) == 0
-    out = capsys.readouterr().out
-    assert "fictive" in out
-    assert '"source_id": "demo_local"' in out

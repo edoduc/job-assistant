@@ -1,4 +1,4 @@
-"""Tableau de bord local : lecture PostgreSQL et suivi manuel des annonces."""
+"""Import volontaire, analyse et suivi des candidatures."""
 
 import asyncio
 import os
@@ -12,34 +12,21 @@ from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from job_assistant import __version__
-from job_assistant.connectors.source_config import load_sources
-from job_assistant.connectors.source_inventory import inventory
-from job_assistant.core.config import load_searches
 from job_assistant.domain.enums import ContractType, RemotePolicy
 from job_assistant.domain.job import JobOffer
-from job_assistant.ingestion.duplicates import possible_cross_source_duplicates
 from job_assistant.ingestion.field_values import city_name, known_remote_days
-from job_assistant.ingestion.filtering import Compatibility
 from job_assistant.ingestion.manual_url import (
     ImportError as ManualImportError,
 )
 from job_assistant.ingestion.manual_url import (
     build_pasted_offer,
     read_offer_url_with_source,
-)
-from job_assistant.matching import rank_job
-from job_assistant.persistence.collection_control import (
-    active_task,
-    automation_state,
-    enqueue_manual,
-    latest_task,
-    set_automation,
 )
 from job_assistant.persistence.job_metadata import (
     display_offer_metadata,
@@ -53,15 +40,11 @@ from job_assistant.persistence.llm_analysis import (
     latest_for_job,
 )
 from job_assistant.persistence.models import (
-    CollectionRun,
-    JobNotification,
     LlmJobAnalysis,
-    SourceRun,
     SourceSnapshot,
     StoredJob,
     now_utc,
 )
-from job_assistant.persistence.notifications import mark_notification_read
 from job_assistant.persistence.profile_store import current_profile
 from job_assistant.persistence.repository import (
     delete_job_permanently,
@@ -70,14 +53,12 @@ from job_assistant.persistence.repository import (
     new_engine,
     save_manual_job,
 )
-from job_assistant.semantic.ollama import (
+from job_assistant.semantic.analysis import (
     SYSTEM,
     ConciseAnalysis,
     _make_prompt,
-    split_user_prompt,
 )
-from job_assistant.semantic.settings import load_settings, provider_of
-from job_assistant.semantic.token_count import count_chat_tokens, count_many
+from job_assistant.semantic.settings import load_settings
 from job_assistant.web.cv_routes import install_cv_routes
 from job_assistant.web.document_routes import install_document_routes
 from job_assistant.web.features import NAVIGATION, load_features
@@ -136,10 +117,6 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     async def enforce_web_features(request: Request, call_next):
         features = app.state.features
         path = request.url.path
-        if path == "/" and not features.tabs.dashboard:
-            if features.home is not None:
-                return RedirectResponse(features.home, status_code=302)
-            return HTMLResponse("Tous les onglets sont désactivés.", status_code=404)
         if not features.allows(path):
             return JSONResponse({"detail": "Fonctionnalité désactivée"}, status_code=404)
         return await call_next(request)
@@ -147,6 +124,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
+
+    @app.get("/")
+    def home():
+        return RedirectResponse("/jobs", status_code=302)
 
     def render(request: Request, name: str, **context: object) -> HTMLResponse:
         return _TEMPLATES.TemplateResponse(
@@ -160,72 +141,9 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             },
         )
 
-    def selected_search(search_id: str | None):
-        config = load_searches(Path(os.getenv("SEARCH_CONFIG_PATH", "config/searches.yaml")))
-        enabled = [search for search in config.searches if search.enabled]
-        if search_id:
-            for search in enabled:
-                if search.id == search_id:
-                    return search, enabled
-            raise HTTPException(status_code=404, detail="Recherche introuvable")
-        if not enabled:
-            raise HTTPException(status_code=503, detail="Aucune recherche active")
-        return enabled[0], enabled
-
-    @app.get("/", response_class=HTMLResponse)
-    def dashboard(request: Request):
-        with Session(engine) as session:
-            total = session.scalar(select(func.count()).select_from(StoredJob)) or 0
-            open_count = (
-                session.scalar(
-                    select(func.count()).select_from(StoredJob).where(StoredJob.status == "OPEN")
-                )
-                or 0
-            )
-            favorites = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(StoredJob)
-                    .where(StoredJob.favorite.is_(True), StoredJob.status != "REJECTED")
-                )
-                or 0
-            )
-            rejected = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(StoredJob)
-                    .where(StoredJob.status == "REJECTED")
-                )
-                or 0
-            )
-            unread = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(JobNotification)
-                    .join(StoredJob, StoredJob.id == JobNotification.job_id)
-                    .where(JobNotification.read_at.is_(None), StoredJob.status != "REJECTED")
-                )
-                or 0
-            )
-            runs = session.scalars(
-                select(CollectionRun).order_by(CollectionRun.id.desc()).limit(5)
-            ).all()
-            return render(
-                request,
-                "dashboard.html",
-                title="Vue d'ensemble",
-                total=total,
-                open_count=open_count,
-                favorites=favorites,
-                rejected=rejected,
-                runs=runs,
-                unread=unread,
-            )
-
     def queue_analysis(
         job_id: int, *, force: bool = False, prompts: dict[str, str] | None = None
     ) -> None:
-        current, _ = selected_search(None)
         candidate = current_profile(
             engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
         )
@@ -240,7 +158,6 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             engine,
             job_id,
             candidate,
-            current,
             params.model,
             force=force,
             settings=params.model_dump(),
@@ -267,7 +184,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     ):
         if page_size not in {10, 25, 50, 100}:
             raise HTTPException(status_code=422, detail="Pagination invalide")
-        if sort not in {"recent", "skills", "aspirations", "applied"}:
+        if sort not in {"recent", "applied"}:
             raise HTTPException(status_code=422, detail="Tri inconnu")
         with Session(engine) as session:
             stmt = select(StoredJob)
@@ -321,20 +238,11 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                     elif offer.remote_policy.value != remote:
                         continue
                 rows.append(row)
-            if sort in {"skills", "aspirations"}:
-                key = "skills_score" if sort == "skills" else "aspirations_score"
-                rows.sort(
-                    key=lambda row: (
-                        row["result"].get(key) is None,
-                        -(row["result"].get(key) or 0),
-                        -row["stored"].id,
-                    )
-                )
-            elif sort == "applied":
+            if sort == "applied":
                 rows.sort(
                     key=lambda row: (
                         row["stored"].applied_at is not None,
-                        row["stored"].last_seen_at,
+                        row["stored"].applied_at or row["stored"].first_seen_at,
                         row["stored"].id,
                     ),
                     reverse=True,
@@ -431,8 +339,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.post("/jobs/import/paste")
     def import_pasted_job(
         csrf_token: Annotated[str, Form()],
-        url: Annotated[str, Form()],
         description: Annotated[str, Form()],
+        url: Annotated[str, Form()] = "",
         title: Annotated[str, Form()] = "",
         company: Annotated[str, Form()] = "",
         city: Annotated[str, Form(max_length=150)] = "",
@@ -488,97 +396,6 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     def _prompt_for(offer: JobOffer) -> tuple[str, str]:
         return SYSTEM, _make_prompt(offer, _candidate(), retry=False)
-
-    async def _job_token_counts(
-        job_id: int,
-        system_override: str | None = None,
-        user_override: str | None = None,
-    ) -> JSONResponse:
-        with Session(engine) as session:
-            job = session.get(StoredJob, job_id)
-            if job is None:
-                raise HTTPException(status_code=404, detail="Annonce introuvable")
-            offer = JobOffer.model_validate(job.payload)
-        candidate = _candidate()
-        settings = load_settings().for_task("analysis")
-        if provider_of(settings.model) != "ollama":
-            return JSONResponse(
-                {
-                    "model": settings.model,
-                    "max": settings.num_ctx,
-                    "parts": {"Profil": None, "Annonce": None, "Instructions": None},
-                    "prompt_total": None,
-                    "reserved": settings.num_predict,
-                    "unavailable": (
-                        "Comptage des tokens indisponible pour ce modèle en ligne : "
-                        "le service n'expose pas son tokenizer."
-                    ),
-                },
-                headers={"Cache-Control": "no-store"},
-            )
-        saved = job.analysis_prompts or {}
-        system = system_override if system_override is not None else saved.get("system", SYSTEM)
-        user = (
-            user_override
-            if user_override is not None
-            else saved.get("user") or _make_prompt(offer, candidate, retry=False)
-        )
-        if len(system) > 16000 or len(user) > 100000:
-            raise HTTPException(status_code=422, detail="Prompt trop long")
-        try:
-            # Un prompt libre sans les balises du modèle ne permet pas une répartition fiable.
-            blocks = split_user_prompt(user)
-            fragments = (
-                {"Profil": blocks[0], "Annonce": blocks[1], "Instructions": system}
-                if blocks
-                else None
-            )
-            counts = (
-                await count_many(fragments, settings)
-                if fragments is not None
-                else {name: None for name in ("Profil", "Annonce", "Instructions")}
-            )
-            chat_total = await count_chat_tokens(
-                system, user, settings, ConciseAnalysis.model_json_schema()
-            )
-            # Le nombre exact du CHAT inclut le gabarit du modèle et les
-            # frontières entre fragments. On affecte ce surcoût à Instructions.
-            if chat_total is not None and all(
-                isinstance(counts.get(key), int) for key in ("Profil", "Annonce")
-            ):
-                residual = chat_total - counts["Profil"] - counts["Annonce"]
-                counts["Instructions"] = residual if residual >= 0 else None
-        except Exception:
-            counts = {name: None for name in ("Profil", "Annonce", "Instructions")}
-            chat_total = None
-        return JSONResponse(
-            {
-                "model": settings.model,
-                "max": settings.num_ctx,
-                "parts": counts,
-                "prompt_total": chat_total,
-                "reserved": settings.num_predict,
-            },
-            headers={"Cache-Control": "no-store"},
-        )
-
-    @app.get("/jobs/{job_id}/tokens")
-    async def job_tokens(job_id: int):
-        return await _job_token_counts(job_id)
-
-    @app.post("/jobs/{job_id}/tokens")
-    async def edited_job_tokens(job_id: int, request: Request):
-        if not app.state.features.prompt_editor:
-            raise HTTPException(status_code=404, detail="Éditeur de prompts désactivé")
-        payload = await request.json()
-        if not isinstance(payload, dict):
-            raise HTTPException(status_code=422, detail="Prompt invalide")
-        verify_csrf(str(payload.get("csrf_token", "")))
-        system = payload.get("system_prompt")
-        user = payload.get("user_prompt")
-        if not isinstance(system, str) or not isinstance(user, str) or not system or not user:
-            raise HTTPException(status_code=422, detail="Prompt invalide")
-        return await _job_token_counts(job_id, system, user)
 
     @app.get("/jobs/{job_id}/analysis-status")
     def analysis_status(job_id: int):
@@ -647,12 +464,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
                 semantic_activity=semantic_activity,
                 model_settings=llm_settings,
                 task_settings=task_settings,
-                provider_of=provider_of,
                 default_system_prompt=default_system,
                 default_user_prompt=default_user,
-                show_token_counter=(
-                    app.state.features.token_counter and provider_of(llm_settings.model) == "ollama"
-                ),
                 saved_system_prompt=(stored.analysis_prompts or {}).get("system"),
                 saved_user_prompt=(stored.analysis_prompts or {}).get("user"),
                 analysis_schema=ConciseAnalysis.model_json_schema(),
@@ -979,219 +792,6 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
             if job.status == "REJECTED":
                 job.status = "OPEN"
         return RedirectResponse(url="/jobs?rejected=true", status_code=303)
-
-    @app.get("/duplicates", response_class=HTMLResponse)
-    def duplicates(request: Request):
-        """Rapprochements conservateurs ; aucune ligne n'est effacée ou fusionnée."""
-        with Session(engine) as session:
-            records = session.scalars(
-                select(StoredJob)
-                .where(StoredJob.status == "OPEN")
-                .order_by(StoredJob.id.desc())
-                .limit(5000)
-            ).all()
-            offers = []
-            by_identity = {}
-            for stored in records:
-                offer = JobOffer.model_validate(stored.payload)
-                offers.append(offer)
-                by_identity[(offer.source_id, offer.external_id)] = stored.id
-            groups = possible_cross_source_duplicates(offers)
-            matched = [
-                [(by_identity[(offer.source_id, offer.external_id)], offer) for offer in group]
-                for group in groups[:50]
-            ]
-            return render(
-                request,
-                "duplicates.html",
-                title="Doublons possibles",
-                groups=matched,
-                scanned=len(records),
-            )
-
-    @app.get("/ranking", response_class=HTMLResponse)
-    def ranking(
-        request: Request,
-        search: Annotated[str, Query(max_length=100)] = "",
-        min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
-        include_incompatible: bool = False,
-        limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    ):
-        current, available = selected_search(search or None)
-        profile_candidate = current_profile(
-            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
-        )
-        threshold = current.minimum_score if min_score is None else min_score
-        with Session(engine) as session:
-            records = session.scalars(
-                select(StoredJob).where(StoredJob.status == "OPEN").order_by(StoredJob.id)
-            ).all()
-            ranked = []
-            for stored in records:
-                entry = rank_job(
-                    JobOffer.model_validate(stored.payload), profile_candidate, current
-                )
-                semantic, _activity = latest_for_job(engine, stored.id)
-                if semantic and semantic.status == "SUCCESS" and semantic.result:
-                    from dataclasses import replace
-
-                    entry = replace(
-                        entry,
-                        score=int(semantic.result["score"]),
-                        compatibility=Compatibility(semantic.result["compatibility"]),
-                    )
-                if entry.score < threshold:
-                    continue
-                if not include_incompatible and entry.compatibility == Compatibility.INCOMPATIBLE:
-                    continue
-                ranked.append((stored.id, entry))
-            ranked.sort(key=lambda item: (-item[1].score, item[0]))
-            return render(
-                request,
-                "ranking.html",
-                title="Classement",
-                results=ranked[:limit],
-                total=len(ranked),
-                searches=available,
-                selected=current,
-                min_score=threshold,
-                include_incompatible=include_incompatible,
-                limit=limit,
-            )
-
-    @app.post("/ranking/analyze-batch")
-    def queue_semantic_batch(
-        csrf_token: Annotated[str, Form()], search: Annotated[str, Form()] = ""
-    ):
-        """Préparer au plus dix analyses par clic, sans requête Ollama dans FastAPI."""
-        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
-        current, _ = selected_search(search or None)
-        candidate = current_profile(
-            engine, Path(os.getenv("PROFILE_CONFIG_PATH", "config/profile.yaml"))
-        )
-        settings = load_settings().for_task("analysis")
-        with Session(engine) as session:
-            records = session.scalars(
-                select(StoredJob)
-                .where(StoredJob.status == "OPEN")
-                .order_by(StoredJob.id.desc())
-                .limit(500)
-            ).all()
-            ranked = [
-                (record.id, rank_job(JobOffer.model_validate(record.payload), candidate, current))
-                for record in records
-            ]
-        ranked = sorted(
-            (pair for pair in ranked if pair[1].compatibility != Compatibility.INCOMPATIBLE),
-            key=lambda pair: -pair[1].score,
-        )
-        for job_id, _entry in ranked[:10]:
-            enqueue_semantic(
-                engine,
-                job_id,
-                candidate,
-                current,
-                settings.model,
-                force=True,
-                settings=settings.model_dump(),
-            )
-        return RedirectResponse(url=f"/ranking?search={current.id}", status_code=303)
-
-    @app.get("/notifications", response_class=HTMLResponse)
-    def notifications(request: Request, unread_only: bool = False):
-        with Session(engine) as session:
-            stmt = (
-                select(JobNotification, StoredJob)
-                .join(StoredJob, StoredJob.id == JobNotification.job_id)
-                .where(StoredJob.status != "REJECTED")
-            )
-            if unread_only:
-                stmt = stmt.where(JobNotification.read_at.is_(None))
-            rows = session.execute(stmt.order_by(JobNotification.id.desc()).limit(100)).all()
-            return render(
-                request,
-                "notifications.html",
-                title="Notifications",
-                rows=rows,
-                unread_only=unread_only,
-            )
-
-    @app.post("/notifications/{notification_id}/read")
-    def read_notification(notification_id: int, csrf_token: Annotated[str, Form()]):
-        if not secrets.compare_digest(csrf_token, app.state.csrf_token):
-            raise HTTPException(status_code=403, detail="Jeton de formulaire invalide")
-        if not mark_notification_read(engine, notification_id):
-            raise HTTPException(status_code=404, detail="Notification introuvable")
-        return RedirectResponse(url="/notifications", status_code=303)
-
-    @app.post("/runs/automation")
-    def toggle_automation(csrf_token: Annotated[str, Form()], enabled: Annotated[str, Form()]):
-        verify_csrf(csrf_token)
-        if enabled not in {"true", "false"}:
-            raise HTTPException(status_code=422, detail="Valeur d'activation invalide")
-        set_automation(engine, enabled == "true")
-        return RedirectResponse(url="/runs", status_code=303)
-
-    @app.post("/runs/manual")
-    def queue_manual(csrf_token: Annotated[str, Form()]):
-        verify_csrf(csrf_token)
-        # Une tâche en attente ou en cours empêche la création d'un doublon.
-        enqueue_manual(engine)
-        return RedirectResponse(url="/runs", status_code=303)
-
-    @app.get("/runs/status", response_class=JSONResponse)
-    def run_status():
-        control = automation_state(engine)
-        task = active_task(engine) or latest_task(engine)
-        payload = {
-            "automation_enabled": control.enabled,
-            "worker_online": control.worker_online(),
-            "task": None
-            if task is None
-            else {
-                "id": task.id,
-                "status": task.status,
-                "kind": task.kind,
-                "source_total": task.source_total,
-                "source_done": task.source_done,
-                "current_source": task.current_source,
-                "run_id": task.run_id,
-                "notification_count": task.notification_count,
-                "error": task.error,
-            },
-        }
-        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
-
-    @app.get("/runs", response_class=HTMLResponse)
-    def runs(request: Request):
-        with Session(engine) as session:
-            records = session.scalars(
-                select(CollectionRun).order_by(CollectionRun.id.desc()).limit(50)
-            ).all()
-            failures = (
-                session.execute(
-                    select(SourceRun)
-                    .where(SourceRun.success.is_(False))
-                    .order_by(SourceRun.id.desc())
-                    .limit(20)
-                )
-                .scalars()
-                .all()
-            )
-            return render(
-                request,
-                "runs.html",
-                title="Collectes",
-                runs=records,
-                failures=failures,
-                automation=automation_state(engine),
-                task=active_task(engine) or latest_task(engine),
-                sources_inventory=inventory(
-                    engine,
-                    load_sources(Path(os.getenv("SOURCES_CONFIG_PATH", "config/sources.yaml"))),
-                ),
-            )
 
     install_profile_routes(app, engine, render)
     install_saved_documents(app)

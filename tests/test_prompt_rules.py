@@ -7,15 +7,13 @@ import pytest
 from job_assistant.domain.candidate import Candidate, Education, Experience
 from job_assistant.domain.enums import ContractType
 from job_assistant.domain.job import JobOffer
-from job_assistant.semantic.ollama import (
+from job_assistant.semantic.analysis import (
     RETRY_PREFIX,
     SYSTEM,
     _duration_label,
     _make_prompt,
     profile_fragments,
-    split_user_prompt,
 )
-from job_assistant.semantic.settings import LlmSettings, TaskSettings
 
 TODAY = date(2026, 11, 29)
 
@@ -188,18 +186,6 @@ def test_empty_profile_sections_are_explicit_and_retry_is_shorter():
     assert _make_prompt(listing, Candidate(), retry=True).startswith("Réponse très courte")
 
 
-def test_user_prompt_can_be_split_for_the_context_gauge():
-    listing = JobOffer(
-        title="T", company="C", source_id="manual", external_id="3", description="Description."
-    )
-    user = _make_prompt(listing, Candidate(presentation="Ma présentation."))
-    profile, offer_text = split_user_prompt(user)
-    assert "Ma présentation." in profile
-    assert "Description." in offer_text
-    assert "Ma présentation." not in offer_text
-    assert split_user_prompt("prompt libre") is None
-
-
 def test_analysis_prompt_scrubs_personal_values_and_profile_urls(tmp_path, monkeypatch):
     personal = tmp_path / "personal.yaml"
     personal.write_text(
@@ -250,10 +236,3 @@ contact:
     ):
         assert private.casefold() not in prompt.casefold()
     assert "Python" in prompt and "Ingénieur IA" in prompt
-
-
-def test_removed_analysis_mode_is_tolerated_in_old_settings():
-    legacy = TaskSettings.model_validate({"model": "qwen2.5:3b", "analysis_mode": "staged"})
-    assert "analysis_mode" not in legacy.model_dump()
-    assert "analysis_mode" not in LlmSettings(llm=legacy).model_dump()["llm"]
-    assert TaskSettings().num_ctx >= 16384

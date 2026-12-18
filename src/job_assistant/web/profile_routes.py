@@ -5,9 +5,8 @@ import secrets
 from pathlib import Path
 from typing import Annotated
 
-import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy.engine import Engine
 
@@ -26,10 +25,7 @@ from job_assistant.domain.skills import Skill
 from job_assistant.persistence.profile_store import current_profile, save_profile
 from job_assistant.profile_cv import MAX_CV_BYTES, CvExtractionError, extract_cv_text
 from job_assistant.semantic.cv_import import CvImportPrivacyError, analyze_cv
-from job_assistant.semantic.ollama import profile_fragments, profile_text
-from job_assistant.semantic.profile_tokens import profile_token_info
-from job_assistant.semantic.settings import load_settings, provider_of
-from job_assistant.semantic.token_count import count_many
+from job_assistant.semantic.settings import load_settings
 
 _FIELDS = {
     "experiences": (
@@ -188,10 +184,6 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
             candidate=candidate,
             skill_groups=groups,
             cv_model_name=load_settings().for_task("cv").model,
-            show_token_counter=(
-                app.state.features.token_counter
-                and provider_of(load_settings().for_task("analysis").model) == "ollama"
-            ),
         )
 
     @app.post("/profile/presentation")
@@ -329,32 +321,6 @@ def install_profile_routes(app: FastAPI, engine: Engine, render) -> None:
         values.pop(index)
         persist(candidate, **{kind: values})
         return RedirectResponse(f"/profile#{kind}", status_code=303)
-
-    @app.get("/profile/tokens")
-    async def token_count():
-        # Mesure uniquement après sauvegarde : lit le YAML, jamais les brouillons.
-        saved_text = profile_text(profile())
-        configured = load_settings().for_task("analysis")
-        try:
-            result = await profile_token_info(saved_text)
-        except (httpx.HTTPError, ValueError, OSError, TypeError, AttributeError):
-            result = {
-                "model": configured.model,
-                "context_used": configured.num_ctx,
-                "tokens": None,
-                "method": "indisponible",
-            }
-        return JSONResponse(result)
-
-    @app.get("/profile/fragment-tokens")
-    async def profile_fragment_tokens():
-        # Uniquement les données enregistrées dans profile.yaml.
-        fragments = profile_fragments(profile())
-        for group in ("experiences", "education", "projects", "languages", "urls"):
-            items = [text for key, text in fragments.items() if key.startswith(group + ":")]
-            fragments[group] = "\n".join(items)
-        counts = await count_many(fragments, load_settings().for_task("analysis"))
-        return JSONResponse({"counts": counts}, headers={"Cache-Control": "no-store"})
 
     @app.post("/profile/cv/upload", response_class=HTMLResponse)
     async def upload_cv(
