@@ -3,6 +3,7 @@
 import asyncio
 import json
 import socket
+from contextlib import asynccontextmanager
 
 import httpx
 import pytest
@@ -15,10 +16,12 @@ from job_assistant.ingestion.manual_url import (
 )
 from job_assistant.ingestion.manual_url import (
     _public_ats_api,
+    _PublicOnlyTransport,
     build_pasted_offer,
     extract_html_offer,
     read_offer_url,
     read_offer_url_with_source,
+    validate_public_url,
 )
 from job_assistant.persistence.models import Base, StoredJob
 from job_assistant.web.app import create_app
@@ -90,7 +93,8 @@ def test_known_ats_urls_restrict_company_and_id():
 
 
 def test_smartrecruiters_api_preferred_over_html(monkeypatch):
-    async def fake_get(self, url, **kwargs):
+    @asynccontextmanager
+    async def fake_stream(self, method, url, **kwargs):
         assert str(url).startswith("https://api.smartrecruiters.com/")
         data = {
             "name": "Ingénieur Machine Learning",
@@ -98,10 +102,10 @@ def test_smartrecruiters_api_preferred_over_html(monkeypatch):
             "location": {"fullLocation": "Paris, France"},
             "jobAd": {"sections": {"jobDescription": {"text": DESCRIPTION}}},
         }
-        return httpx.Response(200, json=data, request=httpx.Request("GET", url))
+        yield httpx.Response(200, json=data, request=httpx.Request("GET", url))
 
     async def run_test():
-        monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+        monkeypatch.setattr(httpx.AsyncClient, "stream", fake_stream)
         offer = await read_offer_url("https://jobs.smartrecruiters.com/ALTEN/744000151638748-x")
         assert offer.extraction_method == "manual_api_smartrecruiters"
         assert offer.source_id == "manual"
@@ -119,11 +123,12 @@ def test_smartrecruiters_import_keeps_original_api_json(monkeypatch):
         "customField": {"value": "conservé"},
     }
 
-    async def fake_get(self, url, **kwargs):
-        return httpx.Response(200, json=raw_json, request=httpx.Request("GET", url))
+    @asynccontextmanager
+    async def fake_stream(self, method, url, **kwargs):
+        yield httpx.Response(200, json=raw_json, request=httpx.Request("GET", url))
 
     async def run_test():
-        monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+        monkeypatch.setattr(httpx.AsyncClient, "stream", fake_stream)
         imported = await read_offer_url_with_source(
             "https://jobs.smartrecruiters.com/ALTEN/744000151638748-x"
         )
@@ -242,3 +247,66 @@ def test_manual_paste_web_persists_and_deduplicates(tmp_path, monkeypatch):
         assert jobs[0].source_payload_kind == "manual-form"
         assert jobs[0].source_payload["description"] == DESCRIPTION
     engine.dispose()
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.1", "224.0.0.1", "::ffff:127.0.0.1"])
+def test_transport_rechecks_dns_and_blocks_non_public_targets(monkeypatch, address):
+    url = validate_public_url("https://example.org/job/1")
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (address, 443))])
+
+    async def unexpected(*args):
+        pytest.fail("No network connection should be attempted")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", unexpected)
+    with pytest.raises(ManualImportError):
+        asyncio.run(_PublicOnlyTransport().handle_async_request(httpx.Request("GET", url)))
+
+
+@pytest.mark.parametrize("ip", ["93.184.215.14", "2606:4700:4700::1111"])
+def test_transport_pins_public_ip_and_preserves_tls_hostname(monkeypatch, ip):
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (ip, 443))])
+
+    async def sent(self, request):
+        assert request.url.host == ip
+        assert request.url.path == "/job/1"
+        assert request.url.query == b"q=42"
+        assert request.headers["Host"] == "example.org"
+        assert request.extensions["sni_hostname"] == "example.org"
+        return httpx.Response(200)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", sent)
+    response = asyncio.run(_PublicOnlyTransport().handle_async_request(
+        httpx.Request("GET", "https://example.org/job/1?q=42")
+    ))
+    assert response.status_code == 200
+
+
+def test_ats_response_is_bounded_before_json_decoding(monkeypatch):
+    from job_assistant.ingestion import manual_url
+
+    monkeypatch.setattr(manual_url, "_MAX_HTML_BYTES", 16)
+    chunks = []
+
+    class LargeJSON:
+        status_code = 200
+        headers = {"content-type": "application/json"}
+
+        async def aiter_bytes(self):
+            for i in range(10):
+                chunks.append(i)
+                yield b"x" * 10
+
+    @asynccontextmanager
+    async def fake_stream(self, method, url, **kwargs):
+        yield LargeJSON()
+
+    monkeypatch.setattr(httpx.AsyncClient, "stream", fake_stream)
+
+    async def run():
+        async with httpx.AsyncClient(trust_env=False) as client:
+            assert await manual_url._read_ats_offer(
+                client, "https://boards.greenhouse.io/acme/jobs/123456"
+            ) is None
+
+    asyncio.run(run())
+    assert chunks == [0, 1]

@@ -4,6 +4,7 @@ Aucun contournement anti-bot : si le site refuse l'accès ou ne fournit pas une
 fiche identifiable, l'import échoue clairement. Ce module n'enregistre rien.
 """
 
+import asyncio
 import hashlib
 import ipaddress
 import json
@@ -41,6 +42,57 @@ class ImportedOffer:
     source_payload: object
 
 
+def _public_addresses(host: str) -> list[str]:
+    """Reject every non-public DNS answer, including IPv4-mapped IPv6 addresses."""
+    try:
+        answers = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        addresses = []
+        for answer in answers:
+            address = ipaddress.ip_address(answer[4][0])
+            checked = address
+            if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+                checked = address.ipv4_mapped
+            if (
+                not checked.is_global or checked.is_multicast or checked.is_reserved
+                or checked.is_loopback or checked.is_link_local or checked.is_unspecified
+            ):
+                raise ImportError("L'adresse doit pointer uniquement vers des IP publiques")
+            addresses.append(str(address))
+        if not addresses:
+            raise ImportError("Aucune adresse publique trouvée")
+        return list(dict.fromkeys(addresses))
+    except (ValueError, socket.gaierror, UnicodeError, OverflowError) as exc:
+        raise ImportError("Domaine ou adresse non valide") from exc
+
+
+class _PublicOnlyTransport(httpx.AsyncHTTPTransport):
+    """Connect to the checked IP, preserving the original HTTPS identity (Host/SNI)."""
+
+    def __init__(self) -> None:
+        # Never reuse a TLS connection established for a different hostname on the same IP.
+        super().__init__(trust_env=False, limits=httpx.Limits(max_keepalive_connections=0))
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.raw_host.decode("ascii")
+        addresses = await asyncio.to_thread(_public_addresses, host)
+        last_error: httpx.ConnectError | httpx.ConnectTimeout | None = None
+        for address in addresses:
+            pinned = httpx.Request(
+                request.method,
+                request.url.copy_with(host=address),
+                headers=request.headers,
+                stream=request.stream,
+                extensions={**request.extensions, "sni_hostname": host},
+            )
+            try:
+                return await super().handle_async_request(pinned)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                last_error = exc
+        if last_error is not None:
+            raise last_error
+        raise ImportError("Aucune adresse publique trouvée")
+
+
 def validate_public_url(url: str) -> str:
     """N'autoriser que HTTPS/443 sur des hôtes DNS publics, sans identifiants."""
     if len(url) > 2048 or any(ch.isspace() or ord(ch) < 32 for ch in url):
@@ -59,11 +111,7 @@ def validate_public_url(url: str) -> str:
         host = parts.hostname.rstrip(".")
         if not host or "." not in host or host.endswith((".local", ".internal", ".localhost")):
             raise ImportError("Hôte non public")
-        addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        if not addresses or any(
-            not ipaddress.ip_address(item[4][0]).is_global for item in addresses
-        ):
-            raise ImportError("L'adresse doit pointer uniquement vers des IP publiques")
+        _public_addresses(host)
         return urlunsplit(("https", parts.netloc.lower(), parts.path or "/", parts.query, ""))
     except (ValueError, socket.gaierror, UnicodeError, OverflowError) as exc:
         raise ImportError("Domaine ou adresse non valide") from exc
@@ -328,18 +376,29 @@ def _ats_offer(data: object, provider: str, original: str) -> JobOffer:
     ).model_copy(update={"extraction_method": f"manual_api_{provider}"})
 
 
+async def _limited_body(response: httpx.Response) -> bytes:
+    data = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(data) + len(chunk) > _MAX_HTML_BYTES:
+            raise ImportError("Page trop volumineuse")
+        data.extend(chunk)
+    return bytes(data)
+
+
 async def _read_ats_offer(client: httpx.AsyncClient, url: str) -> ImportedOffer | None:
     match = _public_ats_api(url)
     if match is None:
         return None
     api_url, provider = match
     try:
-        response = await client.get(api_url, headers={"Accept": "application/json"})
-        if response.status_code != 200 or len(response.content) > _MAX_HTML_BYTES:
-            return None
-        if "json" not in response.headers.get("content-type", "").lower():
-            return None
-        source_payload = response.json()
+        async with client.stream(
+            "GET", api_url, headers={"Accept": "application/json"}
+        ) as response:
+            if response.status_code != 200:
+                return None
+            if "json" not in response.headers.get("content-type", "").lower():
+                return None
+            source_payload = json.loads(await _limited_body(response))
         return ImportedOffer(
             _ats_offer(source_payload, provider, url),
             "json",
@@ -352,7 +411,9 @@ async def _read_ats_offer(client: httpx.AsyncClient, url: str) -> ImportedOffer 
 
 async def read_offer_url_with_source(url: str) -> ImportedOffer:
     normalized = validate_public_url(url)
-    async with httpx.AsyncClient(timeout=15.0, follow_redirects=False, trust_env=False) as client:
+    async with httpx.AsyncClient(
+        timeout=15.0, follow_redirects=False, trust_env=False, transport=_PublicOnlyTransport()
+    ) as client:
         ats_offer = await _read_ats_offer(client, normalized)
         if ats_offer is not None:
             return ats_offer
@@ -374,11 +435,7 @@ async def read_offer_url_with_source(url: str) -> ImportedOffer:
                     )
                 if "text/html" not in response.headers.get("content-type", "").lower():
                     raise ImportError("Le lien ne renvoie pas une page HTML")
-                data = bytearray()
-                async for chunk in response.aiter_bytes():
-                    data.extend(chunk)
-                    if len(data) > _MAX_HTML_BYTES:
-                        raise ImportError("Page trop volumineuse")
+                data = await _limited_body(response)
         except httpx.HTTPError as exc:
             raise ImportError(f"Page inaccessible : {type(exc).__name__}") from exc
     source_payload = data.decode("utf-8", errors="replace")
